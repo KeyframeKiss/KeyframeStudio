@@ -21,6 +21,13 @@ export interface FigFrame {
   root: { pos: number[]; rot: number[] };
   pos: number[][];
   rot: number[][];
+  /** the IK targets' positions (in the order of the targets prop) */
+  targets?: number[][];
+}
+export interface FigTarget {
+  index: number;
+  label: string;
+  limb: string;
 }
 export type FigMode = 'fk' | 'ik' | 'anim';
 export type FigView = 'front' | 'side' | 'back' | 'top';
@@ -43,7 +50,22 @@ interface Props {
   labelOf?: (name: string) => string;
   /** what a ring turns, in the editor's words ("Bend", "Twist") */
   ringLabel?: (name: string, axis: number) => string;
+  /** the character's IK targets, and whether a limb's are shown (it's posed by its target) */
+  targets?: FigTarget[];
+  targetShown?: (limb: string) => boolean;
+  /** a target dragged to a point (world, Unity) */
+  onTarget?: (index: number, to: [number, number, number], drag: string, done: boolean) => void;
+  /** the whole body dragged (by its hips): the offset from where the drag began (world, Unity) */
+  onMove?: (by: [number, number, number], drag: string, done: boolean) => void;
 }
+
+/** Each limb's joints from its root to its end (what reaching bends). */
+const CHAIN: Record<string, string[]> = {
+  armL: ['cf_j_arm00_L', 'cf_j_forearm01_L', 'cf_j_hand_L'],
+  armR: ['cf_j_arm00_R', 'cf_j_forearm01_R', 'cf_j_hand_R'],
+  legL: ['cf_j_thigh00_L', 'cf_j_leg01_L', 'cf_j_leg03_L'],
+  legR: ['cf_j_thigh00_R', 'cf_j_leg01_R', 'cf_j_leg03_R'],
+};
 
 const REACH: Record<string, 'armL' | 'armR' | 'legL' | 'legR'> = { cf_j_hand_L: 'armL', cf_j_hand_R: 'armR', cf_j_leg03_L: 'legL', cf_j_leg03_R: 'legR' };
 
@@ -80,6 +102,12 @@ export function PoseFigure(props: Props) {
     man: Armature;
     key: THREE.DirectionalLight;
     floor: THREE.Mesh;
+    tgroup: THREE.Group;
+    tmeshes: THREE.Mesh[];
+    tpos: THREE.Vector3[];
+    thover: number;
+    /** a drag is under way: Studio's frames (a moment behind) wait until it ends, so the figure doesn't flicker */
+    dragging: boolean;
     rings: THREE.Group;
     grid: THREE.GridHelper;
     pos: THREE.Vector3[];
@@ -144,6 +172,8 @@ export function PoseFigure(props: Props) {
       rings.add(m);
     }
     rings.visible = false;
+    const tgroup = new THREE.Group();
+    world.add(tgroup);
     const s = {
       renderer,
       scene,
@@ -153,6 +183,11 @@ export function PoseFigure(props: Props) {
       man,
       key,
       floor,
+      tgroup,
+      tmeshes: [] as THREE.Mesh[],
+      tpos: [] as THREE.Vector3[],
+      thover: -1,
+      dragging: false,
       rings,
       grid,
       pos: [] as THREE.Vector3[],
@@ -185,6 +220,12 @@ export function PoseFigure(props: Props) {
             if (i < 0 || !s.pos[i]) return null;
             world.updateMatrixWorld();
             return onScreen(s.pos[i].clone().applyMatrix4(world.matrixWorld));
+          },
+          target: (k: number) => {
+            const m = s.tmeshes[k];
+            if (!m || !m.visible) return null;
+            world.updateMatrixWorld(true);
+            return onScreen(m.getWorldPosition(new THREE.Vector3()));
           },
           ring: (k: number, turn = 0) => {
             const ring = rings.children[k];
@@ -233,6 +274,24 @@ export function PoseFigure(props: Props) {
     s.framed = false;
   }, [props.joints]);
 
+  // ---- the IK targets' handles: small amber diamonds
+  useEffect(() => {
+    const s = st.current;
+    if (!s) return;
+    for (const m of s.tmeshes) {
+      s.tgroup.remove(m);
+      (m.material as THREE.Material).dispose();
+      m.geometry.dispose();
+    }
+    s.tmeshes = (props.targets ?? []).map((_t, k) => {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xe3b341, roughness: 0.4, flatShading: true, emissive: 0x3a2a00 }));
+      m.userData.target = k;
+      m.castShadow = true;
+      s.tgroup.add(m);
+      return m;
+    });
+  }, [props.targets]);
+
   // ---- placing everything from the joints' positions
   const place = () => {
     const s = st.current;
@@ -257,12 +316,25 @@ export function PoseFigure(props: Props) {
     sc.near = size * 0.2;
     sc.far = size * 6;
     sc.updateProjectionMatrix();
+    // targets of limbs posed by them
+    const { targets, targetShown } = live.current;
+    s.tmeshes.forEach((m, k) => {
+      const t = targets?.[k];
+      const p = s.tpos[k];
+      m.visible = !!t && !!p && (targetShown?.(t.limb) ?? false);
+      if (!m.visible) return;
+      m.position.copy(p);
+      m.scale.setScalar(size * (k === s.thover ? 0.022 : 0.016));
+      (m.material as THREE.MeshStandardMaterial).color.set(k === s.thover ? 0xffd166 : 0xe3b341);
+    });
     // rings on the picked joint: its own axes
     s.rings.visible = pi >= 0;
     if (pi >= 0) {
       s.rings.position.copy(s.pos[pi]);
       const q = s.rot[pi];
-      const rr = Math.max(size * 0.07, thickness(picked!) * size * 1.8);
+      // rings sized to the part: small on a finger or toe, a little bigger on a hand or foot, larger on the body
+      const fine = /thumb|index|middle|ring|little|toes/.test(picked!);
+      const rr = fine ? size * 0.022 : /hand|leg03|foot/.test(picked!) ? size * 0.04 : Math.max(size * 0.07, thickness(picked!) * size * 1.8);
       // ring k turns about axis k: a torus lies in its xy plane (axis z)
       const to = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
       s.rings.children.forEach((ring, k) => {
@@ -275,9 +347,10 @@ export function PoseFigure(props: Props) {
   // ---- a frame from Studio (or from our own working out)
   const setFrame = (f: FigFrame | null) => {
     const s = st.current;
-    if (!s || !f) return;
+    if (!s || !f || s.dragging) return;
     s.pos = f.pos.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
     s.rot = f.rot.map((q) => new THREE.Quaternion(q[0], q[1], q[2], q[3]));
+    s.tpos = (f.targets ?? []).map((p) => new THREE.Vector3(p[0], p[1], p[2]));
     // the figure's size: the longest run of bones, roughly head to foot
     const hips = live.current.joints.findIndex((j) => j.name === 'cf_j_hips');
     const head = live.current.joints.findIndex((j) => j.name === 'cf_j_head');
@@ -340,7 +413,7 @@ export function PoseFigure(props: Props) {
     if (!s || !s.pos[i]) return;
     const n = live.current.joints[i].name;
     const dist =
-      /thumb|index|middle|ring|little|toes\d/.test(n) ? s.size * 0.22
+      /thumb|index|middle|ring|little|toes\d/.test(n) ? s.size * 0.3
       : /hand|leg03|foot|toes|head/.test(n) ? s.size * 0.4
       : /neck|shoulder/.test(n) ? s.size * 0.55
       : s.size * 0.8;
@@ -382,7 +455,9 @@ export function PoseFigure(props: Props) {
     };
     let job:
       | { kind: 'ring'; i: number; k: number; axis: THREE.Vector3; start: THREE.Quaternion; parent: THREE.Quaternion; c: THREE.Vector2; a0: number; drag: string; moved: boolean }
-      | { kind: 'reach'; i: number; limb: 'armL' | 'armR' | 'legL' | 'legR'; plane: THREE.Plane; grab: THREE.Vector3; drag: string; moved: boolean; x0: number; y0: number }
+      | { kind: 'reach'; i: number; limb: 'armL' | 'armR' | 'legL' | 'legR'; plane: THREE.Plane; grab: THREE.Vector3; drag: string; moved: boolean; x0: number; y0: number; pos0: THREE.Vector3[]; rot0: THREE.Quaternion[] }
+      | { kind: 'target'; k: number; plane: THREE.Plane; grab: THREE.Vector3; drag: string; moved: boolean; x0: number; y0: number }
+      | { kind: 'move'; i: number; plane: THREE.Plane; from: THREE.Vector3; drag: string; moved: boolean; x0: number; y0: number; pos0: THREE.Vector3[]; tpos0: THREE.Vector3[] }
       | { kind: 'click'; i: number | null; x0: number; y0: number }
       | null = null;
     let dragN = 0;
@@ -421,9 +496,27 @@ export function PoseFigure(props: Props) {
           return;
         }
       }
+      // a target handle: drag it
+      const th = ray.intersectObjects(s.tmeshes.filter((m) => m.visible), false)[0];
+      if (th) {
+        const k = th.object.userData.target as number;
+        const { plane, at } = planeAt(s.tpos[k], e);
+        job = { kind: 'target', k, plane, grab: at.clone().sub(s.tpos[k]), drag: `fig-target-${++dragN}-${Date.now()}`, moved: false, x0: e.clientX, y0: e.clientY };
+        s.controls.enabled = false;
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
       const hit = ray.intersectObjects(s.man.pickables, false)[0];
       let i: number | null = null;
       if (hit) i = s.man.pickOf(hit.object);
+      // the hips: drag to move the whole body (a click still picks them)
+      if (i != null && i >= 0 && joints[i].name === 'cf_j_hips' && live.current.onMove) {
+        const { plane, at } = planeAt(s.pos[i], e);
+        job = { kind: 'move', i, plane, from: at, drag: `fig-move-${++dragN}-${Date.now()}`, moved: false, x0: e.clientX, y0: e.clientY, pos0: s.pos.map((v) => v.clone()), tpos0: s.tpos.map((v) => v.clone()) };
+        s.controls.enabled = false;
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
       // a hand or ankle (its ball, the palm or the foot): drag to reach, a click still picks it
       if (i != null && i >= 0 && REACH[joints[i].name]) {
         // a hand or ankle: drag to reach (a click still picks it)
@@ -435,12 +528,79 @@ export function PoseFigure(props: Props) {
         const local = ray.ray.clone().applyMatrix4(inv);
         const at = new THREE.Vector3();
         local.intersectPlane(plane, at);
-        job = { kind: 'reach', i, limb: REACH[joints[i].name], plane, grab: at.clone().sub(s.pos[i]), drag: `fig-reach-${++dragN}-${Date.now()}`, moved: false, x0: e.clientX, y0: e.clientY };
+        job = { kind: 'reach', i, limb: REACH[joints[i].name], plane, grab: at.clone().sub(s.pos[i]), drag: `fig-reach-${++dragN}-${Date.now()}`, moved: false, x0: e.clientX, y0: e.clientY, pos0: s.pos.map((v) => v.clone()), rot0: s.rot.map((q) => q.clone()) };
         s.controls.enabled = false;
         canvas.setPointerCapture(e.pointerId);
         return;
       }
       job = { kind: 'click', i: i != null && i >= 0 ? i : null, x0: e.clientX, y0: e.clientY };
+    };
+
+    /** The plane facing the camera through a point (Unity space), and where the pointer meets it. */
+    const planeAt = (p: THREE.Vector3, e: PointerEvent) => {
+      s.world.updateMatrixWorld();
+      const camDir = new THREE.Vector3();
+      s.camera.getWorldDirection(camDir);
+      const inv = s.world.matrixWorld.clone().invert();
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir.transformDirection(inv), p);
+      ray.setFromCamera(ndc(e), s.camera);
+      const at = new THREE.Vector3();
+      ray.ray.clone().applyMatrix4(inv).intersectPlane(plane, at);
+      return { plane, at };
+    };
+    const onPlane = (plane: THREE.Plane, e: PointerEvent) => {
+      s.world.updateMatrixWorld();
+      ray.setFromCamera(ndc(e), s.camera);
+      const at = new THREE.Vector3();
+      return ray.ray.clone().applyMatrix4(s.world.matrixWorld.clone().invert()).intersectPlane(plane, at) ? at : null;
+    };
+
+    /** Everything from joint i down turned by q about a pivot (the figure working ahead of Studio). */
+    const turnBelow = (i: number, q: THREE.Quaternion, pivot: THREE.Vector3) => {
+      const { joints } = live.current;
+      const under = (k: number) => {
+        for (let p = k; p >= 0; p = joints[p].parent) if (p === i) return true;
+        return false;
+      };
+      joints.forEach((_, k) => {
+        if (!under(k)) return;
+        s.pos[k] = s.pos[k].clone().sub(pivot).applyQuaternion(q).add(pivot);
+        s.rot[k] = q.clone().multiply(s.rot[k]);
+      });
+    };
+
+    /** Reaching, worked out in the figure the way the bridge does it (so the limb follows the pointer at once). */
+    const reachHere = (j: { limb: string; pos0: THREE.Vector3[]; rot0: THREE.Quaternion[] }, goal: THREE.Vector3) => {
+      const { joints, frame } = live.current;
+      const idx = (CHAIN[j.limb] ?? []).map((n) => joints.findIndex((x) => x.name === n));
+      if (idx.length < 3 || idx.some((x) => x < 0)) return;
+      s.pos = j.pos0.map((v) => v.clone());
+      s.rot = j.rot0.map((q) => q.clone());
+      const [r, m, e] = idx;
+      const R0 = s.pos[r].clone(), M0 = s.pos[m].clone(), E0 = s.pos[e].clone();
+      const La = M0.distanceTo(R0), Lb = E0.distanceTo(M0);
+      const to = goal.clone().sub(R0);
+      const dist = to.length();
+      if (dist < 1e-6 || La < 1e-6 || Lb < 1e-6) return;
+      const reach = THREE.MathUtils.clamp(dist, Math.abs(La - Lb) + 1e-4, La + Lb - 1e-4);
+      const u = to.divideScalar(dist);
+      const flat = (v: THREE.Vector3) => v.clone().sub(u.clone().multiplyScalar(v.dot(u)));
+      let side = flat(M0.clone().sub(R0));
+      if (side.lengthSq() < La * La * 4e-4) {
+        const rq = frame ? new THREE.Quaternion(...(frame.root.rot as [number, number, number, number])) : new THREE.Quaternion();
+        const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(rq);
+        side = flat(j.limb.startsWith('leg') ? fwd : fwd.negate());
+      }
+      if (side.lengthSq() < 1e-12) return;
+      const perp = side.normalize();
+      const ca = THREE.MathUtils.clamp((La * La + reach * reach - Lb * Lb) / (2 * La * reach), -1, 1);
+      const newM = R0.clone().addScaledVector(u, La * ca).addScaledVector(perp, La * Math.sqrt(Math.max(0, 1 - ca * ca)));
+      const newE = R0.clone().addScaledVector(u, reach);
+      turnBelow(r, new THREE.Quaternion().setFromUnitVectors(M0.clone().sub(R0).normalize(), newM.clone().sub(R0).normalize()), R0);
+      turnBelow(m, new THREE.Quaternion().setFromUnitVectors(s.pos[e].clone().sub(s.pos[m]).normalize(), newE.clone().sub(s.pos[m]).normalize()), s.pos[m].clone());
+      // the hand or foot keeps its angle in the world
+      turnBelow(e, j.rot0[e].clone().multiply(s.rot[e].clone().invert()), s.pos[e].clone());
+      place();
     };
 
     // ---- hover: what's under the pointer lights up, a label names it, the pointer says it can be clicked or dragged
@@ -465,7 +625,7 @@ export function PoseFigure(props: Props) {
       const { joints, picked, labelOf, ringLabel } = live.current;
       const r = canvas.getBoundingClientRect();
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      let joint = -1, ring = -1;
+      let joint = -1, ring = -1, target = -1;
       if (inside) {
         s.world.updateMatrixWorld();
         ray.setFromCamera(ndc(e), s.camera);
@@ -474,9 +634,17 @@ export function PoseFigure(props: Props) {
           if (h) ring = h.object.userData.axis as number;
         }
         if (ring < 0) {
+          const th = ray.intersectObjects(s.tmeshes.filter((m) => m.visible), false)[0];
+          if (th) target = th.object.userData.target as number;
+        }
+        if (ring < 0 && target < 0) {
           const h = ray.intersectObjects(s.man.pickables, false)[0];
           if (h) joint = s.man.pickOf(h.object);
         }
+      }
+      if (target !== s.thover) {
+        s.thover = target;
+        place();
       }
       if (ring !== hoverRing) {
         hoverRing = ring;
@@ -487,12 +655,13 @@ export function PoseFigure(props: Props) {
         s.man.hover = joint;
         place();
       }
-      canvas.style.cursor = ring >= 0 ? 'grab' : joint >= 0 ? 'pointer' : '';
+      canvas.style.cursor = ring >= 0 || target >= 0 ? 'grab' : joint >= 0 ? (joints[joint].name === 'cf_j_hips' ? 'move' : 'pointer') : '';
       if (ring >= 0 && picked) showTip(`${ringLabel?.(picked, ring) ?? ['X', 'Y', 'Z'][ring]} — drag around the ring`, e);
+      else if (target >= 0) showTip(`${live.current.targets?.[target]?.label ?? 'Target'} — drag to move the target`, e);
       else if (joint >= 0) {
         const n = joints[joint].name;
         const name = labelOf?.(n) ?? n;
-        showTip(REACH[n] ? `${name} — click to pick, drag to reach` : name, e);
+        showTip(REACH[n] ? `${name} — click to pick, drag to reach` : n === 'cf_j_hips' && live.current.onMove ? `${name} — click to pick, drag to move the body` : name, e);
       } else showTip(null);
     };
     const leave = () => {
@@ -508,6 +677,7 @@ export function PoseFigure(props: Props) {
 
     const move = (e: PointerEvent) => {
       if (!job) return hover(e);
+      if (job.kind !== 'click') s.dragging = true;
       if (job.kind === 'ring') {
         const j = job;
         const a = Math.atan2(e.clientY - j.c.y, e.clientX - j.c.x);
@@ -545,8 +715,38 @@ export function PoseFigure(props: Props) {
         const at = new THREE.Vector3();
         if (!local.intersectPlane(j.plane, at)) return;
         const to = at.sub(j.grab);
+        reachHere(j, to);
         const p: [number, number, number] = [to.x, to.y, to.z];
         later(() => live.current.onReach(j.limb, p, j.drag, false));
+        return;
+      }
+      if (job.kind === 'target') {
+        const j = job;
+        if (!j.moved && Math.hypot(e.clientX - j.x0, e.clientY - j.y0) < 3) return;
+        j.moved = true;
+        const at = onPlane(j.plane, e);
+        if (!at) return;
+        const to = at.sub(j.grab);
+        s.tpos[j.k] = to.clone();
+        place();
+        const p: [number, number, number] = [to.x, to.y, to.z];
+        const index = live.current.targets?.[j.k]?.index ?? -1;
+        if (index >= 0) later(() => live.current.onTarget?.(index, p, j.drag, false));
+        return;
+      }
+      if (job.kind === 'move') {
+        const j = job;
+        if (!j.moved && Math.hypot(e.clientX - j.x0, e.clientY - j.y0) < 3) return;
+        j.moved = true;
+        const at = onPlane(j.plane, e);
+        if (!at) return;
+        const by = at.sub(j.from);
+        s.pos = j.pos0.map((v) => v.clone().add(by));
+        s.tpos = j.tpos0.map((v) => v.clone().add(by));
+        place();
+        const b: [number, number, number] = [by.x, by.y, by.z];
+        showTip('Moving the body', e);
+        later(() => live.current.onMove?.(b, j.drag, false));
       }
     };
 
@@ -554,6 +754,11 @@ export function PoseFigure(props: Props) {
       const j = job;
       job = null;
       s.controls.enabled = true;
+      if (s.dragging) {
+        s.dragging = false;
+        // Studio's latest frame after it has caught up with the end of the drag
+        window.setTimeout(() => setFrame(live.current.frame), 250);
+      }
       // back to plain hover (the label, the lit part under the pointer)
       window.setTimeout(() => hover(e), 0);
       try {
@@ -581,6 +786,21 @@ export function PoseFigure(props: Props) {
             const to = at.sub(j.grab);
             live.current.onReach(j.limb, [to.x, to.y, to.z], j.drag, true);
           }
+        } else live.current.onPick(joints[j.i].name);
+        return;
+      }
+      if (j.kind === 'target') {
+        const index = live.current.targets?.[j.k]?.index ?? -1;
+        if (j.moved && index >= 0) {
+          const p = s.tpos[j.k];
+          live.current.onTarget?.(index, [p.x, p.y, p.z], j.drag, true);
+        }
+        return;
+      }
+      if (j.kind === 'move') {
+        if (j.moved) {
+          const by = s.pos[j.i].clone().sub(j.pos0[j.i]);
+          live.current.onMove?.([by.x, by.y, by.z], j.drag, true);
         } else live.current.onPick(joints[j.i].name);
         return;
       }

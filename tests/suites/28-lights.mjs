@@ -151,7 +151,7 @@ export default async function (t) {
     await sleep(300);
     check('toon edge changes the look', diff(m1, await mean()) > 0.001);
     await ok('fx.set', { effect: 'charaLight', values: { toon: false, strength: 0 } });
-    await sleep(300);
+    await sleep(700); // a picture compare: give Studio time to draw the change
     check('strength 0 = as without', diff(m0, await mean()) < 0.003);
     // Built-in light: anime shaders are always fully lit; at 0 only lights light the character
     const look = await ok('look.get');

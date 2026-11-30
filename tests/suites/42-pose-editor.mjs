@@ -83,8 +83,9 @@ export default async function (t) {
       await sleep(150);
       f = t.studio.last('pose.frame', since);
     }
-    const n = (await ok('pose.rig', { id: chara.id })).joints.length;
-    check('frames come while watching', !!f && f.id === chara.id && f.n === n && f.f.length === 7 + n * 10, f ? `${f.n} joints, ${f.f.length} numbers` : 'none');
+    const full = await ok('pose.rig', { id: chara.id });
+    const n = full.joints.length, tn = full.targets.length;
+    check('frames come while watching (joints, then targets)', !!f && f.id === chara.id && f.n === n && f.t === tn && f.f.length === 7 + n * 10 + tn * 3, f ? `${f.n} joints, ${f.t} targets, ${f.f.length} numbers` : 'none');
     await ok('undo');
     await ok('pose.watch', { on: false });
     await sleep(300);
@@ -94,4 +95,58 @@ export default async function (t) {
     check('and stop when it isn\'t', !t.studio.last('pose.frame', quietFrom));
     await ok('undo');
   });
+
+  await t.step('targets, moving the whole body', async () => {
+    const full = await ok('pose.rig', { id: chara.id });
+    const hand = full.targets.find((x) => /hand_L$/.test(x.name));
+    check('the rig lists the targets, with their limb', full.targets.length >= 9 && hand?.limb === 'armL', JSON.stringify(full.targets.map((x) => [x.name, x.limb])));
+    const goal = [hand.pos[0], hand.pos[1] + 0.04, hand.pos[2]];
+    await ok('pose.target', { id: chara.id, index: hand.index, to: goal, drag: 'suite-t' });
+    await sleep(500);
+    const after = await ok('pose.rig', { id: chara.id });
+    const moved = after.targets.find((x) => x.index === hand.index).pos;
+    check('the target went there', dist(moved, goal) < 0.003, dist(moved, goal).toFixed(4));
+    check('its limb is posed by its target now', (await ok('posing.get', { id: chara.id })).limbs.find((l) => l.limb === 'armL')?.mode === 'ik');
+    const handJoint = after.joints.find((j) => j.name === 'cf_j_hand_L').pos;
+    check('the hand follows its target', dist(handJoint, goal) < 0.03, dist(handJoint, goal).toFixed(4));
+    await ok('undo');
+    await sleep(400);
+    check('one undo puts the target and the limb back', (await ok('posing.get', { id: chara.id })).limbs.find((l) => l.limb === 'armL')?.mode !== 'ik');
+    const head0 = (await rig()).cf_j_head.pos;
+    await ok('pose.move', { id: chara.id, by: [0.05, 0, 0], drag: 'suite-m' });
+    await ok('pose.move', { id: chara.id, by: [0.1, 0, 0], drag: 'suite-m' });
+    await sleep(400);
+    const head1 = (await rig()).cf_j_head.pos;
+    check("moving the body moves all of it by the offset from the drag's start", Math.abs(head1[0] - head0[0] - 0.1) < 0.005 && Math.abs(head1[1] - head0[1]) < 0.005, `${head0} → ${head1}`);
+    await ok('undo');
+    await sleep(300);
+    check('one undo for the whole move', dist((await rig()).cf_j_head.pos, head0) < 0.003);
+  });
+
+  await t.step("a saved pose's angles, read without changing anything", async () => {
+    const poses = await ok('pose.list');
+    const p = poses.find((x) => /\.(png|dat)$/i.test(x.path));
+    if (!p) return check('a saved pose to read', false);
+    const before = await rig();
+    const r = await ok('pose.peek', { id: chara.id, path: p.path });
+    await sleep(300);
+    const after = await rig();
+    check("angles for the body's joints", Object.keys(r.joints).length > 20 && Array.isArray(r.joints.cf_j_arm00_L), String(Object.keys(r.joints).length));
+    const drift = Math.max(...Object.keys(before).map((n) => dist(before[n].pos, after[n].pos)));
+    check('the character is exactly as it was', drift < 0.001, drift.toFixed(5));
+    check('a missing file is refused', !(await req('pose.peek', { id: chara.id, path: 'C:\nope\none.png' })).ok);
+  });
+
+  if (t.hello.timeline)
+    await t.step('keying single joints', async () => {
+      await ok('timeline.setSettings', { duration: 10 });
+      const n0 = (await ok('timeline.get')).tracks.length;
+      const n = await ok('timeline.keyPose', { ids: [chara.id], t: 1, joints: ['cf_j_forearm01_R', 'cf_j_hand_R'] });
+      check('two joints keyed, nothing else', n === 2, String(n));
+      const tracks = (await ok('timeline.get')).tracks;
+      check('a track made for each', tracks.length - n0 === 2, `${n0} → ${tracks.length}`);
+      await ok('undo');
+      check('one undo takes them away', (await ok('timeline.get')).tracks.length === n0);
+      check('no joints named: refused', !(await req('timeline.keyPose', { ids: [chara.id], joints: [] })).ok);
+    });
 }

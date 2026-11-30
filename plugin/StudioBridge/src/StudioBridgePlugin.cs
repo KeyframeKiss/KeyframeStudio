@@ -48,6 +48,7 @@ namespace StudioEX.Bridge
             PosingApi.Register(_router);
             gameObject.AddComponent<PoseEditApi>();
             PoseEditApi.Register(_router);
+            OutfitApi.Register(_router);
             ViewportTools.Register(_router);
             ViewportGizmos.Register(_router);
             gameObject.AddComponent<FaceBaker>();

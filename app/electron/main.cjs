@@ -38,7 +38,7 @@ function thumbHandler(request) {
     // (UserData\StudioEX\pose-thumbs\*.jpg, item-thumbs\*.jpg) — checked again after resolving junctions/symlinks.
     const allowed = (f) =>
       /^[a-z]:\\/i.test(f) &&
-      ((/\.png$/i.test(f) && /[\\/]userdata[\\/](studio|chara)[\\/]/i.test(f)) || (/\.jpg$/i.test(f) && /[\\/]userdata[\\/]studioex[\\/](pose|item)-thumbs[\\/]/i.test(f)));
+      ((/\.png$/i.test(f) && /[\\/]userdata[\\/](studio|chara|coordinate)[\\/]/i.test(f)) || (/\.jpg$/i.test(f) && /[\\/]userdata[\\/]studioex[\\/](pose|item)-thumbs[\\/]/i.test(f)));
     if (!path.isAbsolute(norm) || !allowed(norm)) return new Response('forbidden', { status: 403 });
     if (!allowed(fs.realpathSync(norm))) return new Response('forbidden', { status: 403 });
     const stat = fs.statSync(norm);

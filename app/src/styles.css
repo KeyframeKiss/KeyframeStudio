@@ -1195,6 +1195,35 @@ html.compact .btn.small {
   font-weight: 400;
   font-size: 11px;
 }
+/* a small toggle — a show / hide eye, an open / close arrow (accessories, the scene list): no fill, grey; an eye is dimmer when hidden */
+button.toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  flex: none;
+  transition: background-color var(--t-fast, 0.1s) ease, color var(--t-fast, 0.1s) ease;
+}
+button.toggle:hover {
+  background: var(--bg-3);
+  color: var(--text-0);
+}
+button.toggle.eye.off {
+  color: var(--text-3);
+  opacity: 0.7;
+}
+button.toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .sheet-row .toggle {
   width: 16px;
   height: 16px;
@@ -8857,12 +8886,17 @@ a.btn {
   display: flex;
   gap: 4px;
 }
+.ed-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .ed-option {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  height: 30px;
-  padding: 0 8px 0 2px;
+  gap: 4px;
+  height: 34px;
+  padding: 0 10px 0 4px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg-2);
@@ -8885,9 +8919,9 @@ a.btn {
   appearance: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   height: 100%;
-  padding: 0 4px 0 6px;
+  padding: 0 4px 0 8px;
   border: 0;
   background: none;
   color: var(--text-0);
@@ -11770,5 +11804,144 @@ a.btn {
   white-space: nowrap;
   z-index: 2;
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+.pe:focus {
+  outline: none;
+}
+.pe-switches {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  gap: 6px;
+}
+.pe-mix-pose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pe-mix-pose span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.pe-mix-scope {
+  align-self: flex-start;
+}
+.pe-pose-row {
+  padding-left: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Character › Posing › Physics: one list, one editor ---------- */
+.phys {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: var(--sp-3);
+  height: calc(100vh - 230px);
+  min-height: 460px;
+}
+.phys-list {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 4px;
+}
+.phys-list > .input {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none; /* the list squeezes its rows to fit; not the search box */
+  height: 32px;
+  margin-bottom: 6px;
+}
+.phys-list > div,
+.pe-nav > div {
+  flex: none;
+}
+.phys-list .body-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.phys-editor {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 720px;
+}
+.phys-region {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 6px 5px 4px;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--r-2);
+}
+.phys-region:hover {
+  background: var(--bg-2);
+}
+.phys-region small {
+  color: var(--text-3);
+}
+.phys-col {
+  padding-left: 18px;
+}
+
+/* Outfit: the latest outfit cards, a click to put one on */
+.outfit-recent {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.outfit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  color: var(--text-1);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+.outfit-card:hover {
+  border-color: var(--accent);
+}
+.outfit-card img,
+.outfit-card .mo-pose-ph {
+  width: 100%;
+  aspect-ratio: 252 / 352;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--bg-3);
+  display: block;
+}
+.outfit-card span {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outfit-grid .mo-pose img {
+  aspect-ratio: 252 / 352;
+  object-fit: cover;
 }
 

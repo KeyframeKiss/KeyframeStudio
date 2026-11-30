@@ -25,16 +25,30 @@ namespace StudioEX.Bridge.Api
             var chars = a.GetList("ids").Select(o => SceneApi.FindOci(System.Convert.ToInt32(o)) as OCIChar).Where(c => c != null).Distinct().ToList();
             if (chars.Count == 0) throw new BridgeException("Select a character first");
             var extra = (a.GetList("extra") ?? new List<object>()).Select(o => o as string).Where(x => !string.IsNullOrEmpty(x)).ToList();
+            // {joints: [names]}: only these joints (the pose editor's ◆), each taken over by joints first; nothing else
+            var only = a.Has("joints") ? new HashSet<string>(a.GetList("joints").Select(o => o as string).Where(x => !string.IsNullOrEmpty(x))) : null;
+            if (only != null && only.Count == 0) throw new BridgeException("Which joints?");
+            string label = only != null ? (only.Count == 1 ? "Key a joint" : "Key " + only.Count + " joints") : "Key the whole pose";
 
             EndScan();
             int keyed = 0;
             UndoStack.BeginGroup();
             try
             {
-                foreach (var c in chars) UndoStack.Push(new SnapUndo("Key the whole pose", null, () => PosingApi.PoseRestorer(c)));
+                foreach (var c in chars) UndoStack.Push(new SnapUndo(label, null, () => PosingApi.PoseRestorer(c)));
 
                 var targets = new List<KeyValuePair<ObjectCtrlInfo, KeyValuePair<GuideObject, string>>>();
-                foreach (var c in chars)
+                if (only != null)
+                    foreach (var c in chars)
+                        for (int i = 0; i < c.listBones.Count; i++)
+                        {
+                            var b = c.listBones[i];
+                            var tt = b?.guideObject?.transformTarget;
+                            if (tt == null || !only.Contains(tt.name)) continue;
+                            ViewportGizmos.EnsureFk(c, i); // the key holds what's on screen
+                            targets.Add(Target(c, b.guideObject, "guideObjectRot"));
+                        }
+                foreach (var c in only != null ? new List<OCIChar>() : chars)
                 {
                     var info = c.oiCharInfo;
                     if (!info.enableFK && !info.enableIK)
@@ -101,9 +115,9 @@ namespace StudioEX.Bridge.Api
                 var snap = History.Capture(tracks.Where(x => !made.Contains(x)));
                 foreach (var ip in made) snap.Add(new TrackSnapshot { Track = ip, Present = false, Keys = new List<KeyValuePair<float, TLKeyframe>>() });
                 foreach (var ip in tracks) { AddOrUpdateKey(ip, t); keyed++; }
-                History.Push(snap, "Key the whole pose");
+                History.Push(snap, label);
             }
-            finally { UndoStack.EndGroup("Key the whole pose"); }
+            finally { UndoStack.EndGroup(label); }
             RefreshView();
             AfterEdit(reapply: false);
             Rebase();

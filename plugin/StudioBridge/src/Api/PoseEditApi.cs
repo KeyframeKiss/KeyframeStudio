@@ -31,6 +31,9 @@ namespace StudioEX.Bridge.Api
             r.Add("pose.rig", a => Rig(CharaOf(a)));
             r.Add("pose.rotate", Rotate);
             r.Add("pose.reach", Reach);
+            r.Add("pose.target", MoveTarget);
+            r.Add("pose.move", MoveBody);
+            r.Add("pose.peek", Peek);
             // {id, on}: the stand-in figure's feed ("pose.frame" events) while the editor is open
             r.Add("pose.watch", a =>
             {
@@ -102,6 +105,12 @@ namespace StudioEX.Bridge.Api
                 { "fk", c.oiCharInfo.enableFK },
                 { "fkParts", PartNames.Select((n, i) => (object)new Dictionary<string, object> { { "part", n }, { "on", ViewportGizmos.FkOn(c, i) } }).ToList() },
                 { "ik", new List<object> { "body", "legR", "legL", "armR", "armL" }.Select((n, i) => (object)new Dictionary<string, object> { { "limb", n }, { "on", ViewportGizmos.IkOn(c, i) } }).ToList() },
+                { "targets", Targets(c).Select(t => (object)new Dictionary<string, object>
+                    {
+                        { "index", t.Key }, { "name", t.Value.name.Replace("(work)", "") }, { "label", ViewportGizmos.Pretty(t.Value.name) },
+                        { "limb", LimbNames[Math.Max(0, ViewportGizmos.IkPart(c.listIKTarget[t.Key].boneGroup))] },
+                        { "pos", V(t.Value.position) },
+                    }).ToList() },
                 {
                     "joints", js.Select(j => (object)new Dictionary<string, object>
                     {
@@ -112,6 +121,20 @@ namespace StudioEX.Bridge.Api
                     }).ToList()
                 },
             };
+        }
+
+        private static readonly string[] LimbNames = { "body", "legR", "legL", "armR", "armL" };
+
+        /// <summary>The character's IK targets (index in listIKTarget → its handle's transform).</summary>
+        private static List<KeyValuePair<int, Transform>> Targets(OCIChar c)
+        {
+            var list = new List<KeyValuePair<int, Transform>>();
+            for (int i = 0; i < c.listIKTarget.Count; i++)
+            {
+                var t = c.listIKTarget[i]?.guideObject?.transformTarget;
+                if (t != null) list.Add(new KeyValuePair<int, Transform>(i, t));
+            }
+            return list;
         }
 
         private static Transform FindBone(OCIChar c, string name) =>
@@ -227,6 +250,85 @@ namespace StudioEX.Bridge.Api
             return new Dictionary<string, object> { { "end", V(newE) }, { "reached", dist <= r.La + r.Lb } };
         }
 
+        // ------------------------------------------------------------------ a saved pose's angles, for mixing
+
+        /// <summary>
+        /// args: {id, path} → {joints: {name: [x, y, z]}}: the joint angles a saved pose would give this character,
+        /// without changing it (loaded and put back within this one call, before anything is drawn).
+        /// </summary>
+        private static object Peek(Dictionary<string, object> a)
+        {
+            var c = CharaOf(a);
+            string path = a.GetString("path");
+            if (!Net.SafePaths.IsLocal(path) || !System.IO.File.Exists(path)) throw new BridgeException("Pose file not found");
+            var before = new PauseCtrl.FileInfo(c);
+            var joints = new Dictionary<string, object>();
+            try
+            {
+                if (!PauseCtrl.Load(c, path)) throw new BridgeException("That pose couldn't be read");
+                foreach (var j in Joints(c))
+                {
+                    var r = j.G.changeAmount.rot;
+                    joints[j.Name] = new List<object> { A(r.x), A(r.y), A(r.z) };
+                }
+            }
+            finally { before.Apply(c); }
+            return new Dictionary<string, object> { { "joints", joints } };
+        }
+
+        // ------------------------------------------------------------------ targets and the whole body
+
+        private static Vector3 Point(Dictionary<string, object> a, string key)
+        {
+            var l = a.GetList(key);
+            if (l.Count < 3) throw new BridgeException("Where to?");
+            return new Vector3(Convert.ToSingle(l[0], CultureInfo.InvariantCulture), Convert.ToSingle(l[1], CultureInfo.InvariantCulture), Convert.ToSingle(l[2], CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>
+        /// args: {id, index (in the character's targets), to: [x, y, z] (world), drag?} → {pos}: an IK target to a point.
+        /// Its limb is posed by its target from then on (from the pose on screen, as grabbing it in Studio does).
+        /// </summary>
+        private static object MoveTarget(Dictionary<string, object> a)
+        {
+            var c = CharaOf(a);
+            int i = a.GetInt("index", -1);
+            if (i < 0 || i >= c.listIKTarget.Count || c.listIKTarget[i]?.guideObject?.transformTarget == null) throw new BridgeException("No such target");
+            var to = Point(a, "to");
+            UndoStack.Push(new PoseStep(c, "Move a target", a.GetString("drag")));
+            ViewportGizmos.EnsureIk(c, i);
+            var g = c.listIKTarget[i].guideObject;
+            var parent = g.transformTarget.parent;
+            g.changeAmount.pos = parent != null ? parent.InverseTransformPoint(to) : to;
+            return new Dictionary<string, object> { { "pos", V(to) } };
+        }
+
+        /// <summary>
+        /// args: {id, by: [x, y, z] (world), drag?} → {pos}: the whole character moved (where it stands). One drag is one
+        /// undo step: send the full offset from where the drag began each time.
+        /// </summary>
+        private static object MoveBody(Dictionary<string, object> a)
+        {
+            var c = CharaOf(a);
+            var by = Point(a, "by");
+            var g = c.guideObject ?? throw new BridgeException("This character can't be moved");
+            string drag = a.GetString("drag");
+            if (_moveDrag == null || drag == null || _moveDrag != drag || _moveOf != c)
+            {
+                UndoStack.Push(new PoseStep(c, "Move the character", drag));
+                _moveDrag = drag;
+                _moveOf = c;
+                _moveFrom = g.changeAmount.pos;
+            }
+            var parent = g.transformTarget != null ? g.transformTarget.parent : null;
+            g.changeAmount.pos = _moveFrom + (parent != null ? parent.InverseTransformVector(by) : by);
+            return new Dictionary<string, object> { { "pos", V(g.transformTarget != null ? g.transformTarget.position : g.changeAmount.pos) } };
+        }
+
+        private static string _moveDrag;
+        private static OCIChar _moveOf;
+        private static Vector3 _moveFrom;
+
         // ------------------------------------------------------------------ undo
 
         /// <summary>
@@ -249,6 +351,7 @@ namespace StudioEX.Bridge.Api
                 _modes = ViewportGizmos.KinematicsRestorer(c);
                 foreach (var b in c.listBones) if (b?.guideObject != null) Keep(b.guideObject);
                 foreach (var k in c.listIKTarget) if (k?.guideObject != null) Keep(k.guideObject);
+                if (c.guideObject != null) Keep(c.guideObject); // where it stands (moving the whole body)
             }
 
             private void Keep(GuideObject g) => _values.Add(new KeyValuePair<GuideObject, Vector3[]>(g, new[] { g.changeAmount.pos, g.changeAmount.rot, g.changeAmount.scale }));
@@ -306,10 +409,16 @@ namespace StudioEX.Bridge.Api
                         flat.Add(R(q.x)); flat.Add(R(q.y)); flat.Add(R(q.z)); flat.Add(R(q.w));
                         flat.Add(A(l.x)); flat.Add(A(l.y)); flat.Add(A(l.z));
                     }
-                    string sig = js.Count + "|" + string.Join(",", flat.Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).ToArray());
+                    var ts = Targets(c);
+                    foreach (var t in ts)
+                    {
+                        var p = t.Value.position;
+                        flat.Add(R(p.x)); flat.Add(R(p.y)); flat.Add(R(p.z));
+                    }
+                    string sig = js.Count + "|" + ts.Count + "|" + string.Join(",", flat.Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).ToArray());
                     if (sig == _lastSig) continue;
                     _lastSig = sig;
-                    StudioBridgePlugin.Instance?.Broadcast("pose.frame", new Dictionary<string, object> { { "id", _watch }, { "n", js.Count }, { "f", flat } });
+                    StudioBridgePlugin.Instance?.Broadcast("pose.frame", new Dictionary<string, object> { { "id", _watch }, { "n", js.Count }, { "t", ts.Count }, { "f", flat } });
                 }
                 catch (Exception e)
                 {

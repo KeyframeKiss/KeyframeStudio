@@ -3,7 +3,7 @@ import { Help } from './Help';
 import { ask } from './Dialogs';
 import { call, displayName, selectedCharacters, toast, useStore } from '../state/store';
 import { Icon } from './Icon';
-import { StarIcon } from './StarIcon';
+import { pressable } from '../lib/pressable';
 
 type Named = { name: string; nameEn?: string };
 interface CharaState {
@@ -14,20 +14,52 @@ interface CharaState {
   clothes: (Named & { slot: number; label: string; state: number; present: boolean })[];
   accessories: (Named & { slot: number; parent: string; visible: boolean })[];
 }
-interface OutfitData {
-  coordinate: number;
-  shoesType: number;
-  clothes: number[];
-  accessories: boolean[];
-  from: string;
-}
-interface Outfit {
-  file: string;
+/** An outfit card (UserData/coordinate). */
+interface OutfitCard {
+  path: string;
   name: string;
-  favorite?: boolean;
-  lastUsed?: number;
-  created?: number;
-  data: OutfitData;
+  folder: string;
+  time: number;
+}
+const canThumb = !!window.studioEx?.isElectron;
+const cardImg = (path: string) => (canThumb ? `sximg://thumb/?p=${encodeURIComponent(path)}` : null);
+
+/** Every outfit card, to pick one by its picture (search by name or folder). */
+function OutfitPicker({ cards, onPick, onClose }: { cards: OutfitCard[] | null; onPick: (c: OutfitCard) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  const words = q.trim().toLowerCase();
+  const list = (cards ?? []).filter((c) => !words || `${c.name} ${c.folder}`.toLowerCase().includes(words));
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="dialog mo-pose-picker" onClick={(e) => e.stopPropagation()}>
+        <div className="mo-picker-head">
+          <h2>Put on an outfit</h2>
+          <input className="input" autoFocus placeholder="Search outfits…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <button className="btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <div className="mo-pose-grid outfit-grid">
+          {!cards && <div className="empty">Loading outfits…</div>}
+          {cards && !list.length && <div className="empty">{cards.length ? `No outfits match “${q}”.` : 'No outfit cards yet — save one below, or make them in the character maker.'}</div>}
+          {list.map((c) => {
+            const img = cardImg(c.path);
+            return (
+              <div {...pressable} key={c.path} className="mo-pose" onClick={() => onPick(c)} title={`${c.name}${c.folder ? `\n${c.folder}` : ''}\nClick to put it on`}>
+                {img ? <img src={img} loading="lazy" alt="" /> : <span className="mo-pose-ph" />}
+                <span className="name">{c.name}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** Where an accessory hangs, by its attach point (KK parent keys like a_n_hair_pony, a_n_hand_L). */
@@ -49,7 +81,8 @@ export function OutfitPanel() {
   const chars = useMemo(() => selectedCharacters(), [selection, nodes]); // eslint-disable-line react-hooks/exhaustive-deps
   const primary = chars[0];
   const [st, setSt] = useState<CharaState | null>(null);
-  const [outfits, setOutfits] = useState<Outfit[]>([]);
+  const [cards, setCards] = useState<OutfitCard[] | null>(null);
+  const [picking, setPicking] = useState(false);
   const [saveName, setSaveName] = useState('');
   const [query, setQuery] = useState('');
   const [solo, setSolo] = useState<{ slot: number; before: boolean[] } | null>(null);
@@ -62,9 +95,12 @@ export function OutfitPanel() {
   useEffect(() => {
     if (status === 'open') load();
   }, [status, load, revision]);
+  const loadCards = useCallback(() => {
+    call<OutfitCard[]>('outfit.list').then((r) => setCards(r ?? []));
+  }, []);
   useEffect(() => {
-    if (status === 'open') call<Outfit[]>('store.list', { kind: 'outfits' }).then((r) => r && setOutfits(r));
-  }, [status]);
+    if (status === 'open') loadCards();
+  }, [status, loadCards]);
   useEffect(() => setSolo(null), [primary]);
 
   const set = async (args: Record<string, unknown>, ids = [primary]) => {
@@ -79,38 +115,31 @@ export function OutfitPanel() {
     for (const a of s.accessories) out[a.slot] = f(a);
     return out;
   };
-  const charName = displayName(primary != null ? nodes[primary] : undefined);
 
-  // ---------------- saved outfits ----------------
+  // ---------------- outfit cards ----------------
   const save = async () => {
-    if (!st || !saveName.trim()) return;
-    const data: OutfitData = {
-      coordinate: st.coordinate,
-      shoesType: st.shoesType,
-      clothes: [...st.clothes].sort((a, b) => a.slot - b.slot).map((c) => c.state),
-      accessories: visArray(st, (a) => a.visible),
-      from: charName,
-    };
-    const r = await call<Outfit[]>('store.save', { kind: 'outfits', name: saveName.trim(), data });
+    const name = saveName.trim();
+    if (!name || primary == null) return;
+    if ((cards ?? []).some((c) => !c.folder && c.name.toLowerCase() === name.toLowerCase()) && !(await ask(`Replace the outfit “${name}”?`, { title: 'Replace outfit?', ok: 'Replace', danger: true }))) return;
+    const r = await call<{ path: string }>('outfit.save', { id: primary, name });
     if (r) {
-      setOutfits(r);
       setSaveName('');
-      toast(`Saved outfit “${saveName.trim()}”`);
+      loadCards();
+      toast(`Saved the outfit “${name}” (an outfit card, also in the character maker)`, 'done');
     }
   };
-  const apply = async (o: Outfit) => {
+  const apply = async (c: OutfitCard) => {
+    setPicking(false);
     if (!chars.length) return toast('Select the character(s) to dress');
-    // accessory slots differ per character: their on/off only carries over to the character it was saved from
-    const sameChar = chars.length === 1 && o.data.from === charName;
-    const r = await set(
-      { coordinate: o.data.coordinate, shoesType: o.data.shoesType, clothesStates: o.data.clothes, ...(sameChar ? { accessoriesVisible: o.data.accessories } : {}), undoLabel: 'Apply outfit' },
-      chars,
-    );
+    const r = await call<{ dressed: number; states: boolean }>('outfit.apply', { ids: chars, path: c.path });
     if (!r) return;
-    call<Outfit[]>('store.update', { kind: 'outfits', file: o.file, used: true }).then((x) => x && setOutfits(x));
-    toast(`${o.name} applied${chars.length > 1 ? ` to ${chars.length} characters` : ''}${sameChar ? '' : ' (accessories left as they are — saved from another character)'} — Ctrl+Z to undo`);
+    load();
+    toast(
+      `${c.name} put on${r.dressed > 1 ? ` ${r.dressed} characters` : ''}${r.states ? '' : ' — everything showing (this card was made elsewhere or before on/off was saved with outfits)'} — Ctrl+Z to undo`,
+      'done',
+    );
   };
-  const list = [...outfits].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || (b.lastUsed ?? 0) - (a.lastUsed ?? 0) || a.name.localeCompare(b.name));
+  const recent = (cards ?? []).slice(0, 6);
 
   // ---------------- accessories ----------------
   const groups = useMemo(() => {
@@ -163,37 +192,32 @@ export function OutfitPanel() {
     <div className="panel-body outfit">
       <div className="section">
         <h3>
-          Saved outfits
-          <Help text="Save what the character is wearing to switch back to it later, or dress others the same way. Saves the outfit set, what's on or half-off, shoes and which accessories are shown." />
+          Outfits
+          <Help text="Outfits are Koikatsu's own outfit cards (UserData/coordinate): the clothes and accessories, with what mods keep on the outfit. Saving here also keeps which accessories are hidden and what's half off, and puts that back with the card. Put a card on the selected characters and the outfit they're wearing now changes. Cards made here open in the character maker too." />
         </h3>
-        {!list.length && <div className="hint" style={{ marginTop: 0 }}>No saved outfits for {charName} yet.</div>}
-        <div className="outfit-list">
-          {list.map((o) => (
-            <div key={o.file} className="outfit-item">
-              <button className={`row-star ${o.favorite ? 'on' : ''}`} style={{ opacity: 1 }} title={o.favorite ? 'Favourite' : 'Add to favourites'} onClick={() => call<Outfit[]>('store.update', { kind: 'outfits', file: o.file, favorite: !o.favorite }).then((r) => r && setOutfits(r))}>
-                <StarIcon filled={!!o.favorite} size={12} />
-              </button>
-              <div className="outfit-info">
-                <b>{o.name}</b>
-                <small>
-                  {st.coordinates[o.data.coordinate] ?? `Outfit ${o.data.coordinate + 1}`} · {o.data.clothes.filter((x) => x === 0).length} items fully on{o.data.from ? ` · from ${o.data.from}` : ''}
-                </small>
-              </div>
-              <button className="btn solid small" onClick={() => apply(o)}>
-                Apply
-              </button>
-              <button className="btn small" title="Delete this saved outfit" onClick={async () => (await ask(`Delete the saved outfit “${o.name}”?`)) && call<Outfit[]>('store.delete', { kind: 'outfits', file: o.file }).then((r) => r && setOutfits(r))}>
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
+        {recent.length > 0 && (
+          <div className="outfit-recent">
+            {recent.map((c) => {
+              const img = cardImg(c.path);
+              return (
+                <button key={c.path} className="outfit-card" onClick={() => apply(c)} title={`${c.name}\nClick to put it on`}>
+                  {img ? <img src={img} loading="lazy" alt="" /> : <span className="mo-pose-ph" />}
+                  <span>{c.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <button className="btn solid" style={{ width: '100%' }} onClick={() => (loadCards(), setPicking(true))}>
+          Choose an outfit…
+        </button>
         <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-          <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Save current outfit as…" value={saveName} onChange={(e) => setSaveName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
-          <button className="btn primary" disabled={!saveName.trim()} onClick={save}>
+          <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Save this outfit as…" value={saveName} onChange={(e) => setSaveName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+          <button className="btn primary" disabled={!saveName.trim()} onClick={save} title="Save what this character wears as an outfit card (with a picture from Studio's view)">
             Save
           </button>
         </div>
+        {picking && <OutfitPicker cards={cards} onPick={apply} onClose={() => setPicking(false)} />}
       </div>
 
       <div className="section">
@@ -254,7 +278,7 @@ export function OutfitPanel() {
                     <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={12} />
                   </button>
                 )}
-                <button className={`toggle eye ${anyOn ? '' : 'off'}`} style={{ opacity: 1 }} title={anyOn ? `Hide all ${area.toLowerCase()} accessories` : `Show all ${area.toLowerCase()} accessories`} onClick={() => setGroup(items, !anyOn)}>
+                <button className={`toggle eye ${anyOn ? '' : 'off'}`} title={anyOn ? `Hide all ${area.toLowerCase()} accessories` : `Show all ${area.toLowerCase()} accessories`} onClick={() => setGroup(items, !anyOn)}>
                   <Icon name={anyOn ? 'eye' : 'eyeOff'} size={13} />
                 </button>
                 <b>{area}</b>
@@ -262,7 +286,7 @@ export function OutfitPanel() {
               </div>
               {isOpen && items.map((a) => (
                 <div key={a.slot} className={`outfit-acc ${a.visible ? '' : 'hidden'}`}>
-                  <button className={`toggle eye ${a.visible ? '' : 'off'}`} style={{ opacity: 1 }} onClick={() => set({ accessory: { slot: a.slot, visible: !a.visible } })} title={a.visible ? 'Hide' : 'Show'}>
+                  <button className={`toggle eye ${a.visible ? '' : 'off'}`} onClick={() => set({ accessory: { slot: a.slot, visible: !a.visible } })} title={a.visible ? 'Hide' : 'Show'}>
                     <Icon name={a.visible ? 'eye' : 'eyeOff'} size={13} />
                   </button>
                   <span className="name" title={`Slot ${a.slot + 1} · ${a.parent}`}>

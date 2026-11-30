@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bridge } from '../../bridge/client';
-import { toast, useStore } from '../../state/store';
+import { Euler, MathUtils, Quaternion } from 'three';
+import { editTimeline, liveTime, toast, useStore } from '../../state/store';
+import { RangeNumber } from '../DragNumber';
 import { CURL_SHARE, FINGER_NAMES, canonical, restOf, GRIPS, JOINT_BY_NAME, REGIONS, mirrorAngles, mirrorName, shown, store, type JointDef, type RegionId } from '../../lib/poseJoints';
 import { EmptyState, NumRow } from '../EditorBits';
 import { Help } from '../Help';
 import { Icon } from '../Icon';
-import { PoseFigure, type FigFrame, type FigMode, type FigView } from './PoseFigure';
+import { PosePicker } from '../motion/PosePicker';
+import { PoseFigure, type FigFrame, type FigMode, type FigTarget, type FigView } from './PoseFigure';
 
 /**
  * Character › Posing › Pose: the character as a stand-in figure in its own 3D view, its joints by body region, and
@@ -26,12 +29,63 @@ interface RigJoint {
   rot: number[];
   local: number[];
 }
+interface RigTarget {
+  index: number;
+  name: string;
+  limb: string;
+  pos: number[];
+}
 interface Rig {
   id: number;
   name: string;
   root: { pos: number[]; rot: number[] };
   joints: RigJoint[];
+  targets: RigTarget[];
 }
+interface SavedPose {
+  name: string;
+  path: string;
+  folder?: string;
+}
+
+/** A target in words: "Left hand target", "Hips target". */
+function targetWords(name: string): string {
+  const m = /^c[fm]_t_([a-z]+)(?:_([LR]))?$/i.exec(name);
+  if (!m) return name;
+  const part: Record<string, string> = { hips: 'Hips', shoulder: 'Shoulder', elbo: 'Elbow', elbow: 'Elbow', hand: 'Hand', waist: 'Thigh', knee: 'Knee', leg: 'Foot', foot: 'Foot' };
+  const word = part[m[1].toLowerCase()] ?? m[1];
+  return `${m[2] === 'L' ? 'Left ' : m[2] === 'R' ? 'Right ' : ''}${m[2] ? word.toLowerCase() : word} target`;
+}
+
+/** Remembered on/off switches. */
+function useFlag(key: string, initial = false): [boolean, (v: boolean) => void] {
+  const [v, set] = useState(() => {
+    try {
+      const x = localStorage.getItem(key);
+      return x == null ? initial : x === '1';
+    } catch {
+      return initial;
+    }
+  });
+  return [
+    v,
+    (n: boolean) => {
+      set(n);
+      try {
+        localStorage.setItem(key, n ? '1' : '0');
+      } catch {
+        /* not remembered */
+      }
+    },
+  ];
+}
+
+/** Three angles (Unity's order) as a turn, and back. */
+const toQ = (e: number[]) => new Quaternion().setFromEuler(new Euler(MathUtils.degToRad(e[0]), MathUtils.degToRad(e[1]), MathUtils.degToRad(e[2]), 'YXZ'));
+const fromQ = (q: Quaternion) => {
+  const e = new Euler().setFromQuaternion(q, 'YXZ');
+  return [e.x, e.y, e.z].map((r) => Math.round(MathUtils.radToDeg(r) * 100) / 100);
+};
 
 export interface PoseEditorProps {
   id: number;
@@ -54,15 +108,19 @@ function jointWords(name: string): string {
 }
 
 /** Parse the bridge's feed into the figure's frame and each joint's angles. */
-function parseFrame(n: number, f: number[]): { frame: FigFrame; local: number[][] } {
-  const pos: number[][] = [], rot: number[][] = [], local: number[][] = [];
+function parseFrame(n: number, t: number, f: number[]): { frame: FigFrame; local: number[][] } {
+  const pos: number[][] = [], rot: number[][] = [], local: number[][] = [], targets: number[][] = [];
   for (let i = 0; i < n; i++) {
     const o = 7 + i * 10;
     pos.push([f[o], f[o + 1], f[o + 2]]);
     rot.push([f[o + 3], f[o + 4], f[o + 5], f[o + 6]]);
     local.push([f[o + 7], f[o + 8], f[o + 9]]);
   }
-  return { frame: { root: { pos: [f[0], f[1], f[2]], rot: [f[3], f[4], f[5], f[6]] }, pos, rot }, local };
+  for (let k = 0; k < t; k++) {
+    const o = 7 + n * 10 + k * 3;
+    targets.push([f[o], f[o + 1], f[o + 2]]);
+  }
+  return { frame: { root: { pos: [f[0], f[1], f[2]], rot: [f[3], f[4], f[5], f[6]] }, pos, rot, targets }, local };
 }
 
 export function PoseEditor(props: PoseEditorProps) {
@@ -83,13 +141,16 @@ export function PoseEditor(props: PoseEditorProps) {
   const [view, setView] = useState<{ v: FigView; n: number }>({ v: 'front', n: 0 });
   const [focus, setFocus] = useState<{ name: string; n: number } | null>(null);
   const [openRegions, setOpenRegions] = useState<Set<RegionId>>(() => new Set(['armR', 'armL', 'back', 'head']));
+  const [mirrorLive, setMirrorLive] = useFlag('kf.pose.mirror');
+  const [limits, setLimits] = useFlag('kf.pose.limits');
+  const peRef = useRef<HTMLDivElement>(null);
 
   // ---- the rig, and the live feed while the editor is open
   const loadRig = useCallback(() => {
     bridge.request<Rig>('pose.rig', { id }).then((r) => {
       setRig(r);
       setError(null);
-      setFrame({ root: r.root, pos: r.joints.map((j) => j.pos), rot: r.joints.map((j) => j.rot) });
+      setFrame({ root: r.root, pos: r.joints.map((j) => j.pos), rot: r.joints.map((j) => j.rot), targets: (r.targets ?? []).map((t) => t.pos) });
       setLocal(r.joints.map((j) => j.local));
     }, () => {});
   }, [id]);
@@ -99,16 +160,16 @@ export function PoseEditor(props: PoseEditorProps) {
       (r) => {
         setRig(r);
         setError(null);
-        setFrame({ root: r.root, pos: r.joints.map((j) => j.pos), rot: r.joints.map((j) => j.rot) });
+        setFrame({ root: r.root, pos: r.joints.map((j) => j.pos), rot: r.joints.map((j) => j.rot), targets: (r.targets ?? []).map((t) => t.pos) });
         setLocal(r.joints.map((j) => j.local));
       },
       (e) => setError(String(e?.message ?? e)),
     );
     bridge.request('pose.watch', { id, on: true }).catch(() => {});
     const off = bridge.on('pose.frame', (d) => {
-      const m = d as { id: number; n: number; f: number[] };
+      const m = d as { id: number; n: number; t?: number; f: number[] };
       if (m.id !== id) return;
-      const p = parseFrame(m.n, m.f);
+      const p = parseFrame(m.n, m.t ?? 0, m.f);
       setFrame(p.frame);
       setLocal(p.local);
     });
@@ -173,7 +234,27 @@ export function PoseEditor(props: PoseEditorProps) {
     if (!Object.keys(joints).length) return;
     bridge.request('pose.rotate', { id, joints, drag: dragKey.current ?? newKey(), label: 'Pose' }).catch((e) => toast(String(e?.message ?? e), 'error'));
   };
-  const send = (joints: Record<string, number[]>) => {
+  /** Within the joint's natural range (its sliders' sweep), when that's switched on. */
+  const limit = (name: string, r: number[]) => {
+    const d = JOINT_BY_NAME[name];
+    if (!limits || !d) return r;
+    let out = r;
+    for (const a of d.axes) {
+      const v = shown(out, a, restOf(name));
+      const c = Math.min(a.max, Math.max(a.min, v));
+      if (c !== v) out = store(out, a, c, restOf(name));
+    }
+    return out;
+  };
+  const send = (given: Record<string, number[]>) => {
+    const joints: Record<string, number[]> = {};
+    for (const [n, r] of Object.entries(given)) joints[n] = limit(n, r);
+    // mirror as you pose: the same joint on the other side, mirrored (unless it's being set too)
+    if (mirrorLive)
+      for (const [n, r] of Object.entries(joints)) {
+        const twin = mirrorName(n);
+        if (twin !== n && !(twin in given) && indexOf.has(twin)) joints[twin] = limit(twin, mirrorAngles(r));
+      }
     Object.assign(pending.current, joints);
     // show it at once in the sliders
     if (rig) setLocal((cur) => cur.map((v, i) => joints[rig.joints[i].name] ?? v));
@@ -188,8 +269,17 @@ export function PoseEditor(props: PoseEditorProps) {
     window.setTimeout(props.onPosingChanged, 120);
   };
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  const nudge = useRef(0);
+  // mixing: the pose picked, how much, the angles it started from, the saved poses' angles read so far
+  const [mixPose, setMixPose] = useState<SavedPose | null>(null);
+  const [mix, setMix] = useState(0);
+  const [mixWhole, setMixWhole] = useState(true);
+  const [picking, setPicking] = useState(false);
+  const mixBase = useRef<Record<string, number[]> | null>(null);
+  const peeks = useRef(new Map<string, Record<string, number[]>>());
 
   const indexOf = useMemo(() => new Map((rig?.joints ?? []).map((j, i) => [j.name, i])), [rig]);
+  const figTargets = useMemo<FigTarget[]>(() => (rig?.targets ?? []).map((t) => ({ index: t.index, label: targetWords(t.name), limb: t.limb })), [rig]);
   const anglesOf = (name: string) => canonical(local[indexOf.get(name) ?? -1] ?? restOf(name), restOf(name));
 
   if (error) return <EmptyState title="The pose editor can't read this character">{error}</EmptyState>;
@@ -231,9 +321,46 @@ export function PoseEditor(props: PoseEditorProps) {
     send({ [name]: euler });
     if (fin) done();
   };
+  /** A point mirrored across the body's middle (for posing both sides at once). */
+  const across = (p: number[]) => {
+    if (!frame) return p;
+    const q = new Quaternion(...(frame.root.rot as [number, number, number, number]));
+    const n = { x: 1, y: 0, z: 0 } as { x: number; y: number; z: number };
+    const v = new Quaternion(n.x, n.y, n.z, 0);
+    const r = q.clone().multiply(v).multiply(q.clone().invert()); // the body's left–right axis
+    const c = frame.root.pos;
+    const d = (p[0] - c[0]) * r.x + (p[1] - c[1]) * r.y + (p[2] - c[2]) * r.z;
+    return [p[0] - 2 * d * r.x, p[1] - 2 * d * r.y, p[2] - 2 * d * r.z];
+  };
+  const twinLimb = (l: string) => (l.endsWith('L') ? l.slice(0, -1) + 'R' : l.endsWith('R') ? l.slice(0, -1) + 'L' : l);
+  const fail = (e: unknown) => toast(String((e as Error)?.message ?? e), 'error');
   const onReach = (limb: string, to: number[], drag: string, fin: boolean) => {
-    bridge.request('pose.reach', { id, limb, to, drag }).catch((e) => toast(String(e?.message ?? e), 'error'));
+    bridge.request('pose.reach', { id, limb, to, drag }).catch(fail);
+    if (mirrorLive) bridge.request('pose.reach', { id, limb: twinLimb(limb), to: across(to), drag: drag + '-m' }).catch(() => {});
     if (fin) window.setTimeout(props.onPosingChanged, 120);
+  };
+  const onTarget = (index: number, to: number[], drag: string, fin: boolean) => {
+    bridge.request('pose.target', { id, index, to, drag }).catch(fail);
+    if (mirrorLive && rig) {
+      const t = rig.targets.find((x) => x.index === index);
+      const twinName = t ? mirrorName(t.name) : null;
+      const tw = twinName && twinName !== t?.name ? rig.targets.find((x) => x.name === twinName) : undefined;
+      if (tw) bridge.request('pose.target', { id, index: tw.index, to: across(to), drag: drag + '-m' }).catch(() => {});
+    }
+    if (fin) window.setTimeout(props.onPosingChanged, 120);
+  };
+  const onMove = (by: number[], drag: string, fin: boolean) => {
+    bridge.request('pose.move', { id, by, drag }).catch(fail);
+    if (fin) window.setTimeout(props.onPosingChanged, 120);
+  };
+
+  // ---- keys: just these joints, at the playhead
+  const keyJoints = async (names: string[], what: string) => {
+    const real = names.filter((n) => indexOf.has(n));
+    if (!real.length) return;
+    const n = await editTimeline<number>('timeline.keyPose', { ids: [id], t: liveTime(), joints: real });
+    if (n != null) toast(`Keyed ${what} at ${liveTime().toFixed(2)} s`, 'done');
+    window.setTimeout(props.onPosingChanged, 120);
   };
 
   // fingers: a curl spread over a finger's three joints, a spread on its base
@@ -290,8 +417,73 @@ export function PoseEditor(props: PoseEditorProps) {
   const limbOfRegion = region ? REGION_LIMB[region] : undefined;
   const extraOfRegion = region ? REGION_EXTRA[region] : undefined;
 
+  // the joints in the list's order (Tab steps through them)
+  const order = REGIONS.flatMap((r) => Object.values(JOINT_BY_NAME).filter((j) => j.region === r.id && present(j)).map((j) => j.name));
+  const onKey = (e: React.KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.getAttribute('role') === 'spinbutton' || t.isContentEditable) return;
+    if (e.key === 'Tab' && order.length) {
+      const at = picked ? order.indexOf(picked) : -1;
+      const next = order[(at + (e.shiftKey ? -1 : 1) + order.length) % order.length];
+      setPicked(next);
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const which: Record<string, [number, number]> = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowRight: [1, 1], ArrowLeft: [1, -1], PageUp: [2, 1], PageDown: [2, -1] };
+    const w = which[e.key];
+    if (!w || !def || !present(def) || !def.axes[w[0]]) return;
+    const a = def.axes[w[0]];
+    const step = e.shiftKey ? 0.25 : e.ctrlKey ? 5 : 1;
+    // a run of presses is one undo step
+    if (!nudge.current) newKey();
+    window.clearTimeout(nudge.current);
+    nudge.current = window.setTimeout(() => {
+      nudge.current = 0;
+      done();
+    }, 700);
+    send({ [def.name]: store(anglesOf(def.name), a, shown(anglesOf(def.name), a, restOf(def.name)) + w[1] * step, restOf(def.name)) });
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  // ---- mixing in a saved pose
+  const mixScope = mixWhole || !region ? null : region;
+  const mixJoints = () => Object.values(JOINT_BY_NAME).filter((j) => present(j) && (!mixScope || j.region === mixScope)).map((j) => j.name);
+  const setMixAmount = async (v: number) => {
+    setMix(v);
+    if (!mixPose) return;
+    let target = peeks.current.get(mixPose.path);
+    if (!target) {
+      try {
+        target = (await bridge.request<{ joints: Record<string, number[]> }>('pose.peek', { id, path: mixPose.path })).joints;
+        peeks.current.set(mixPose.path, target);
+      } catch (e) {
+        fail(e);
+        return;
+      }
+    }
+    if (!mixBase.current) {
+      newKey();
+      mixBase.current = Object.fromEntries(mixJoints().map((n) => [n, anglesOf(n)]));
+    }
+    const k = Math.max(0, Math.min(1, v / 100));
+    const out: Record<string, number[]> = {};
+    for (const [n, base] of Object.entries(mixBase.current)) {
+      const to = target[n];
+      if (!to) continue;
+      out[n] = fromQ(toQ(base).slerp(toQ(to), k));
+    }
+    send(out);
+  };
+  const mixDone = () => {
+    mixBase.current = null;
+    setMix(0);
+    done();
+  };
+
   return (
-    <div className="pe">
+    <div className="pe" ref={peRef} tabIndex={-1} onKeyDown={onKey}>
       {/* ---- the joints, by region */}
       <nav className="pe-nav" aria-label="Joints">
         {REGIONS.map((r) => {
@@ -339,7 +531,7 @@ export function PoseEditor(props: PoseEditorProps) {
       </nav>
 
       {/* ---- the figure */}
-      <div className="pe-stage">
+      <div className="pe-stage" onPointerDown={() => peRef.current?.focus({ preventScroll: true })}>
         <PoseFigure
           joints={rig.joints}
           frame={frame}
@@ -351,8 +543,20 @@ export function PoseEditor(props: PoseEditorProps) {
           onRotate={onFigureRotate}
           onReach={onReach}
           labelOf={jointWords}
+          targets={figTargets}
+          targetShown={(l) => (l === 'body' || l === 'legR' || l === 'legL' || l === 'armR' || l === 'armL') && limbMode(l as Limb) === 'ik'}
+          onTarget={onTarget}
+          onMove={onMove}
           ringLabel={(n, k) => JOINT_BY_NAME[n]?.axes.find((a) => a.axis === k)?.label ?? 'XYZ'[k]}
         />
+        <div className="pe-switches">
+          <button className={`btn small solid ${mirrorLive ? 'on' : ''}`} aria-pressed={mirrorLive} onClick={() => setMirrorLive(!mirrorLive)} title="Mirror as you pose: turning a joint (or reaching, or moving a target) poses the other side too, mirrored">
+            Mirror
+          </button>
+          <button className={`btn small solid ${limits ? 'on' : ''}`} aria-pressed={limits} onClick={() => setLimits(!limits)} title="Natural limits: joints stop where a body would (each slider's range); any angle can still be typed with this off">
+            Limits
+          </button>
+        </div>
         <div className="pe-views seg" role="group" aria-label="View">
           {(['front', 'side', 'back', 'top'] as FigView[]).map((v) => (
             <button key={v} className={view.v === v ? 'on' : ''} onClick={() => setView((c) => ({ v, n: c.n + 1 }))}>
@@ -366,7 +570,7 @@ export function PoseEditor(props: PoseEditorProps) {
               <span className={`posing-dot ${m}`} /> {MODE_WORD[m]}
             </span>
           ))}
-          <Help text="Drag to look around (right button: move, wheel: closer). Click a joint to pick it; drag its rings to turn it (Shift: finer). Drag a hand or ankle to reach — the arm or leg bends to follow. The figure is the character's real skeleton; Studio follows as you go, and its camera stays where it is." />
+          <Help text="Drag to look around (right button: move, wheel: closer). Click a joint to pick it, double-click to bring it into view; drag its rings to turn it (Shift: finer). Drag a hand or ankle to reach, the hips to move the whole body, an amber target to move it (limbs posed by a target). Keys: ↑ ↓ the first slider, ← → the second, Page Up / Down the third (Shift finer, Ctrl coarser); Tab / Shift+Tab the next or previous joint. Studio follows as you go, and its camera stays where it is." />
         </div>
       </div>
 
@@ -392,6 +596,9 @@ export function PoseEditor(props: PoseEditorProps) {
                 </div>
               )}
               {!limbOfRegion && extraOfRegion && <small className="pe-mode">{extraOn(extraOfRegion) ? 'Joints' : 'Animation'}</small>}
+              <button className="btn icon solid" title="Key this joint at the playhead (a track is made if it has none)" onClick={() => void keyJoints([def.name], jointWords(def.name).toLowerCase())}>
+                <Icon name="key" size={12} />
+              </button>
             </div>
             {limbOfRegion && limbMode(limbOfRegion) === 'ik' && <div className="pe-note">This limb follows its target. Turning a joint here poses it by its joints instead, from where it is now.</div>}
             {def.axes.map((a) => (
@@ -417,6 +624,15 @@ export function PoseEditor(props: PoseEditorProps) {
               {mirrorName(def.name) !== def.name && (
                 <button className="btn small solid" onClick={() => mirrorJoint(def.name)} title="Give the same joint on the other side this pose, mirrored">
                   Mirror to the other side
+                </button>
+              )}
+              {region && (
+                <button
+                  className="btn small solid"
+                  title={`Key every joint of the ${REGIONS.find((x) => x.id === region)!.label.toLowerCase()} at the playhead`}
+                  onClick={() => void keyJoints(Object.values(JOINT_BY_NAME).filter((j) => j.region === region).map((j) => j.name), `the ${REGIONS.find((x) => x.id === region)!.label.toLowerCase()}`)}
+                >
+                  <Icon name="key" size={11} /> Key the {REGIONS.find((x) => x.id === region)!.label.replace(/^(Right|Left) /, '').toLowerCase()}
                 </button>
               )}
               {region && (region.endsWith('R') || region.endsWith('L')) && (
@@ -461,7 +677,62 @@ export function PoseEditor(props: PoseEditorProps) {
             )}
           </>
         )}
+
+        <div className="pe-card pe-mix">
+          <div className="pe-card-head">
+            <b>Mix in a saved pose</b>
+            <Help text="Blend toward a pose from your library by any amount — the whole body, or only the picked joint's part (an arm, a hand…). Joint angles are blended (targets aren't). Let go of the slider to keep the mix; Ctrl+Z undoes it." />
+          </div>
+          {mixPose ? (
+            <>
+              <div className="pe-mix-pose">
+                <span title={mixPose.path}>{mixPose.name}</span>
+                <button className="btn small solid" onClick={() => setPicking(true)}>
+                  Change
+                </button>
+                <button
+                  className="btn icon solid"
+                  title="Remove this pose (what's already mixed in stays; Ctrl+Z undoes it)"
+                  aria-label="Remove the pose"
+                  onClick={() => {
+                    setMixPose(null);
+                    setMix(0);
+                    mixBase.current = null;
+                  }}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
+              <div className="seg pe-mix-scope">
+                <button className={mixWhole ? 'on' : ''} onClick={() => setMixWhole(true)}>
+                  Whole body
+                </button>
+                <button className={!mixWhole ? 'on' : ''} disabled={!region} onClick={() => setMixWhole(false)} title={region ? '' : 'Pick a joint first'}>
+                  {region ? REGIONS.find((x) => x.id === region)!.label : 'The picked part'}
+                </button>
+              </div>
+              <RangeNumber value={mix} min={0} max={100} step={1} digits={0} unit="%" label="Mix" onChange={(v) => void setMixAmount(v)} onCommit={() => mixDone()} />
+            </>
+          ) : (
+            <button className="btn solid" onClick={() => setPicking(true)}>
+              Choose a pose…
+            </button>
+          )}
+        </div>
       </aside>
+      {picking && (
+        <PosePicker
+          title="Mix in a saved pose"
+          verb="mix it in"
+          onClose={() => setPicking(false)}
+          onPick={(p) => {
+            setPicking(false);
+            setMixPose({ name: p.nameEn || p.name, path: p.path });
+            setMix(0);
+            mixBase.current = null;
+          }}
+        />
+      )}
     </div>
   );
 }

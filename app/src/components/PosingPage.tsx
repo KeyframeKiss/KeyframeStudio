@@ -282,7 +282,6 @@ export function PosingPage({ id }: { id: number }) {
           )}
 
           {view === 'physics' && <PhysicsSection id={id} p={p} setP={setP} send={send} reload={load} />}
-          {view === 'physics' && !!p.colliders?.length && <CollidersSection id={id} p={p} setP={setP} send={send} />}
         </>
       )}
 
@@ -334,10 +333,38 @@ function Xyz({ v, step, onChange }: { v: number[]; step: number; onChange: (v: n
   );
 }
 
+/**
+ * Physics as one list and one editor (like the pose editor): everything that moves — the body's soft parts, then
+ * hair, skirt and accessories — each line with its switch and a short summary; the picked one's values beside it.
+ */
 function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; setP: React.Dispatch<React.SetStateAction<Posing | null>>; send: (k: string, f: () => void) => void; reload: () => void }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [pick, setPickState] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('kf.physics.pick');
+    } catch {
+      return null;
+    }
+  });
+  const setPick = (k: string) => {
+    setPickState(k);
+    try {
+      localStorage.setItem('kf.physics.pick', k);
+    } catch {
+      /* not remembered */
+    }
+  };
   const [q, setQ] = useState('');
-  if (!p.bust.length && !p.dyn.length) return null;
+  const [openCol, setOpenCol] = useState<Set<string>>(new Set());
+  const colliders = p.colliders ?? [];
+  if (!p.bust.length && !p.dyn.length && !colliders.length) return null;
+  const colLocal = (path: string, v: Partial<ColliderRow>) =>
+    setP((s) => (s ? { ...s, colliders: (s.colliders ?? []).map((c) => (c.path === path ? { ...c, ...v, edited: true } : c)) } : s));
+  const colSet = (path: string, v: Partial<ColliderRow>) => {
+    colLocal(path, v);
+    send(`col|${path}|${Object.keys(v).join()}`, () => call('posing.collider', { id, path, ...v }));
+  };
+  const colReset = (path: string) =>
+    call<ColliderRow[]>('posing.collider', { id, path, reset: true }).then((r) => r && setP((s) => (s ? { ...s, colliders: r } : s)));
   const bust = (which: string, v: Record<string, unknown>) => call<BustRow[]>('posing.bust', { id, which, ...v }).then((r) => r && setP((s) => (s ? { ...s, bust: r } : s)));
   const dynLocal = (path: string, v: Partial<DynRow>) => setP((s) => (s ? { ...s, dyn: s.dyn.map((d) => (d.path === path ? { ...d, ...v, edited: true } : d)) } : s));
   const dyn = (path: string, v: Partial<DynRow>) => {
@@ -346,122 +373,192 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
   };
   const words = q.trim().toLowerCase();
   const nice = (d: DynRow) => d.label || boneLabel(d.name);
+  const busts = p.bust.filter((b) => !words || b.label.toLowerCase().includes(words));
   const list = p.dyn.filter((d) => !words || `${nice(d)} ${d.name}`.toLowerCase().includes(words));
   const kindOf = (d: DynRow) => (/hair/i.test(d.name) ? 'Hair' : /_sk_|skirt/i.test(d.name) ? 'Skirt' : /acs|acce/i.test(d.path) ? 'Accessories' : 'Other');
   const kinds = ['Hair', 'Skirt', 'Accessories', 'Other'].map((k) => ({ k, rows: list.filter((d) => kindOf(d) === k) })).filter((g) => g.rows.length);
-  const cur = p.dyn.find((d) => d.path === open) ?? list[0] ?? null;
+  // colliders, by the body region they sit on (closed until opened, or while searching)
+  const cols = colliders.filter((c) => !words || `${colliderName(c.name)} ${c.name}`.toLowerCase().includes(words));
+  const colRegion = (c: ColliderRow) => boneRegion(colliderBone(c.name));
+  const colGroups = REGIONS.map((r) => ({ r, rows: cols.filter((c) => colRegion(c) === r) })).filter((g) => g.rows.length);
+  const curCol = pick?.startsWith('col:') ? colliders.find((c) => `col:${c.path}` === pick) : undefined;
+  const colShort = (c: ColliderRow) => (c.height > c.radius * 2 ? `size ${c.radius.toFixed(3)} · length ${c.height.toFixed(3)}` : `size ${c.radius.toFixed(3)} · round`);
+  // what's picked: a soft part of the body or a swaying part (else the first in the list)
+  const curBust = pick?.startsWith('bust:') ? p.bust.find((b) => `bust:${b.id}` === pick) : undefined;
+  const curDyn = !curBust ? p.dyn.find((d) => `dyn:${d.path}` === pick) : undefined;
+  const fallbackBust = !curBust && !curDyn && !curCol ? (busts[0] ?? null) : null;
+  const fallbackDyn = !curBust && !curDyn && !curCol && !fallbackBust ? (list[0] ?? null) : null;
+  const b = curBust ?? fallbackBust ?? undefined;
+  const cur = curDyn ?? fallbackDyn ?? undefined;
+  const pickedKey = curCol ? `col:${curCol.path}` : b ? `bust:${b.id}` : cur ? `dyn:${cur.path}` : null;
+
   return (
-    <Section title="Physics" help="Bust and buttock softness (gravity and force), and the swaying parts — hair, skirt, accessories — each with its own stiffness and weight. Through KKPE; saved with the character; keyable with + Track › KKPE.">
-      {p.bust.length > 0 && (
-        <div className="posing-groups">
-          {p.bust.map((b) => (
-            <section key={b.id} className="posing-card">
-              <header>
-                <b>{b.label}</b>
-                <span className="spacer" />
-                <button className="btn icon" disabled={!b.edited} title="Back to the game's values" onClick={() => bust(b.id, { reset: true })}>
-                  <Icon name="undo" size={12} />
-                </button>
-              </header>
-              <div className="posing-keyed">
-                <SwitchCard on={b.enabled} label="Moves (physics on)" onChange={(v) => bust(b.id, { enabled: v })} />
-                <KeyBtn id={id} track={bustTrack(b.id, 'enabled')} label={`${b.label} physics on/off`} />
-              </div>
-              <div className="posing-row stacked">
-                <span className="posing-row-label">
-                  Gravity <KeyBtn id={id} track={bustTrack(b.id, 'gravity')} label={`${b.label} gravity`} />
-                </span>
-                <Xyz v={b.gravity} step={0.0005} onChange={(v) => bust(b.id, { gravity: v })} />
-              </div>
-              <div className="posing-row stacked">
-                <span className="posing-row-label">
-                  Force <KeyBtn id={id} track={bustTrack(b.id, 'force')} label={`${b.label} force`} />
-                </span>
-                <Xyz v={b.force} step={0.0005} onChange={(v) => bust(b.id, { force: v })} />
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-      {p.dyn.length > 0 && (
-        <div className="posing-dyn2">
-          <div className="posing-dyn-list">
-            <div className="body-bar">
-              <input className="input search" placeholder={`Find a swaying part (${p.dyn.length}: hair, skirt…)`} value={q} onChange={(e) => setQ(e.target.value)} />
+    <div className="phys">
+      <nav className="phys-list" aria-label="What moves">
+        <input className="input search" placeholder={`Find a part (${p.bust.length + p.dyn.length + colliders.length}: body, hair, skirt, colliders…)`} value={q} onChange={(e) => setQ(e.target.value)} />
+        {busts.length > 0 && (
+          <div>
+            <div className="body-subhead">
+              Body <small>{busts.length}</small>
+              <Help text="How soft the bust and buttocks are: gravity pulls them, force pushes them. Through KKPE; saved with the character." />
             </div>
-            {kinds.map((g) => (
-              <div key={g.k}>
-                <div className="body-subhead">
-                  {g.k} <small>{g.rows.length}</small>
-                </div>
-                {g.rows.map((d) => (
-                  <div key={d.path} className={`posing-dyn-item ${cur?.path === d.path ? 'on' : ''}`}>
-                    <button className={`switch ${d.enabled ? 'on' : ''}`} aria-pressed={d.enabled} title={d.enabled ? 'Physics on' : 'Physics off'} onClick={() => dyn(d.path, { enabled: !d.enabled })}>
-                      <span />
-                    </button>
-                    <button className="posing-dyn-pick" aria-pressed={cur?.path === d.path} title={`${d.name}\n${d.path}`} onClick={() => setOpen(d.path)}>
-                      <span className="posing-dyn-name">{nice(d)}</span>
-                      <small className={d.edited ? 'changed' : ''}>
-                        weight {d.weight.toFixed(2)} · stiffness {d.stiffness.toFixed(2)}
-                      </small>
-                    </button>
-                  </div>
-                ))}
+            {busts.map((r) => (
+              <div key={r.id} className={`posing-dyn-item ${pickedKey === `bust:${r.id}` ? 'on' : ''}`}>
+                <button className={`switch ${r.enabled ? 'on' : ''}`} aria-pressed={r.enabled} title={r.enabled ? 'Physics on' : 'Physics off'} onClick={() => bust(r.id, { enabled: !r.enabled })}>
+                  <span />
+                </button>
+                <button className="posing-dyn-pick" aria-pressed={pickedKey === `bust:${r.id}`} onClick={() => setPick(`bust:${r.id}`)}>
+                  <span className="posing-dyn-name">{r.label}</span>
+                  <small className={r.edited ? 'changed' : ''}>{r.enabled ? 'moves' : 'still'}{r.edited ? ' · changed' : ''}</small>
+                </button>
               </div>
             ))}
           </div>
-          {cur && (
-            <div className="posing-card posing-dyn-editor">
-              <header>
-                <b>{nice(cur)}</b>
-                <span className="spacer" />
-                <button className="btn small solid" disabled={!cur.edited} onClick={() => call('posing.dyn', { id, path: cur.path, reset: true }).then(reload)}>
-                  Reset
+        )}
+        {kinds.map((g) => (
+          <div key={g.k}>
+            <div className="body-subhead">
+              {g.k} <small>{g.rows.length}</small>
+            </div>
+            {g.rows.map((d) => (
+              <div key={d.path} className={`posing-dyn-item ${pickedKey === `dyn:${d.path}` ? 'on' : ''}`}>
+                <button className={`switch ${d.enabled ? 'on' : ''}`} aria-pressed={d.enabled} title={d.enabled ? 'Physics on' : 'Physics off'} onClick={() => dyn(d.path, { enabled: !d.enabled })}>
+                  <span />
                 </button>
-              </header>
-              <small className="posing-dyn-raw">{cur.name}</small>
-              <div className="posing-keyed">
-                <SwitchCard on={cur.enabled} label="Sways (physics on)" onChange={(v) => dyn(cur.path, { enabled: v })} />
-                <KeyBtn id={id} track={dynTrack(cur.path, 'enabled')} label={`${nice(cur)} physics on/off`} />
+                <button className="posing-dyn-pick" aria-pressed={pickedKey === `dyn:${d.path}`} title={`${d.name}\n${d.path}`} onClick={() => setPick(`dyn:${d.path}`)}>
+                  <span className="posing-dyn-name">{nice(d)}</span>
+                  <small className={d.edited ? 'changed' : ''}>
+                    weight {d.weight.toFixed(2)} · stiffness {d.stiffness.toFixed(2)}
+                  </small>
+                </button>
               </div>
-              {(['weight', 'stiffness'] as const).map((k) => (
+            ))}
+          </div>
+        ))}
+        {colGroups.length > 0 && (
+          <div>
+            <div className="body-subhead">
+              Colliders <small>{cols.length}</small>
+              <Help text="What hair, skirt and the bust bump into: spheres and capsules on the body. Make one bigger so hair rests on the shoulder instead of sinking in, or move it so a skirt clears the thigh. Through KKPE; saved with the scene." />
+            </div>
+            {colGroups.map((g) => {
+              const open = !!words || openCol.has(g.r) || (curCol != null && colRegion(curCol) === g.r);
+              return (
+                <div key={g.r}>
+                  <button
+                    className="phys-region"
+                    aria-expanded={open}
+                    onClick={() =>
+                      setOpenCol((s0) => {
+                        const n = new Set(s0);
+                        if (n.has(g.r)) n.delete(g.r);
+                        else n.add(g.r);
+                        return n;
+                      })
+                    }
+                  >
+                    <Icon name={open ? 'chevronDown' : 'chevronRight'} size={11} />
+                    {g.r} <small>{g.rows.length}</small>
+                    {g.rows.some((c) => c.edited) && <span className="posing-changed-dot" title="Changed here" />}
+                  </button>
+                  {open &&
+                    g.rows.map((c) => (
+                      <div key={c.path} className={`posing-dyn-item phys-col ${pickedKey === `col:${c.path}` ? 'on' : ''}`}>
+                        <button className="posing-dyn-pick" aria-pressed={pickedKey === `col:${c.path}`} title={`${c.name}\n${c.path}`} onClick={() => setPick(`col:${c.path}`)}>
+                          <span className="posing-dyn-name">{colliderName(c.name)}</span>
+                          <small className={c.edited ? 'changed' : ''}>{colShort(c)}</small>
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {!busts.length && !kinds.length && !colGroups.length && <div className="empty">Nothing matches</div>}
+      </nav>
+
+      <div className="phys-editor">
+        {curCol && <ColliderEditor id={id} cur={curCol} set={colSet} reset={colReset} />}
+        {b && (
+          <div className="posing-card">
+            <header>
+              <b>{b.label}</b>
+              <span className="spacer" />
+              <button className="btn small solid" disabled={!b.edited} title="Back to the game's values" onClick={() => bust(b.id, { reset: true })}>
+                Reset
+              </button>
+            </header>
+            <div className="posing-keyed">
+              <SwitchCard on={b.enabled} label="Moves (physics on)" onChange={(v) => bust(b.id, { enabled: v })} />
+              <KeyBtn id={id} track={bustTrack(b.id, 'enabled')} label={`${b.label} physics on/off`} />
+            </div>
+            <div className="posing-row stacked">
+              <span className="posing-row-label">
+                Gravity <KeyBtn id={id} track={bustTrack(b.id, 'gravity')} label={`${b.label} gravity`} />
+              </span>
+              <Xyz v={b.gravity} step={0.0005} onChange={(v) => bust(b.id, { gravity: v })} />
+            </div>
+            <div className="posing-row stacked">
+              <span className="posing-row-label">
+                Force <KeyBtn id={id} track={bustTrack(b.id, 'force')} label={`${b.label} force`} />
+              </span>
+              <Xyz v={b.force} step={0.0005} onChange={(v) => bust(b.id, { force: v })} />
+            </div>
+          </div>
+        )}
+        {cur && (
+          <div className="posing-card posing-dyn-editor">
+            <header>
+              <b>{nice(cur)}</b>
+              <span className="spacer" />
+              <button className="btn small solid" disabled={!cur.edited} onClick={() => call('posing.dyn', { id, path: cur.path, reset: true }).then(reload)}>
+                Reset
+              </button>
+            </header>
+            <small className="posing-dyn-raw">{cur.name}</small>
+            <div className="posing-keyed">
+              <SwitchCard on={cur.enabled} label="Sways (physics on)" onChange={(v) => dyn(cur.path, { enabled: v })} />
+              <KeyBtn id={id} track={dynTrack(cur.path, 'enabled')} label={`${nice(cur)} physics on/off`} />
+            </div>
+            {(['weight', 'stiffness'] as const).map((k) => (
+              <div key={k} className="posing-row">
+                <span className="posing-row-label">{k === 'weight' ? 'Weight' : 'Stiffness'}</span>
+                <div className="posing-row-controls">
+                  <Slider value={cur[k]} min={0} max={1} step={0.01} onChange={(v) => dyn(cur.path, { [k]: v })} />
+                  <KeyBtn id={id} track={dynTrack(cur.path, k)} label={`${nice(cur)} ${k}`} />
+                </div>
+              </div>
+            ))}
+            <details className="face-more">
+              <summary>Bounce, drag, size, gravity and force</summary>
+              {(['elasticity', 'damping', 'inertia', 'radius'] as const).map((k) => (
                 <div key={k} className="posing-row">
-                  <span className="posing-row-label">{k === 'weight' ? 'Weight' : 'Stiffness'}</span>
+                  <span className="posing-row-label">{{ elasticity: 'Bounce', damping: 'Drag', inertia: 'Inertia', radius: 'Size' }[k]}</span>
                   <div className="posing-row-controls">
                     <Slider value={cur[k]} min={0} max={1} step={0.01} onChange={(v) => dyn(cur.path, { [k]: v })} />
                     <KeyBtn id={id} track={dynTrack(cur.path, k)} label={`${nice(cur)} ${k}`} />
                   </div>
                 </div>
               ))}
-              <details className="face-more">
-                <summary>Bounce, drag, size, gravity and force</summary>
-                {(['elasticity', 'damping', 'inertia', 'radius'] as const).map((k) => (
-                  <div key={k} className="posing-row">
-                    <span className="posing-row-label">{{ elasticity: 'Bounce', damping: 'Drag', inertia: 'Inertia', radius: 'Size' }[k]}</span>
-                    <div className="posing-row-controls">
-                      <Slider value={cur[k]} min={0} max={1} step={0.01} onChange={(v) => dyn(cur.path, { [k]: v })} />
-                      <KeyBtn id={id} track={dynTrack(cur.path, k)} label={`${nice(cur)} ${k}`} />
-                    </div>
-                  </div>
-                ))}
-                <div className="posing-row stacked">
-                  <span className="posing-row-label">
-                    Gravity <KeyBtn id={id} track={dynTrack(cur.path, 'gravity')} label={`${nice(cur)} gravity`} />
-                  </span>
-                  <Xyz v={cur.gravity} step={0.001} onChange={(v) => dyn(cur.path, { gravity: v })} />
-                </div>
-                <div className="posing-row stacked">
-                  <span className="posing-row-label">
-                    Force <KeyBtn id={id} track={dynTrack(cur.path, 'force')} label={`${nice(cur)} force`} />
-                  </span>
-                  <Xyz v={cur.force} step={0.001} onChange={(v) => dyn(cur.path, { force: v })} />
-                </div>
-              </details>
-            </div>
-          )}
-        </div>
-      )}
-    </Section>
+              <div className="posing-row stacked">
+                <span className="posing-row-label">
+                  Gravity <KeyBtn id={id} track={dynTrack(cur.path, 'gravity')} label={`${nice(cur)} gravity`} />
+                </span>
+                <Xyz v={cur.gravity} step={0.001} onChange={(v) => dyn(cur.path, { gravity: v })} />
+              </div>
+              <div className="posing-row stacked">
+                <span className="posing-row-label">
+                  Force <KeyBtn id={id} track={dynTrack(cur.path, 'force')} label={`${nice(cur)} force`} />
+                </span>
+                <Xyz v={cur.force} step={0.001} onChange={(v) => dyn(cur.path, { force: v })} />
+              </div>
+            </details>
+          </div>
+        )}
+        {!b && !cur && !curCol && <EmptyState title="Pick a part">Choose something from the list to change how it moves.</EmptyState>}
+      </div>
+    </div>
   );
 }
 
@@ -634,129 +731,72 @@ function colliderName(name: string): string {
   return base + (nth ? ` #${nth[1]}` : '') + (/^KK_Colliders_/i.test(name) ? ' (KK_Colliders)' : '');
 }
 
-/**
- * What hair, skirt and the bust bump into: KKPE's colliders on the body, each a sphere or capsule. A list (size and
- * length at a glance) and one editor. Every change is one undo step and is saved with the scene.
- */
-function CollidersSection({ id, p, setP, send }: { id: number; p: Posing; setP: React.Dispatch<React.SetStateAction<Posing | null>>; send: (k: string, f: () => void) => void }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const [q, setQ] = useState('');
-  const all = p.colliders ?? [];
-  const words = q.trim().toLowerCase();
-  // by region, like Every bone: a short list for the part of the body you're looking at
-  const regionOf = (c: ColliderRow) => boneRegion(colliderBone(c.name));
-  const counts = new Map<Region, number>();
-  for (const c of all) counts.set(regionOf(c), (counts.get(regionOf(c)) ?? 0) + 1);
-  const regions = REGIONS.filter((r) => counts.get(r));
-  const [regionPick, setRegion] = useState<Region | null>(null);
-  const region = regionPick && counts.get(regionPick) ? regionPick : (all.some((c) => c.edited) ? regionOf(all.find((c) => c.edited)!) : regions[0]) ?? null;
-  const list = all.filter((c) => (words ? `${colliderName(c.name)} ${c.name}`.toLowerCase().includes(words) : regionOf(c) === region));
-  const cur = all.find((c) => c.path === open) ?? list[0] ?? null;
-  const local = (path: string, v: Partial<ColliderRow>) =>
-    setP((s) => (s ? { ...s, colliders: (s.colliders ?? []).map((c) => (c.path === path ? { ...c, ...v, edited: true } : c)) } : s));
-  const set = (path: string, v: Partial<ColliderRow>) => {
-    local(path, v);
-    send(`col|${path}|${Object.keys(v).join()}`, () => call('posing.collider', { id, path, ...v }));
-  };
-  const reset = (path: string) =>
-    call<ColliderRow[]>('posing.collider', { id, path, reset: true }).then((r) => r && setP((s) => (s ? { ...s, colliders: r } : s)));
-  const short = (c: ColliderRow) => (c.height > c.radius * 2 ? `size ${c.radius.toFixed(3)} · length ${c.height.toFixed(3)}` : `size ${c.radius.toFixed(3)} · round`);
-  const nm = cur ? colliderName(cur.name) : '';
+/** One collider's values: size, length, outside / inside, and its place and direction folded away. */
+function ColliderEditor({ id, cur, set, reset }: { id: number; cur: ColliderRow; set: (path: string, v: Partial<ColliderRow>) => void; reset: (path: string) => void }) {
+  const nm = colliderName(cur.name);
   return (
-    <Section
-      title="Colliders"
-      help="What hair, skirt and the bust bump into: spheres and capsules on the body. Make one bigger so hair rests on the shoulder instead of sinking in, or move it so a skirt clears the thigh. Through KKPE; saved with the scene."
-    >
-      <div className="posing-dyn2">
-        <div className="posing-dyn-list">
-          <div className="body-bar">
-            <input className="input search" placeholder={`Find a collider (${all.length}: thigh, arm…)`} value={q} onChange={(e) => setQ(e.target.value)} />
+    <div className="posing-card posing-dyn-editor">
+      <header>
+        <b>{nm}</b>
+        <span className="spacer" />
+        <button className="btn small solid" disabled={!cur.edited} onClick={() => reset(cur.path)}>
+          Reset
+        </button>
+      </header>
+      <small className="posing-dyn-raw">{cur.name}</small>
+      <div className="posing-row">
+        <span className="posing-row-label">Size</span>
+        <div className="posing-row-controls">
+          <Slider value={cur.radius} min={0} max={Math.max(0.3, cur.radius * 2)} step={0.001} onChange={(v) => set(cur.path, { radius: v })} />
+          <KeyBtn id={id} track={colliderTrack(cur.path, 'radius')} label={`${nm} collider size`} />
+        </div>
+      </div>
+      <div className="posing-row">
+        <span className="posing-row-label">Length</span>
+        <div className="posing-row-controls">
+          <Slider value={cur.height} min={0} max={Math.max(0.6, cur.height * 2)} step={0.001} onChange={(v) => set(cur.path, { height: v })} />
+          <KeyBtn id={id} track={colliderTrack(cur.path, 'height')} label={`${nm} collider length`} />
+        </div>
+      </div>
+      <div className="posing-row">
+        <span className="posing-row-label">
+          Holds things <Help text="Outside: hair and cloth are pushed out of it (the usual). Inside: they are kept within it." />
+        </span>
+        <div className="posing-row-controls">
+          <div className="seg">
+            {['Outside', 'Inside'].map((w, i) => (
+              <button key={w} className={cur.bound === i ? 'on' : ''} onClick={() => set(cur.path, { bound: i })}>
+                {w}
+              </button>
+            ))}
           </div>
-          {!words && regions.length > 1 && (
-            <div className="ct-chips posing-bone-regions" role="group" aria-label="Region">
-              {regions.map((r) => (
-                <button key={r} className={`btn chip ${region === r ? 'on' : ''}`} aria-pressed={region === r} onClick={() => setRegion(r)}>
-                  {r} <small>{counts.get(r)}</small>
-                  {all.some((c) => c.edited && regionOf(c) === r) && <span className="posing-changed-dot" title="Changed here" />}
+          <KeyBtn id={id} track={colliderTrack(cur.path, 'bound')} label={`${nm} collider outside/inside`} />
+        </div>
+      </div>
+      <details className="face-more">
+        <summary>Place and direction</summary>
+        <div className="posing-row stacked">
+          <span className="posing-row-label">
+            Centre <KeyBtn id={id} track={colliderTrack(cur.path, 'center')} label={`${nm} collider centre`} />
+          </span>
+          <Xyz v={cur.center} step={0.001} onChange={(v) => set(cur.path, { center: v })} />
+        </div>
+        <div className="posing-row">
+          <span className="posing-row-label">
+            Runs along <Help text="The bone axis a capsule's length follows." />
+          </span>
+          <div className="posing-row-controls">
+            <div className="seg">
+              {['X', 'Y', 'Z'].map((w, i) => (
+                <button key={w} className={cur.direction === i ? 'on' : ''} onClick={() => set(cur.path, { direction: i })}>
+                  {w}
                 </button>
               ))}
             </div>
-          )}
-          {list.map((c) => (
-            <div key={c.path} className={`posing-dyn-item ${cur?.path === c.path ? 'on' : ''}`}>
-              <button className="posing-dyn-pick" aria-pressed={cur?.path === c.path} title={`${c.name}\n${c.path}`} onClick={() => setOpen(c.path)}>
-                <span className="posing-dyn-name">{colliderName(c.name)}</span>
-                <small className={c.edited ? 'changed' : ''}>{short(c)}</small>
-              </button>
-            </div>
-          ))}
-        </div>
-        {cur && (
-          <div className="posing-card posing-dyn-editor">
-            <header>
-              <b>{nm}</b>
-              <span className="spacer" />
-              <button className="btn small solid" disabled={!cur.edited} onClick={() => reset(cur.path)}>
-                Reset
-              </button>
-            </header>
-            <small className="posing-dyn-raw">{cur.name}</small>
-            <div className="posing-row">
-              <span className="posing-row-label">Size</span>
-              <div className="posing-row-controls">
-                <Slider value={cur.radius} min={0} max={Math.max(0.3, cur.radius * 2)} step={0.001} onChange={(v) => set(cur.path, { radius: v })} />
-                <KeyBtn id={id} track={colliderTrack(cur.path, 'radius')} label={`${nm} collider size`} />
-              </div>
-            </div>
-            <div className="posing-row">
-              <span className="posing-row-label">Length</span>
-              <div className="posing-row-controls">
-                <Slider value={cur.height} min={0} max={Math.max(0.6, cur.height * 2)} step={0.001} onChange={(v) => set(cur.path, { height: v })} />
-                <KeyBtn id={id} track={colliderTrack(cur.path, 'height')} label={`${nm} collider length`} />
-              </div>
-            </div>
-            <div className="posing-row">
-              <span className="posing-row-label">
-                Holds things <Help text="Outside: hair and cloth are pushed out of it (the usual). Inside: they are kept within it." />
-              </span>
-              <div className="posing-row-controls">
-                <div className="seg">
-                  {['Outside', 'Inside'].map((w, i) => (
-                    <button key={w} className={cur.bound === i ? 'on' : ''} onClick={() => set(cur.path, { bound: i })}>
-                      {w}
-                    </button>
-                  ))}
-                </div>
-                <KeyBtn id={id} track={colliderTrack(cur.path, 'bound')} label={`${nm} collider outside/inside`} />
-              </div>
-            </div>
-            <details className="face-more">
-              <summary>Place and direction</summary>
-              <div className="posing-row stacked">
-                <span className="posing-row-label">
-                  Centre <KeyBtn id={id} track={colliderTrack(cur.path, 'center')} label={`${nm} collider centre`} />
-                </span>
-                <Xyz v={cur.center} step={0.001} onChange={(v) => set(cur.path, { center: v })} />
-              </div>
-              <div className="posing-row">
-                <span className="posing-row-label">
-                  Runs along <Help text="The bone axis a capsule's length follows." />
-                </span>
-                <div className="posing-row-controls">
-                  <div className="seg">
-                    {['X', 'Y', 'Z'].map((w, i) => (
-                      <button key={w} className={cur.direction === i ? 'on' : ''} onClick={() => set(cur.path, { direction: i })}>
-                        {w}
-                      </button>
-                    ))}
-                  </div>
-                  <KeyBtn id={id} track={colliderTrack(cur.path, 'direction')} label={`${nm} collider direction`} />
-                </div>
-              </div>
-            </details>
+            <KeyBtn id={id} track={colliderTrack(cur.path, 'direction')} label={`${nm} collider direction`} />
           </div>
-        )}
-      </div>
-    </Section>
+        </div>
+      </details>
+    </div>
   );
 }
