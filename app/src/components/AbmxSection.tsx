@@ -5,7 +5,7 @@ import { abmxForJoint } from '../lib/abmxMatch';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { EmptyState, SwitchCard } from './EditorBits';
-import { DragNumber } from './DragNumber';
+import { DragNumber, RangeNumber } from './DragNumber';
 import { REGIONS, boneBase, boneKind, boneLabel, boneRegion, boneSide, type Region } from '../lib/boneNames';
 
 interface Mod {
@@ -426,7 +426,7 @@ export function BodySliders({ id }: { id: number }) {
           {row ? (
             <PartEditor key={row.key} row={row} both={both} setBoth={setBoth} side={side} setSide={setSide} more={more} setMore={setMore} apply={apply} reset={resetMany} />
           ) : (
-            <div className="body-editor-empty">Pick a part to change it.</div>
+            <EmptyState title="Pick a part">Choose one from the list to change it.</EmptyState>
           )}
         </section>
       </div>
@@ -495,17 +495,7 @@ function PartEditor(props: {
 
       <div className="body-ed-field">
         <span className="body-ed-label">Size</span>
-        <input
-          type="range"
-          className="body-ed-range"
-          min={0}
-          max={2}
-          step={0.01}
-          value={Math.min(2, Math.max(0, size))}
-          aria-label="Size"
-          onChange={(e) => setSize(Number(e.target.value))}
-        />
-        <DragNumber value={size} step={0.005} digits={2} width={64} title="Size: all three axes together, keeping their proportions" onPreview={setSize} onCommit={setSize} />
+        <RangeNumber value={size} min={0} max={2} step={0.01} digits={2} limit={[0, 10]} label="Size" title="Size: all three axes together, keeping their proportions" onChange={setSize} />
       </div>
       <div className="body-ed-field">
         <span className="body-ed-label">Shape</span>
@@ -574,47 +564,7 @@ export function Vec({ label, v, step, onChange }: { label: string; v: [number, n
 }
 
 /** Number field with drag-to-scrub on the label (hold Shift for fine). */
+/** One axis value to drag or type (the app's DragNumber); changes as it's dragged. */
 export function Num({ v, step, onChange, color }: { v: number; step: number; onChange: (n: number) => void; color?: string }) {
-  const [text, setText] = useState<string | null>(null);
-  const startDrag = (e: React.PointerEvent) => {
-    if (text !== null) return;
-    const x0 = e.clientX;
-    const v0 = v;
-    let moved = false;
-    const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - x0;
-      if (Math.abs(dx) > 2) moved = true;
-      if (moved) onChange(Math.round((v0 + dx * step * (ev.shiftKey ? 0.1 : 1)) / (step / 10)) * (step / 10));
-    };
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      if (!moved) setText(String(v));
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
-  return text !== null ? (
-    <input
-      className="input mono"
-      autoFocus
-      style={{ width: 64, height: 22, padding: '0 4px' }}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        const n = Number(text);
-        if (Number.isFinite(n)) onChange(n);
-        setText(null);
-      }}
-      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-    />
-  ) : (
-    <span
-      onPointerDown={startDrag}
-      title="Drag to change · click to type · Shift = fine"
-      style={{ width: 64, height: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 5, background: 'var(--bg-2)', border: '1px solid var(--line)', fontFamily: 'var(--mono)', fontSize: 11, cursor: 'ew-resize', borderBottom: color ? `2px solid ${color}` : undefined }}
-    >
-      {v.toFixed(3)}
-    </span>
-  );
+  return <DragNumber value={v} step={step} digits={3} color={color} width={64} onPreview={(n) => onChange(n)} onCommit={onChange} />;
 }

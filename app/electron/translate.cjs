@@ -102,6 +102,7 @@ async function deepl(items, s) {
 // ---------------------------------------------------------------- OpenAI-compatible (local AI)
 function llmBase(s) {
   let u = (s.llmUrl || 'http://127.0.0.1:11434/v1').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(u)) throw new Error('The local AI address must start with http:// or https://');
   if (!/\/v\d+$/.test(u)) u += '/v1';
   return u;
 }

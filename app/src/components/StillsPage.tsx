@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { EmptyState } from './EditorBits';
 import { bridge } from '../bridge/client';
 import { toast, useStore } from '../state/store';
 import { Help } from './Help';
@@ -111,7 +112,7 @@ export function StillsPage() {
     return () => clearInterval(t);
   }, [st?.batch.running, load]);
 
-  if (!st) return <div className="fx-empty">{status === 'open' ? 'Reading…' : 'Connect to CharaStudio to take pictures.'}</div>;
+  if (!st) return status === 'open' ? <div className="empty">Loading…</div> : <EmptyState title="Not connected">Start CharaStudio to take pictures.</EmptyState>;
 
   const def = SIZES.find((x) => x.label === size) ?? SIZES[0];
   const [w, h] = def.w ? [def.w, def.h!] : st.screen;

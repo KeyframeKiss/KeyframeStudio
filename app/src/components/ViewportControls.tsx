@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { RangeNumber } from './DragNumber';
 import { create } from 'zustand';
 import { bridge } from '../bridge/client';
 import { toast, useStore } from '../state/store';
@@ -179,15 +180,14 @@ export function PathsGhostsOptions() {
           s
         </label>
       )}
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <div className="vc-num-row">
         Each side
-        <input type="range" min={1} max={5} value={st.ghostCount} onChange={(e) => set({ ghostCount: Number(e.target.value) })} style={{ flex: 1, accentColor: 'var(--accent)' }} />
-        <b>{st.ghostCount}</b>
-      </label>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <RangeNumber value={st.ghostCount} min={1} max={5} step={1} digits={0} label="Ghosts each side" onChange={(v) => set({ ghostCount: Math.round(v) })} />
+      </div>
+      <div className="vc-num-row">
         Opacity
-        <input type="range" min={0.05} max={0.8} step={0.01} value={st.ghostOpacity} onChange={(e) => set({ ghostOpacity: Number(e.target.value) })} style={{ flex: 1, accentColor: 'var(--accent)' }} />
-      </label>
+        <RangeNumber value={st.ghostOpacity} min={0.05} max={0.8} step={0.01} label="Ghost opacity" onChange={(v) => set({ ghostOpacity: v })} />
+      </div>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <input type="checkbox" checked={st.ghostsAuto} onChange={(e) => set({ ghostsAuto: e.target.checked })} />
         Update automatically

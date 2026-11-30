@@ -40,7 +40,7 @@ interface Item {
 }
 
 const ITEMS: Item[] = [
-  { id: 'lut', title: 'Color grade', group: 'Colour', help: "Studio's LUT tints the whole picture (a second can blend in with KK_TwoLut); LUT files (.cube / PNG) from UserData/StudioEX/luts go on top.", studio: ['lut'], ours: ['lut'] },
+  { id: 'lut', title: 'Colour grade', group: 'Colour', help: "Studio's LUT tints the whole picture (a second can blend in with KK_TwoLut); LUT files (.cube / PNG) from UserData/StudioEX/luts go on top.", studio: ['lut'], ours: ['lut'] },
   { id: 'grade', title: 'Colour correction', group: 'Colour', help: 'Exposure, white balance, contrast and saturation on the final picture, after the colour grade.', ours: ['grade'], toggle: { fx: 'grade' } },
   { id: 'grading', title: 'Grading', group: 'Colour', help: 'Tone curves, each colour on its own, split toning and film looks, like a photo editor.', toggle: { fx: 'grading' } },
   { id: 'bloom', title: 'Bloom', group: 'Colour', help: "Bright areas glow. Keyframe Studio's has threshold softness, spread, a wide glow and a tint, and works the same in stills; Studio's is simpler. Use one of them.", ours: ['bloom'], studio: ['bloom'] },
@@ -228,7 +228,7 @@ export function PicturePage() {
         >
           Studio effects off
         </button>
-        <button className="btn solid" title="Turn every Keyframe Studio effect off and back to its starting values" onClick={() => bridge.request('fx.reset').then(() => window.dispatchEvent(new Event('kf:history')))}>
+        <button className="btn solid" title="Turn every Keyframe Studio effect off and back to its starting values" onClick={() => call('fx.reset').then(() => window.dispatchEvent(new Event('kf:history')))}>
           Reset effects
         </button>
         <button className="btn solid" title="Save these settings as a look you can apply to other scenes" onClick={() => showTab('look', 'presets')}>
@@ -252,7 +252,7 @@ export function PicturePage() {
                         <span className="pic-item-name">{it.title}</span>
                         <small className="pic-item-sum">{st.text}</small>
                       </button>
-                      {it.toggle && <Switch on={st.on} onChange={(v) => flip(it, v)} />}
+                      {it.toggle && <Switch on={st.on} onChange={(v) => flip(it, v)} label={it.title} />}
                     </div>
                   );
                 })}

@@ -76,6 +76,22 @@ export default async function (t) {
       g = await ok('light.rigGet', { id: chara.id, folder: r.folder });
       const f2 = g.lights.find((l) => l.id === re.light);
       check('retyped in place, settings kept', g.lights.length === 2 && f2?.type === 'spot' && f2.name === 'Fill' && close(f2.az, -50, 1) && close(f2.intensity, 0.7, 0.01), JSON.stringify(f2));
+      check('an unknown kind is refused, the light kept', !(await req('light.rigRetype', { id: chara.id, light: re.light, type: 'laser' })).ok && (await ok('light.rigGet', { id: chara.id, folder: r.folder })).lights.some((l) => l.id === re.light));
+      await ok('undo');
+      g = await ok('light.rigGet', { id: chara.id, folder: r.folder });
+      const back = g.lights.find((l) => l.name === 'Fill');
+      check('undo turns it back into a point light', g.lights.length === 2 && back?.type === 'point' && close(back.az, -50, 1), JSON.stringify(back));
+      await ok('redo');
+      g = await ok('light.rigGet', { id: chara.id, folder: r.folder });
+      const f3 = g.lights.find((l) => l.name === 'Fill');
+      check('redo makes it a spot again', f3?.type === 'spot', JSON.stringify(f3));
+      // a colour change leaves a light where it was turned by hand (it isn't re-aimed at the head)
+      const rotOf = async (id) => (await ok('object.get', { id })).transform.rot;
+      const turned = (await rotOf(f3.id)).map((v, i) => (i === 1 ? v + 25 : v));
+      await ok('object.set', { ids: [f3.id], rot: turned });
+      await ok('light.rigPlace', { id: chara.id, light: f3.id, spec: { intensity: 0.9 } });
+      const after = await rotOf(f3.id);
+      check('changing its strength keeps a hand-made aim', Math.abs((((after[1] - turned[1]) % 360) + 540) % 360 - 180) < 0.5, `${turned[1]} → ${after[1]}`);
       const saved = await ok('light.saveRig', { name: 'StudioEX Test Maker rig', id: chara.id, folder: r.folder });
       const sr = saved.find((x) => x.name === 'StudioEX Test Maker rig');
       check('saved with names, kinds and aim', sr?.lights.length === 2 && sr.lights.some((l) => l.role === 'Fill') && sr.lights.some((l) => l.aim === 'chest'), JSON.stringify(sr?.lights.map((l) => [l.role, l.type, l.aim])));

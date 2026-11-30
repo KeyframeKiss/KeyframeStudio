@@ -1969,7 +1969,6 @@ namespace StudioEX.Bridge.Api
         // ================================================================== focus point (depth of field)
 
         private Vector3? _focusAnchor; // where manual focus was dropped (to draw it there, not in the middle)
-        private bool _focusDrag;
         private string _focusSnapName;
         private int _focusSnapChara = -1;
         private Vector3 _focusAt;
@@ -2017,7 +2016,6 @@ namespace StudioEX.Bridge.Api
         private void BeginFocus(Camera cam, Vector2 m)
         {
             _drag = H.Focus;
-            _focusDrag = true;
             _focusSnapName = null;
             _focusSnapChara = -1;
             DragFocus(cam, m);
@@ -2081,7 +2079,6 @@ namespace StudioEX.Bridge.Api
 
         private void EndFocus(bool keep)
         {
-            _focusDrag = false;
             // dropped on the eyes: keep following them as the character moves
             if (keep && _focusSnapName == "Eyes" && _focusSnapChara >= 0)
                 FxApi.SetDof(new Dictionary<string, object> { { "autoFocus", 2.0 }, { "chara", (double)_focusSnapChara } });

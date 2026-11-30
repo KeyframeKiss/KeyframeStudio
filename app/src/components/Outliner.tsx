@@ -3,6 +3,7 @@ import { Icon, TypeIcon } from './Icon';
 import { Popover } from './Shell';
 import { AttachmentPanel } from './AttachmentPanel';
 import { ContextMenu, type MenuItem } from './ContextMenu';
+import { ask } from './Dialogs';
 import { call, displayName, lsSet, refreshScene, setNodeVisible, setWorkspace, showPanel, studioSelect, toast, useStore } from '../state/store';
 import type { SceneNode } from '../bridge/types';
 
@@ -168,6 +169,25 @@ export function Outliner() {
     } else studioSelect([id]);
   };
 
+  /** Delete objects (asks first): what's inside a folder goes with it; projectors come back with Ctrl+Z, the rest can't. */
+  const deleteObjects = async (ids: number[]) => {
+    const real = ids.filter((id) => id >= 0 && nodes[id] && nodes[id].type !== 'node');
+    if (!real.length) return;
+    const inside = real.reduce((n, id) => n + descendants(id).filter((c) => nodes[c]?.type !== 'node').length, 0);
+    const what = real.length === 1 ? `“${displayName(nodes[real[0]])}”` : `${real.length} objects`;
+    const ok = await ask(`${what}${inside ? ` and the ${inside} object${inside === 1 ? '' : 's'} inside` : ''} will be removed from the scene. Like Studio's own Delete, this can't be undone (projectors can).`, {
+      title: `Delete ${what}?`,
+      ok: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    const r = await call<{ deleted: number; undoable: boolean }>('object.delete', { ids: real });
+    if (r) {
+      toast(`Deleted ${r.deleted === 1 ? what : `${r.deleted} objects`}${r.undoable ? ' (Ctrl+Z brings it back)' : ''}`, 'done');
+      refreshScene();
+    }
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     const cur = selection.length ? selection[selection.length - 1] : null;
@@ -209,6 +229,7 @@ export function Outliner() {
     else if (k === 'End' && visibleIds.length) studioSelect([visibleIds[visibleIds.length - 1]]);
     else if (k === 'h' && cur != null) selection.forEach((id) => setNodeVisible(id, !nodes[id]?.visible));
     else if (k === 'F2' && cur != null && cur >= 0) setRenaming(cur);
+    else if (k === 'Delete' && selection.length) void deleteObjects(selection);
     else if (k === '*' && cur != null) setOpen([cur, ...descendants(cur)], true);
     else if (k === 'Escape') studioSelect([]);
     else handled = false;
@@ -265,6 +286,10 @@ export function Outliner() {
     });
     items.push({ sep: true });
     items.push({ label: 'Copy name', action: () => navigator.clipboard?.writeText(displayName(n)) });
+    if (n.id >= 0 && n.type !== 'node') {
+      const many = sel.has(n.id) && selection.length > 1;
+      items.push({ label: many ? `Delete ${selection.length} objects…` : 'Delete…', kbd: 'Del', danger: true, action: () => void deleteObjects(many ? selection : [n.id]) });
+    }
     setMenu({ x: e.clientX, y: e.clientY, items });
   };
 

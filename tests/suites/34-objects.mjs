@@ -56,5 +56,25 @@ export default async function (t) {
       after = (await ok('scene.get')).nodes.length;
     }
     check('added, and selected', typeof id === 'number' && after > before && (await ok('scene.get')).selected.includes(id), `${before} → ${after}, id ${id}`);
+    if (!t.hello.commands.includes('object.delete')) return;
+    const del = await ok('object.delete', { ids: [id] });
+    let gone = false;
+    for (let k = 0; k < 20 && !gone; k++) {
+      await sleep(250);
+      gone = !(await ok('scene.get')).nodes.some((n) => n.id === id);
+    }
+    check('deleted from the scene list (like Studio, not undoable)', del.deleted === 1 && del.undoable === false && gone, JSON.stringify(del));
   });
+
+  if (t.hello.commands.includes('object.delete') && t.hello.commands.includes('proj.add'))
+    await t.step('delete a projector from the scene list, Ctrl+Z brings it back', async () => {
+      const n0 = (await ok('proj.list')).items.length;
+      const pid = await ok('proj.add', { values: { shape: 'star' } });
+      const del = await ok('object.delete', { ids: [pid] });
+      check('deleted, and undoable', del.deleted === 1 && del.undoable === true && (await ok('proj.list')).items.length === n0, JSON.stringify(del));
+      await ok('undo');
+      const back = (await ok('proj.list')).items;
+      check('undo brings the projector back', back.length === n0 + 1 && back.some((p) => p.values.shape === 'star'));
+      check('nothing to delete is a clear message', !(await t.req('object.delete', { ids: [987654] })).ok);
+    });
 }

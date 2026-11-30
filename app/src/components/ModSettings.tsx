@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { RangeNumber } from './DragNumber';
 import { bridge } from '../bridge/client';
 import { call, toast, useStore } from '../state/store';
 
@@ -88,13 +89,13 @@ export function ModSettings() {
   return (
     <div className="page">
       <div className="page-inner">
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
-          <h2 style={{ margin: 0 }}>Mod settings</h2>
+        <div className="page-toolbar">
+          <h2 className="page-title">Mod settings</h2>
           <input className="input" autoFocus placeholder={`Search ${total} settings in ${plugins?.length ?? 0} plugins…`} value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: 1, maxWidth: 420 }} />
-          <button className={`btn ${onlyChanged ? 'on' : ''}`} onClick={() => setOnlyChanged((v) => !v)} title="Only settings that differ from their default">
+          <button className={`btn solid ${onlyChanged ? 'on' : ''}`} onClick={() => setOnlyChanged((v) => !v)} title="Only settings that differ from their default">
             Changed only
           </button>
-          <button className={`btn ${advanced ? 'on' : ''}`} onClick={() => setAdvanced((v) => !v)} title="Show settings plugins mark as advanced">
+          <button className={`btn solid ${advanced ? 'on' : ''}`} onClick={() => setAdvanced((v) => !v)} title="Show settings plugins mark as advanced">
             Advanced
           </button>
           <span className="spacer" style={{ flex: 1 }} />
@@ -206,20 +207,20 @@ function SettingRow({ e, onSave, onReset }: { e: Entry; onSave: (v: string) => v
     );
   else if ((e.kind === 'int' || e.kind === 'float') && e.min !== undefined && e.max !== undefined)
     control = (
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <input
-          type="range"
-          min={e.min}
-          max={e.max}
-          step={e.kind === 'int' ? 1 : (e.max - e.min) / 200}
-          value={Number(draft ?? e.value)}
-          style={{ flex: 1, accentColor: 'var(--accent)' }}
-          onChange={(ev) => setDraft(ev.target.value)}
-          onPointerUp={commitText}
-          onKeyUp={commitText}
-        />
-        <input className="input mono" style={{ width: 80 }} value={draft ?? e.value} onChange={(ev) => setDraft(ev.target.value)} onBlur={commitText} onKeyDown={(ev) => ev.key === 'Enter' && (ev.target as HTMLInputElement).blur()} />
-      </div>
+      <RangeNumber
+        value={Number(draft ?? e.value)}
+        min={e.min}
+        max={e.max}
+        step={e.kind === 'int' ? 1 : (e.max - e.min) / 200}
+        digits={e.kind === 'int' ? 0 : undefined}
+        label={e.key}
+        onChange={(v) => setDraft(String(e.kind === 'int' ? Math.round(v) : Number(v.toPrecision(6))))}
+        onCommit={(v) => {
+          const t = String(e.kind === 'int' ? Math.round(v) : Number(v.toPrecision(6)));
+          setDraft(null);
+          if (t !== e.value) onSave(t);
+        }}
+      />
     );
   else if (e.kind === 'color')
     control = (

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { NumRow } from './EditorBits';
 import { bridge } from '../bridge/client';
 import { call, displayName, studioSelect, toast, useStore } from '../state/store';
 import { ask } from './Dialogs';
@@ -6,7 +7,6 @@ import { DragNumber } from './DragNumber';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { ColorInput, Switch } from './LookPanel';
-import { NumberBox } from './MaterialEditor';
 import { AimRows } from './ProjectorsPanel';
 import type { useAim } from './ProjectorsPanel';
 
@@ -303,21 +303,6 @@ export function RigMaker(props: { target: number | null; folder: number; light: 
   );
 }
 
-function NumRow({ label, help, value, min, max, step, onChange }: { label: string; help?: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
-  return (
-    <div className="fx-row">
-      <label>
-        {label}
-        {help && <Help text={help} />}
-      </label>
-      <span className="fx-slider">
-        <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-        <NumberBox value={Number(value.toFixed(3))} step={step} min={min} onChange={onChange} />
-      </span>
-      <span className="fx-tools" />
-    </div>
-  );
-}
 
 function SaveRig({ folder, target, name }: { folder: number; target: number; name: string }) {
   const [v, setV] = useState('');

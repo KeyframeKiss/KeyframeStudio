@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RangeNumber } from './DragNumber';
 import { Help } from './Help';
 import { bridge } from '../bridge/client';
 import { toast, useStore } from '../state/store';
@@ -146,10 +147,10 @@ export function ShapesPanel({ id, onChanged }: { id: number; onChanged: () => vo
     <>
       <div className="face-options">
         <input className="input search" style={{ flex: 1 }} placeholder="Search shapes…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <button className={`btn ${onlyChanged ? 'on' : ''}`} onClick={() => setOnlyChanged(!onlyChanged)} title="Show only shapes you changed">
+        <button className={`btn solid ${onlyChanged ? 'on' : ''}`} onClick={() => setOnlyChanged(!onlyChanged)} title="Show only shapes you changed">
           Changed {totalChanged || ''}
         </button>
-        <button className="btn" disabled={!totalChanged} onClick={() => reset()} title="Reset every changed shape">
+        <button className="btn solid" disabled={!totalChanged} onClick={() => reset()} title="Reset every changed shape">
           Reset all
         </button>
         <Help text="The mesh shapes expressions are made of. A changed value stays on top of the current expression and is saved with the scene (KKPE). Double-click a slider to put it back." />
@@ -207,8 +208,7 @@ export function ShapesPanel({ id, onChanged }: { id: number; onChanged: () => vo
                       {list.map((sh) => (
                         <div key={sh.i} className={`shape-row face-axis ${sh.edited ? 'changed' : ''}`} title={sh.name}>
                           <span className="shape-name">{pretty(sh.name)}</span>
-                          <input type="range" min={0} max={100} step={1} value={sh.weight} onChange={(e) => setWeight(set, sh, Number(e.target.value))} onDoubleClick={() => sh.edited && reset(set.key, sh.i)} />
-                          <span className="mono shape-val">{Math.round(sh.weight)}</span>
+                          <RangeNumber value={sh.weight} min={0} max={100} step={1} digits={0} label={pretty(sh.name)} onChange={(v) => setWeight(set, sh, v)} onDoubleClick={() => sh.edited && reset(set.key, sh.i)} />
                           <button className="btn icon" style={{ visibility: sh.edited ? 'visible' : 'hidden' }} title="Back to the expression's value" onClick={() => reset(set.key, sh.i)}>
                             ↺
                           </button>

@@ -1,6 +1,9 @@
 import { bridge } from '../bridge/client';
 import type { Feature } from '../bridge/types';
 import { recentAppLog } from './log';
+import { redact } from './redact';
+
+export { redact };
 
 export interface DiagInfo {
   plugin: string;
@@ -12,13 +15,6 @@ export interface DiagInfo {
   features: Feature[];
   scene: { objects: number; fps: number };
   plugins: { guid: string; name: string; version: string }[];
-}
-
-/** Hide the Windows user name (C:\Users\<name>\…) and the home folder in anything shared. */
-export function redact(text: string, home?: string) {
-  let t = text;
-  if (home) t = t.split(home).join('~');
-  return t.replace(/([A-Za-z]:[\/]+Users[\/]+)[^\/\s"']+/gi, '$1<user>');
 }
 
 /** A plain-text report for bug reports: versions, mods, features, recent logs from both sides. */

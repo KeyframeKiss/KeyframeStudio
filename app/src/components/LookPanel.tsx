@@ -1,8 +1,7 @@
-import { Children, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Help } from './Help';
-import { Page, Section } from './Page';
 import { bridge } from '../bridge/client';
-import { call, displayName, showTab, toast, useStore } from '../state/store';
+import { call, displayName, toast, useStore } from '../state/store';
 import { Slider } from './CharacterPanel';
 import { TOPICS, nice, topicOf } from '../lib/materialProps';
 
@@ -93,9 +92,9 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
 
   const body = (
     <>
-      <LookGroup flat={!!only} title="Color" hint="The picture's overall color and glow">
+      <LookGroup flat={!!only} title="Colour" hint="The picture's overall colour and glow">
         {has('lut') && (
-          <LookCard tag={tag} title="Color grade" desc="A LUT tints the whole picture">
+          <LookCard tag={tag} title="Colour grade" desc="A LUT tints the whole picture">
             <div className="kv">
               <label>LUT</label>
               <select className="input" value={e.lut} onChange={(ev) => patch('effects', { lut: Number(ev.target.value) })}>
@@ -155,7 +154,7 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
         {has('ssao') && (
           <LookCard tag={tag} title="Ambient occlusion" desc="Soft shadows where things meet" on={e.ssao} onToggle={(v) => patch('effects', { ssao: v })}>
             <div className="kv">
-              <label>Color</label>
+              <label>Colour</label>
               <ColorInput value={e.ssaoColor} onChange={(c) => patch('effects', { ssaoColor: c })} />
               <label>Radius</label>
               <Slider value={e.ssaoRadius} min={0} max={1} step={0.005} onChange={(v) => patch('effects', { ssaoRadius: v })} />
@@ -165,7 +164,7 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
         {has('fog') && (
           <LookCard tag={tag} title="Fog" desc="Haze that thickens with distance" on={e.fog} onToggle={(v) => patch('effects', { fog: v })}>
             <div className="kv">
-              <label>Color</label>
+              <label>Colour</label>
               <ColorInput value={e.fogColor} onChange={(c) => patch('effects', { fogColor: c })} />
               <label>Height</label>
               <Slider value={e.fogHeight} min={0} max={50} step={0.1} onChange={(v) => patch('effects', { fogHeight: v })} />
@@ -177,7 +176,7 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
         {has('sun') && (
           <LookCard tag={tag} title="Sun shafts" desc="Light rays from a sun caster set in Studio" on={e.sunShafts} onToggle={(v) => patch('effects', { sunShafts: v })}>
             <div className="kv">
-              <label>Color</label>
+              <label>Colour</label>
               <ColorInput value={e.sunColor} onChange={(c) => patch('effects', { sunColor: c })} />
               <label>Threshold</label>
               <ColorInput value={e.sunThreshold} onChange={(c) => patch('effects', { sunThreshold: c })} />
@@ -245,13 +244,6 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
           <LookCard
             title={selection.length ? 'Selected objects' : 'Nothing selected'}
             wide
-            extra={
-              !only && (
-                <button className="btn solid" onClick={() => showTab('look', 'materials')} title="Edit one material at a time: every value, textures, shader, render queue">
-                  One material…
-                </button>
-              )
-            }
           >
             <MaterialsSection
               onRule={(r) => {
@@ -265,34 +257,12 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
       )}
     </>
   );
-  if (only) return body;
-  return (
-    <Page max={1280}>
-      <div className="look-page-bar">
-        <span style={{ flex: 1 }} />
-        <Help text="Changes show in Studio right away, are undoable (Ctrl+Z) and are saved with the scene." />
-        <button className="btn solid" title="Back to Studio's default look (undoable)" onClick={() => call('look.resetDefault').then((r) => r !== undefined && load())}>
-          Reset to Studio default
-        </button>
-        <button className="btn solid" title="Save these settings as a look you can apply to other scenes" onClick={() => showTab('look', 'presets')}>
-          Save as a look…
-        </button>
-      </div>
-      {body}
-    </Page>
-  );
+  return body;
 }
 
-function LookGroup({ title, hint, children, flat }: { title: string; hint?: string; children: React.ReactNode; flat?: boolean }) {
-  if (flat) return <>{children}</>;
-  return (
-    <Section title={title} help={hint}>
-      {/* one column per card (they line up as a row, same height), wrapping only when the window is narrow */}
-      <div className="look-cards" style={{ '--n': Math.max(1, Children.count(children)) } as React.CSSProperties}>
-        {children}
-      </div>
-    </Section>
-  );
+/** Cards that belong together (the Picture and Lighting pages show them one at a time; the title is for reading the code). */
+function LookGroup({ children }: { title: string; hint?: string; children: React.ReactNode; flat?: boolean }) {
+  return <>{children}</>;
 }
 
 /** One effect: title, what it does, its switch; switched off it dims but stays editable. */
@@ -323,9 +293,17 @@ function ShadowToggle({ on, onChange }: { on: boolean; onChange: (v: boolean) =>
   );
 }
 
-export function Switch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+/** An on/off switch. `label` names what it switches (read out by screen readers; the hover text says it too). */
+export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
-    <button className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} title={on ? 'On' : 'Off'}>
+    <button
+      className={`switch ${on ? 'on' : ''}`}
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={() => onChange(!on)}
+      title={label ? `${label}: ${on ? 'on' : 'off'}` : on ? 'On' : 'Off'}
+    >
       <span />
     </button>
   );
@@ -347,9 +325,9 @@ function LightRows({ prefix, lights, onPatch }: { prefix: 'chara' | 'map'; light
   const rot = lights[`${prefix}Rot`];
   return (
     <div className="kv">
-      <label>Color</label>
+      <label>Colour</label>
       <ColorInput value={color} onChange={(c) => onPatch({ [`${prefix}Color`]: c })} />
-      <label>Intensity</label>
+      <label>Strength</label>
       <Slider value={intensity} min={0} max={2} step={0.01} onChange={(v) => onPatch({ [`${prefix}Intensity`]: v })} />
       <label title="Up / down">Pitch</label>
       <Slider value={rot[0]} min={-90} max={90} step={1} onChange={(v) => onPatch({ [`${prefix}Rot`]: [v, rot[1]] })} />
@@ -408,7 +386,7 @@ function MaterialsSection({ onRule }: { onRule: (r: MatRule) => void }) {
   };
 
   if (!selection.length) return <div className="hint" style={{ marginTop: 0 }}>Select characters or items to edit their materials. Tweaks are saved like MaterialEditor edits.</div>;
-  if (!list) return <div className="hint">Reading materials…</div>;
+  if (!list) return <div className="empty">Loading materials…</div>;
   const q = query.trim().toLowerCase();
 
   return (
@@ -417,12 +395,11 @@ function MaterialsSection({ onRule }: { onRule: (r: MatRule) => void }) {
         {['body', 'clothes', 'hair', 'accessory', 'item'].map((p) => (
           <button
             key={p}
-            className={`btn solid ${parts.includes(p) ? 'on' : ''}`}
-            style={{ height: 20, fontSize: 10, padding: '0 6px' }}
+            className={`btn small solid ${parts.includes(p) ? 'on' : ''}`}
             title="Limit edits to these parts (none selected = all parts)"
             onClick={() => setParts((ps) => (ps.includes(p) ? ps.filter((x) => x !== p) : [...ps, p]))}
           >
-            {p}
+            {({ body: 'Body', clothes: 'Clothes', hair: 'Hair', accessory: 'Accessories', item: 'Items' } as Record<string, string>)[p]}
           </button>
         ))}
       </div>

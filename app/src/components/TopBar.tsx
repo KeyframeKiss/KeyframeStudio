@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DragNumber } from './DragNumber';
 import { liveTime, seek, useStore } from '../state/store';
 import { formatTime, parseTime } from '../lib/time';
 import { useAnimationFrame } from './useAnimationFrame';
@@ -36,40 +37,31 @@ export function TimeField() {
   );
 }
 
+/** A value shown its own way (a time, a ×speed): the app's DragNumber, typed (and dragged when it has a step). */
 export function NumberField(props: {
   value: number;
   disabled?: boolean;
   width?: number;
+  step?: number;
+  min?: number;
+  max?: number;
+  title?: string;
   format: (v: number) => string;
   parse: (s: string) => number | null;
   onCommit: (v: number) => void;
 }) {
-  const [text, setText] = useState<string | null>(null);
   return (
-    <input
-      className="input mono small"
-      style={props.width ? { width: props.width } : undefined}
+    <DragNumber
+      value={props.value}
+      step={props.step ?? 0}
+      min={props.min}
+      max={props.max}
+      width={props.width}
       disabled={props.disabled}
-      value={text ?? props.format(props.value)}
-      onFocus={(e) => {
-        setText(String(props.value));
-        requestAnimationFrame(() => e.target.select());
-      }}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        if (text != null) {
-          const v = props.parse(text);
-          if (v != null && v !== props.value) props.onCommit(v);
-        }
-        setText(null);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-        if (e.key === 'Escape') {
-          setText(null);
-          requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
-        }
-      }}
+      title={props.title}
+      format={props.format}
+      parse={props.parse}
+      onCommit={props.onCommit}
     />
   );
 }

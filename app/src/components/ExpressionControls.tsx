@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RangeNumber } from './DragNumber';
 import { bridge } from '../bridge/client';
 import { toast, useStore } from '../state/store';
 
@@ -181,10 +182,7 @@ function Row({ label, badge, children }: { label: string; badge?: React.ReactNod
 function Range({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
     <div className="face-axis changed">
-      <input type="range" min={0} max={1} step={0.01} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <span className="mono" style={{ minWidth: 38, flex: 'none', textAlign: 'right', fontSize: 11 }}>
-        {value.toFixed(2)}
-      </span>
+      <RangeNumber value={value} min={0} max={1} step={0.01} onChange={onChange} />
     </div>
   );
 }
@@ -195,22 +193,15 @@ function Stepper({ value, count, onStep, onSet }: { value: number; count: number
       <button className="btn icon" onClick={() => onStep(-1)} title="Previous">
         ‹
       </button>
-      <input
-        className="input mono"
-        style={{ width: 54, textAlign: 'center' }}
-        value={value}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (Number.isInteger(n) && n >= 0 && n < count) onSet(n);
-        }}
-      />
       <button className="btn icon" onClick={() => onStep(1)} title="Next">
         ›
       </button>
       <span className="face-hint" style={{ margin: 0 }}>
         of {count}
       </span>
-      <input type="range" min={0} max={Math.max(0, count - 1)} step={1} value={value} onChange={(e) => onSet(Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--accent)' }} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <RangeNumber value={value} min={0} max={Math.max(0, count - 1)} step={1} digits={0} onChange={(n) => onSet(Math.round(n))} />
+      </span>
     </div>
   );
 }

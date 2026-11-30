@@ -66,7 +66,10 @@ export function LookPresets({ wide }: { wide?: boolean }) {
   const [groups, setGroups] = useState<Set<string>>(new Set(['effects', 'toon', 'lights', 'materials', 'fx', 'projectors', 'xukmi']));
   const [saveName, setSaveName] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<Preset | null>(null);
+  const deleteLook = async (p: Preset) => {
+    const ok = await ask(`“${p.name}” will be removed from UserData/StudioEX/looks. Scenes that already use it are not affected.`, { title: 'Delete look?', ok: 'Delete', danger: true });
+    if (ok) call<Preset[]>('look.deletePreset', { file: p.file }).then((r) => r && setPresets(r));
+  };
   const [query, setQuery] = useState('');
   const [favOnly, setFavOnly] = useState(false);
   const [tagFilter, setTagFilter] = useState<string[]>([]);
@@ -169,15 +172,14 @@ export function LookPresets({ wide }: { wide?: boolean }) {
     <div className={wide ? 'look-gallery wide' : 'look-gallery'}>
       <div className="look-gallery-bar">
         {wide && <input className="input" placeholder="Search looks and tags…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 200 }} />}
-        <button className={`btn ${favOnly ? 'on' : ''}`} style={{ height: 24 }} title="Favorites only" onClick={() => setFavOnly(!favOnly)}>
+        <button className={`btn solid ${favOnly ? 'on' : ''}`} title="Favourites only" onClick={() => setFavOnly(!favOnly)}>
           <StarIcon filled={favOnly} size={12} />
         </button>
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {GROUPS.map((g) => (
             <button
               key={g.id}
-              className={`btn solid ${groups.has(g.id) ? 'on' : ''}`}
-              style={{ height: 24, fontSize: 11, padding: '0 9px' }}
+              className={`btn small solid ${groups.has(g.id) ? 'on' : ''}`}
               title={`Include ${g.label.toLowerCase()} when applying or saving`}
               onClick={() =>
                 setGroups((s) => {
@@ -231,7 +233,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
             )}
           </Popover>
         )}
-        <button className="btn" title="Back to Studio's default look (undoable)" onClick={() => call('look.resetDefault').then((r) => r && lookChanged())}>
+        <button className="btn solid" title="Back to Studio's default look (undoable)" onClick={() => call('look.resetDefault').then((r) => r && lookChanged())}>
           Reset to default
         </button>
       </div>
@@ -254,7 +256,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
         {list.map((p) => (
           <div {...pressable}
             key={p.file}
-            className="look-card star-host"
+            className="look-thumb star-host"
             onClick={() => apply(p)}
             onContextMenu={(ev) => {
               ev.preventDefault();
@@ -264,7 +266,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
                 items: [
                   { label: p.name, header: true },
                   { label: 'Apply', action: () => apply(p) },
-                  { label: lib.get(p.file).favorite ? 'Remove from favorites' : 'Add to favorites', action: () => lib.toggleFavorite(p.file) },
+                  { label: lib.get(p.file).favorite ? 'Remove from favourites' : 'Add to favourites', action: () => lib.toggleFavorite(p.file) },
                   {
                     label: 'Edit tags…',
                     action: () =>
@@ -283,7 +285,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
                   ...(p.thumb ? [{ label: 'Remove picture (show its colours)', action: () => void clearPicture(p) }] : []),
                   { label: 'Overwrite with current look…', action: async () => (await ask(`Replace “${p.name}” (settings and thumbnail) with the current look? This can't be undone.`)) && save(p.name) },
                   { sep: true },
-                  { label: 'Delete…', danger: true, action: () => setConfirmDelete(p) },
+                  { label: 'Delete…', danger: true, action: () => void deleteLook(p) },
                 ],
               });
             }}
@@ -292,7 +294,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
             <button
               className={`face-star ${lib.get(p.file).favorite ? 'on' : ''}`}
               tabIndex={-1}
-              title={lib.get(p.file).favorite ? 'Favorite (click to remove)' : 'Add to favorites'}
+              title={lib.get(p.file).favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
               onClick={(ev) => {
                 ev.stopPropagation();
                 lib.toggleFavorite(p.file);
@@ -307,7 +309,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
             </div>
           </div>
         ))}
-        <div className="look-card look-card-new">
+        <div className="look-thumb look-card-new">
           <div className="look-card-ph">
             <Icon name="plus" size={22} />
           </div>
@@ -330,29 +332,6 @@ export function LookPresets({ wide }: { wide?: boolean }) {
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
       {prompt && <PromptDialog p={prompt} onClose={() => setPrompt(null)} />}
-      {confirmDelete && (
-        <div className="overlay" onClick={() => setConfirmDelete(null)}>
-          <div className="dialog" style={{ width: 380 }} onClick={(ev) => ev.stopPropagation()}>
-            <h2>Delete look?</h2>
-            <p style={{ color: 'var(--text-1)' }}>“{confirmDelete.name}” will be removed from UserData/StudioEX/looks. Scenes that already use it are not affected.</p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button className="btn" onClick={() => setConfirmDelete(null)}>
-                Cancel
-              </button>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  const p = confirmDelete;
-                  setConfirmDelete(null);
-                  call<Preset[]>('look.deletePreset', { file: p.file }).then((r) => r && setPresets(r));
-                }}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

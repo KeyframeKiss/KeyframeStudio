@@ -565,7 +565,9 @@ namespace StudioEX.Bridge.Api
                 if (string.IsNullOrEmpty(file)) return;
                 try
                 {
-                    Add(file, Convert.ToSingle(offset));
+                    // scenes store only the name in UserData/audio; never open a path a shared scene names (a \\server
+                    // path would make Windows connect to it)
+                    Add(Path.GetFileName(file.Replace('/', '\\')), Convert.ToSingle(offset));
                     var c = Clips[Clips.Count - 1];
                     c.Volume = Convert.ToSingle(volume);
                     c.Muted = muted;

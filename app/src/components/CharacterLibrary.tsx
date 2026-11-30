@@ -98,7 +98,7 @@ export function CharacterLibrary() {
         { header: true, label: label(c) },
         { label: 'Add to scene', action: () => add(c) },
         { label: 'Swap the selected character for this one…', action: () => swap(c) },
-        { label: m.favorite ? 'Remove from favorites' : 'Add to favorites', action: () => lib.toggleFavorite(keyOf(c)) },
+        { label: m.favorite ? 'Remove from favourites' : 'Add to favourites', action: () => lib.toggleFavorite(keyOf(c)) },
         {
           label: 'Edit tags…',
           action: () =>
@@ -118,8 +118,8 @@ export function CharacterLibrary() {
   return (
     <div className="page">
       <div className="page-inner">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
-          <h2 style={{ margin: 0 }}>Characters</h2>
+        <div className="page-toolbar">
+          <h2 className="page-title">Characters</h2>
           <input className="input" autoFocus placeholder="Search names, files, tags…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 240 }} />
           <div className="seg">
             {(
@@ -129,7 +129,7 @@ export function CharacterLibrary() {
                 [0, '♂'],
               ] as const
             ).map(([v, l]) => (
-              <button key={v} className={sex === v ? 'on' : ''} onClick={() => setSex(v)}>
+              <button key={v} className={sex === v ? 'on' : ''} onClick={() => setSex(v)} title={v < 0 ? 'Every character' : `Characters on the game's ${v === 1 ? 'female' : 'male'} body type`} aria-label={v < 0 ? 'All' : `${v === 1 ? 'Female' : 'Male'} body type`}>
                 {l}
               </button>
             ))}
@@ -139,7 +139,7 @@ export function CharacterLibrary() {
               All
             </button>
             <button className={show === 'fav' ? 'on' : ''} onClick={() => setShow('fav')}>
-              <StarIcon filled={show === 'fav'} size={12} /> Favorites
+              <StarIcon filled={show === 'fav'} size={12} /> Favourites
             </button>
             <button className={show === 'recent' ? 'on' : ''} onClick={() => setShow('recent')}>
               Recent
@@ -176,7 +176,7 @@ export function CharacterLibrary() {
               const m = lib.get(keyOf(c));
               return (
                 <div {...pressable} key={c.path} className="char-card star-host" onDoubleClick={() => add(c)} onClick={() => undefined} onContextMenu={(e) => openMenu(e, c)} title={`${label(c)}\n${c.rel}${m.tags?.length ? `\nTags: ${m.tags.join(', ')}` : ''}\nDouble-click to add · right-click for more`}>
-                  <button className={`face-star ${m.favorite ? 'on' : ''}`} tabIndex={-1} onClick={(e) => { e.stopPropagation(); lib.toggleFavorite(keyOf(c)); }} title={m.favorite ? 'Favorite' : 'Add to favorites'}>
+                  <button className={`face-star ${m.favorite ? 'on' : ''}`} tabIndex={-1} onClick={(e) => { e.stopPropagation(); lib.toggleFavorite(keyOf(c)); }} title={m.favorite ? 'Favourite' : 'Add to favourites'}>
                     <StarIcon filled={!!m.favorite} />
                   </button>
                   <div className="char-card-img">
@@ -184,7 +184,7 @@ export function CharacterLibrary() {
                   </div>
                   <div className="char-card-name">
                     <b>{label(c)}</b>
-                    <small>{c.folder.replace(/^(female|male)[\\/]?/, '') || (c.sex ? 'female' : 'male')}</small>
+                    <small>{c.folder.replace(/^(female|male)[\\/]?/, '') || (c.sex ? 'female body' : 'male body')}</small>
                   </div>
                   <div className="char-card-actions">
                     <button className="btn small solid" onClick={(e) => { e.stopPropagation(); add(c); }}>

@@ -199,12 +199,12 @@ export function ItemLibrary() {
       <div className="empty">
         <strong>Couldn't read Studio's items</strong>
         {error}
-        <button className="btn" onClick={() => load(true)}>
+        <button className="btn solid" onClick={() => load(true)}>
           Try again
         </button>
       </div>
     );
-  if (!cat) return <div className="empty">Reading Studio's items…</div>;
+  if (!cat) return <div className="empty">Loading Studio's items…</div>;
 
   const sel = picked ? items.find((i) => i.key === picked) : undefined;
   const url = (i: Item) => `sximg://thumb/?p=${encodeURIComponent(`${cat.folder}\\${i.key}.jpg`)}${bust[i.key] ? `&v=${bust[i.key]}` : ''}`;
@@ -212,11 +212,12 @@ export function ItemLibrary() {
   return (
     <div className={`items-lib ${sel ? 'with-side' : ''}`}>
       <aside className="items-side">
+        <h2 className="page-title">Objects</h2>
         <input className="input" placeholder={`Search ${items.length.toLocaleString()} objects…`} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="seg items-show">
           {(['all', 'fav', 'recent'] as Show[]).map((s) => (
             <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>
-              {s === 'all' ? 'All' : s === 'fav' ? '★ Starred' : 'Recent'}
+              {s === 'all' ? 'All' : s === 'fav' ? '★ Favourites' : 'Recent'}
             </button>
           ))}
         </div>

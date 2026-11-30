@@ -127,7 +127,7 @@ export function AnimationBrowser({
       items: [
         { header: true, label: displayName(h.clip) },
         { label: 'Apply', action: () => pick(h.g.id, h.c.id, h.clip.no) },
-        { label: m.favorite ? 'Remove from favorites' : 'Add to favorites', action: () => lib.toggleFavorite(h.key) },
+        { label: m.favorite ? 'Remove from favourites' : 'Add to favourites', action: () => lib.toggleFavorite(h.key) },
         {
           label: 'Edit tags…',
           action: () =>
@@ -160,7 +160,7 @@ export function AnimationBrowser({
         <button
           className={`row-star ${m.favorite ? 'on' : ''}`}
           tabIndex={-1}
-          title={m.favorite ? 'Favorite (click to remove)' : 'Add to favorites'}
+          title={m.favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
           onClick={(e) => {
             e.stopPropagation();
             lib.toggleFavorite(h.key);
@@ -183,7 +183,7 @@ export function AnimationBrowser({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>
           <h2 style={{ margin: 0, flex: 'none', display: 'flex', alignItems: 'center' }}>
             {title}
-            <Help text="Click a clip to put it on the character (it plays at once; FK / IK that would hold the body still are switched off) · double-click to apply and close · ★ to keep a favorite · right-click for tags. Ctrl+Z undoes it." />
+            <Help text="Click a clip to put it on the character (it plays at once; FK / IK that would hold the body still are switched off) · double-click to apply and close · ★ to keep a favourite · right-click for tags. Ctrl+Z undoes it." />
           </h2>
           <input className="input" autoFocus placeholder="Search every animation (incl. mods) and your tags…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: 1 }} />
           {!embedded && (
@@ -193,7 +193,7 @@ export function AnimationBrowser({
           )}
         </div>
         {!groups ? (
-          <div className="empty">Loading catalog…</div>
+          <div className="empty">Loading animations…</div>
         ) : results ? (
           <div className="panel-body" style={{ padding: 8 }}>
             {results.map((h) => (
@@ -206,7 +206,7 @@ export function AnimationBrowser({
             <div className="panel-body" style={{ borderRight: '1px solid var(--line)' }}>
               <div {...pressable} className={`tree-row ${group === FAV ? 'selected' : ''}`} style={{ paddingLeft: 10 }} onClick={() => setGroup(FAV)}>
                 <StarIcon filled size={12} />
-                <span className="name">Favorites</span>
+                <span className="name">Favourites</span>
                 <span className="sub">{favorites.length}</span>
               </div>
               <div {...pressable} className={`tree-row ${group === RECENT ? 'selected' : ''}`} style={{ paddingLeft: 10 }} onClick={() => setGroup(RECENT)}>

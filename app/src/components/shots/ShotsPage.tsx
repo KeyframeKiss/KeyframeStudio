@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { EmptyState } from '../EditorBits';
 import { call, editTimeline, refreshShots, renderShots, saveShots, setLiveCuts, setSettings, setStudioEdit, toast, useStore } from '../../state/store';
 import { byStart, covered, fixOverlaps, pastEnd, problems, trimToEnd } from '../../lib/shots';
 import { ContextMenu, type MenuItem } from '../ContextMenu';
@@ -180,9 +181,9 @@ export function ShotsPage() {
           <ShotInspector key={cur.id} shot={cur} index={sorted.indexOf(cur)} />
         ) : (
           shots.length > 0 && (
-            <div className="sq-nopick">
-              Pick a shot to edit it. <span>Drag shots to move them, drag an edge to trim, drag past a neighbour to swap. Double-click a shot to look through it; drag an angle onto a shot to give it that camera, or onto the empty track for a new shot.</span>
-            </div>
+            <EmptyState title="Pick a shot to edit it">
+              <Help text="Drag shots to move them, drag an edge to trim, drag past a neighbour to swap. Double-click a shot to look through it; drag an angle onto a shot to give it that camera, or onto the empty track for a new shot." />
+            </EmptyState>
           )
         )}
         {!shots.length && status === 'open' && (

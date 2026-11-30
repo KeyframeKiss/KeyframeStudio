@@ -367,10 +367,7 @@ function OutfitPage() {
   const isChar = useStore((s) => s.studioSelection.length > 0 && s.nodes[s.studioSelection[0]]?.type === 'Char');
   if (!isChar)
     return (
-      <div className="empty" style={{ margin: 'auto' }}>
-        <strong>Select a character</strong>
-        Pick a character in the Scene list or in Studio to change what they wear.
-      </div>
+      <EmptyState title="Select a character">Pick the character to dress, in the Scene list or in Studio.</EmptyState>
     );
   return (
     <Page max={1100}>
@@ -785,7 +782,7 @@ export function SettingsWorkspace() {
         {page === 'shortcuts' && (
           <div className="page">
             <div className="page-inner narrow" style={{ padding: 20, overflow: 'auto' }}>
-              <h2 className="page-title">Keyboard &amp; mouse</h2>
+              <h2 className="page-title">Shortcuts</h2>
               <ShortcutList />
             </div>
           </div>

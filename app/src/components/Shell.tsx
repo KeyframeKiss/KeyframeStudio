@@ -18,7 +18,7 @@ const WORKSPACES: { id: Workspace; label: string; icon: string; hint: string }[]
   { id: 'pose', label: 'Character', icon: 'pose', hint: 'Poses, animations, face shape, outfit and body of the selected character (Ctrl+2)' },
   { id: 'look', label: 'Look', icon: 'look', hint: 'Lighting, effects, shaders and look presets (Ctrl+3)' },
   { id: 'shoot', label: 'Shoot', icon: 'camera', hint: 'Camera, shots, audio and rendering (Ctrl+4)' },
-  { id: 'library', label: 'Library', icon: 'library', hint: 'Scenes, characters, quick actions (Ctrl+5)' },
+  { id: 'library', label: 'Library', icon: 'library', hint: 'Scenes, characters, objects and templates (Ctrl+5)' },
 ];
 
 export function Header() {
@@ -469,7 +469,7 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
             <Icon name="book" size={13} /> Help &amp; guide <span className="kbd">F1</span>
           </button>
           <button className="menu-item" onClick={() => (close(), useStore.setState({ helpOpen: true }))}>
-            <Icon name="keyboard" size={13} /> Keyboard shortcuts <span className="kbd">?</span>
+            <Icon name="keyboard" size={13} /> Shortcuts <span className="kbd">?</span>
           </button>
           <button className="menu-item" onClick={() => (close(), openLibrary('about'))}>
             <Icon name="pulse" size={13} /> About &amp; diagnostics

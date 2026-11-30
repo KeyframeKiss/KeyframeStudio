@@ -110,18 +110,27 @@ namespace StudioEX.Bridge.Api
         {
             var root = c.charInfo.transform;
             Transform head = null, chest = null;
+            var bones = new Dictionary<string, Transform>();
             foreach (var t in c.charInfo.GetComponentsInChildren<Transform>(true))
             {
                 if (t.name == "cf_j_head") head = t;
                 else if (t.name == "cf_j_spine03") chest = t;
+                if (Array.IndexOf(Chain, t.name) >= 0 && !bones.ContainsKey(t.name)) bones[t.name] = t;
             }
             var fwd = Vector3.ProjectOnPlane(root.forward, Vector3.up);
             if (fwd.sqrMagnitude < 1e-6f) fwd = Vector3.forward;
             var a = new Anchor { Ground = root.position, Head = head != null ? head.position : root.position + Vector3.up * 1.4f, Forward = fwd.normalized };
             a.Chest = chest != null ? chest.position : Vector3.Lerp(a.Ground, a.Head, 0.75f);
-            a.Height = Mathf.Max(0.1f, (a.Head.y - a.Ground.y) * 1.1f);
+            // the character's size: as posed when standing, else measured along the skeleton (ankle to head), so a
+            // rig round a sitting or lying character is as big as round a standing one
+            float posed = (a.Head.y - a.Ground.y) * 1.1f, along = 0f;
+            for (int i = 1; i < Chain.Length; i++)
+                if (bones.TryGetValue(Chain[i - 1], out var b0) && bones.TryGetValue(Chain[i], out var b1)) along += Vector3.Distance(b0.position, b1.position);
+            a.Height = Mathf.Max(0.1f, Mathf.Max(posed, along > 0.3f ? (along + 0.08f) * 1.1f : 0f));
             return a;
         }
+
+        private static readonly string[] Chain = { "cf_j_leg03_L", "cf_j_leg01_L", "cf_j_thigh00_L", "cf_j_hips", "cf_j_spine01", "cf_j_spine02", "cf_j_spine03", "cf_j_neck", "cf_j_head" };
 
         // ---------------- apply ----------------
 
@@ -167,19 +176,40 @@ namespace StudioEX.Bridge.Api
             folder.name = Prefix + (rig.GetString("name") ?? "Rig");
             folder.objectInfo.changeAmount.pos = Vector3.zero;
             folder.objectInfo.changeAmount.rot = Vector3.zero;
-            foreach (var spec in specs)
+            try
             {
-                var light = AddObjectLight.Add(LightNo(spec.GetString("type") ?? "point", charaOnly));
-                if (light == null) continue;
-                studio.treeNodeCtrl.SetParent(light.treeNodeObject, folder.treeNodeObject);
-                Place(light, spec, anchor);
-                if (!string.IsNullOrEmpty(spec.GetString("role"))) SceneApi.SetName(light, spec.GetString("role"));
+                foreach (var spec in specs)
+                {
+                    var light = AddObjectLight.Add(LightNo(spec.GetString("type") ?? "point", charaOnly));
+                    if (light == null) continue;
+                    studio.treeNodeCtrl.SetParent(light.treeNodeObject, folder.treeNodeObject);
+                    Place(light, spec, anchor);
+                    if (!string.IsNullOrEmpty(spec.GetString("role"))) SceneApi.SetName(light, spec.GetString("role"));
+                }
+            }
+            catch
+            {
+                studio.treeNodeCtrl.DeleteNode(folder.treeNodeObject); // no half-built rig left behind
+                Singleton<UndoRedoManager>.Instance.Clear();
+                throw;
             }
             Singleton<UndoRedoManager>.Instance.Clear(); // like Studio's own Add Light: its undo can't remove these
             return folder.objectInfo.dicKey;
         }
 
-        private static void Place(OCILight light, Dictionary<string, object> spec, Anchor an)
+        private static void Place(OCILight light, Dictionary<string, object> spec, Anchor an, bool move = true)
+        {
+            if (move) Position(light, spec, an);
+            var col = spec.GetList("color");
+            if (col.Count >= 3) light.SetColor(new Color(Convert.ToSingle(col[0]), Convert.ToSingle(col[1]), Convert.ToSingle(col[2])));
+            light.SetIntensity(spec.GetFloat("intensity", 1f), true);
+            light.SetRange(spec.GetFloat("range", 2.5f) * an.Height, true);
+            light.SetSpotAngle(spec.GetFloat("angle", 45f), true);
+            light.SetShadow(spec.GetBool("shadow", true), true);
+            light.SetEnable(true, true);
+        }
+
+        private static void Position(OCILight light, Dictionary<string, object> spec, Anchor an)
         {
             var aim = spec.GetString("aim") == "chest" ? an.Chest : an.Head;
             float az = spec.GetFloat("az"), el = spec.GetFloat("el");
@@ -191,13 +221,6 @@ namespace StudioEX.Bridge.Api
             var parent = light.guideObject.transformTarget != null ? light.guideObject.transformTarget.parent : null;
             light.guideObject.changeAmount.pos = parent != null ? parent.InverseTransformPoint(pos) : pos;
             light.guideObject.changeAmount.rot = (parent != null ? Quaternion.Inverse(parent.rotation) * rot : rot).eulerAngles;
-            var col = spec.GetList("color");
-            if (col.Count >= 3) light.SetColor(new Color(Convert.ToSingle(col[0]), Convert.ToSingle(col[1]), Convert.ToSingle(col[2])));
-            light.SetIntensity(spec.GetFloat("intensity", 1f), true);
-            light.SetRange(spec.GetFloat("range", 2.5f) * an.Height, true);
-            light.SetSpotAngle(spec.GetFloat("angle", 45f), true);
-            light.SetShadow(spec.GetBool("shadow", true), true);
-            light.SetEnable(true, true);
         }
 
         /// <summary>Undo removes the rig's folder (and lights); redo builds it again.</summary>
@@ -306,7 +329,7 @@ namespace StudioEX.Bridge.Api
         }
 
         private static OCILight LightOf(Dictionary<string, object> a) =>
-            SceneApi.FindOci(a.GetInt("light")) as OCILight ?? throw new BridgeException("That light is gone");
+            SceneApi.FindOci(a.GetInt("light", -1)) as OCILight ?? throw new BridgeException("That light is gone");
 
         private static OCIChar CharaOf(Dictionary<string, object> a)
         {
@@ -339,15 +362,17 @@ namespace StudioEX.Bridge.Api
             var spec = new Dictionary<string, object>(before);
             var patch = a.GetObject("spec") ?? new Dictionary<string, object>();
             foreach (var kv in patch) spec[kv.Key] = kv.Value;
-            Apply1(l, spec, an);
-            UndoStack.Push(new PlaceUndo(c, l.objectInfo.dicKey, before, a.GetString("drag") ?? Guid.NewGuid().ToString()));
+            // only a change of place moves it: a colour or strength change leaves a light aimed by hand where it points
+            bool move = patch.Keys.Any(k => k == "az" || k == "el" || k == "dist" || k == "aim");
+            Apply1(l, spec, an, move);
+            UndoStack.Push(new PlaceUndo(c, l.objectInfo.dicKey, before, a.GetString("drag") ?? Guid.NewGuid().ToString(), move));
             return SpecOf(l, an);
         }
 
         /// <summary>Place and set a light from a spec, its name and on/off too.</summary>
-        private static void Apply1(OCILight l, Dictionary<string, object> spec, Anchor an)
+        private static void Apply1(OCILight l, Dictionary<string, object> spec, Anchor an, bool move = true)
         {
-            Place(l, spec, an);
+            Place(l, spec, an, move);
             l.SetEnable(spec.GetBool("enabled", true), true);
             string name = spec.GetString("name") ?? spec.GetString("role");
             if (!string.IsNullOrEmpty(name) && l.treeNodeObject != null && l.treeNodeObject.textName != name) SceneApi.SetName(l, name);
@@ -359,17 +384,19 @@ namespace StudioEX.Bridge.Api
             private readonly int _light;
             private readonly Dictionary<string, object> _spec;
             private readonly string _drag;
-            public PlaceUndo(OCIChar c, int light, Dictionary<string, object> spec, string drag) { _c = c; _light = light; _spec = spec; _drag = drag; }
+            private readonly bool _move;
+            public PlaceUndo(OCIChar c, int light, Dictionary<string, object> spec, string drag, bool move) { _c = c; _light = light; _spec = spec; _drag = drag; _move = move; }
             public string Label => "Light";
-            public bool Absorbs(IUndoEntry newer) => newer is PlaceUndo n && n._light == _light && n._drag == _drag;
+            public bool Absorbs(IUndoEntry newer) => newer is PlaceUndo n && n._light == _light && n._drag == _drag && n._move == _move;
             public IUndoEntry Restore()
             {
-                var l = SceneApi.FindOci(_light) as OCILight ?? throw new InvalidOperationException("light deleted");
+                int id = Current(_light);
+                var l = SceneApi.FindOci(id) as OCILight ?? throw new InvalidOperationException("light deleted");
                 if (_c.charInfo == null) throw new InvalidOperationException("character deleted");
                 var an = AnchorOf(_c);
                 var now = SpecOf(l, an);
-                Apply1(l, _spec, an);
-                return new PlaceUndo(_c, _light, now, Guid.NewGuid().ToString());
+                Apply1(l, _spec, an, _move);
+                return new PlaceUndo(_c, id, now, Guid.NewGuid().ToString(), _move);
             }
         }
 
@@ -408,7 +435,13 @@ namespace StudioEX.Bridge.Api
             }
             else folder = FindFolder(a.GetInt("folder"));
             var spec = a.GetObject("spec") ?? L("Key", "spot", 40, 30, 1.6f, Warm, 1.5f, 3f, 45f);
-            var light = AddLight(spec, folder, an, a.GetBool("charaOnly", true));
+            OCILight light;
+            try { light = AddLight(spec, folder, an, a.GetBool("charaOnly", true)); }
+            catch
+            {
+                if (made) Singleton<Studio.Studio>.Instance.treeNodeCtrl.DeleteNode(folder.treeNodeObject); // no empty rig left behind
+                throw;
+            }
             UndoStack.Push(new AddUndo(light.objectInfo.dicKey, made ? folder.objectInfo.dicKey : -1));
             return new Dictionary<string, object> { { "folder", folder.objectInfo.dicKey }, { "light", light.objectInfo.dicKey } };
         }
@@ -434,14 +467,56 @@ namespace StudioEX.Bridge.Api
         {
             var c = CharaOf(a);
             var l = LightOf(a);
+            string type = a.GetString("type") ?? "spot";
+            if (type != "spot" && type != "point" && type != "directional") throw new BridgeException("A light is spot, point or directional");
+            string was = SpecOf(l, AnchorOf(c)).GetString("type");
+            bool charaOnly = a.GetBool("charaOnly", true);
+            int id = Retype(c, l, type, charaOnly);
+            if (was != type) UndoStack.Push(new RetypeUndo(c, id, was, charaOnly));
+            return new Dictionary<string, object> { { "light", id } };
+        }
+
+        /// <summary>The new light first, then the old one goes: if Studio can't add it, nothing is lost.</summary>
+        private static int Retype(OCIChar c, OCILight l, string type, bool charaOnly)
+        {
             var an = AnchorOf(c);
             var spec = SpecOf(l, an);
-            spec["type"] = a.GetString("type") ?? "spot";
-            var folder = Singleton<Studio.Studio>.Instance.dicObjectCtrl.Values.OfType<OCIFolder>()
+            if (spec.GetString("type") == type) return l.objectInfo.dicKey;
+            spec["type"] = type;
+            var studio = Singleton<Studio.Studio>.Instance;
+            var folder = studio.dicObjectCtrl.Values.OfType<OCIFolder>()
                 .FirstOrDefault(f => f.treeNodeObject.child.Contains(l.treeNodeObject)) ?? throw new BridgeException("That light isn't in a rig");
-            Singleton<Studio.Studio>.Instance.treeNodeCtrl.DeleteNode(l.treeNodeObject);
-            var light = AddLight(spec, folder, an, a.GetBool("charaOnly", true));
-            return new Dictionary<string, object> { { "light", light.objectInfo.dicKey } };
+            int old = l.objectInfo.dicKey;
+            var light = AddLight(spec, folder, an, charaOnly);
+            studio.treeNodeCtrl.DeleteNode(l.treeNodeObject);
+            Renamed[old] = light.objectInfo.dicKey;
+            return light.objectInfo.dicKey;
+        }
+
+        /// <summary>Lights a retype replaced → their replacement, so earlier undo steps still find them.</summary>
+        private static readonly Dictionary<int, int> Renamed = new Dictionary<int, int>();
+        private static int Current(int id)
+        {
+            for (int n = 0; n < 64 && Renamed.TryGetValue(id, out var next); n++) id = next;
+            return id;
+        }
+
+        private sealed class RetypeUndo : IUndoEntry
+        {
+            private readonly OCIChar _c;
+            private readonly int _light;
+            private readonly string _type;
+            private readonly bool _charaOnly;
+            public RetypeUndo(OCIChar c, int light, string type, bool charaOnly) { _c = c; _light = light; _type = type; _charaOnly = charaOnly; }
+            public string Label => "Light kind";
+            public bool Absorbs(IUndoEntry newer) => false;
+            public IUndoEntry Restore()
+            {
+                var l = SceneApi.FindOci(Current(_light)) as OCILight ?? throw new InvalidOperationException("light deleted");
+                if (_c.charInfo == null) throw new InvalidOperationException("character deleted");
+                string now = SpecOf(l, AnchorOf(_c)).GetString("type");
+                return new RetypeUndo(_c, Retype(_c, l, _type, _charaOnly), now, _charaOnly);
+            }
         }
 
         // ---------------- saved rigs ----------------

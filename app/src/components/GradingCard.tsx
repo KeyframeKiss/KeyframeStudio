@@ -23,7 +23,7 @@ const BANDS = [
 ] as const;
 
 const CURVES = [
-  { id: 'curveAll', label: 'All', color: '#e8e8ea' },
+  { id: 'curveAll', label: 'All', color: 'var(--text-0)' }, // follows the theme (dark on the light one)
   { id: 'curveRed', label: 'Red', color: '#ff6b5e' },
   { id: 'curveGreen', label: 'Green', color: '#5fdc6f' },
   { id: 'curveBlue', label: 'Blue', color: '#6f9bff' },
@@ -259,17 +259,15 @@ function ToneCurve({ value, color, onChange }: { value: string; color: string; o
         </g>
       ))}
       <line x1={0} y1={S} x2={S} y2={0} className="tone-curve-diag" />
-      <path d={path} fill="none" stroke={color} strokeWidth={2} />
+      <path d={path} fill="none" style={{ stroke: color }} strokeWidth={2} />
       {pts.map((p, i) => (
         <circle
           key={i}
           cx={p[0] * S}
           cy={(1 - p[1]) * S}
           r={drag === i ? 7 : 5.5}
-          fill={color}
-          stroke="#0d0f12"
           strokeWidth={1.5}
-          style={{ cursor: 'grab' }}
+          style={{ cursor: 'grab', fill: color, stroke: 'var(--bg-0)' }}
           onPointerDown={(e) => {
             e.stopPropagation();
             setDrag(i);

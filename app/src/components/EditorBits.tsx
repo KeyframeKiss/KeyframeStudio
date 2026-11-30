@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Help } from './Help';
 import { Icon } from './Icon';
+import { RangeNumber } from './DragNumber';
 
 /**
  * The app's shared building blocks (see the UI vision): an icon tile, a switch card, a list row, an empty state and
@@ -66,5 +67,21 @@ export function StatusChip(props: { icon?: string; children: ReactNode; action?:
       {props.children}
       {props.action}
     </span>
+  );
+}
+
+/** A labelled slider row (label with its "?", the slider and its number, room for tools on the right). */
+export function NumRow(props: { label: string; help?: string; value: number; min: number; max: number; step: number; digits?: number; unit?: string; limit?: [number, number]; tools?: ReactNode; onChange: (v: number) => void; onCommit?: (v: number) => void }) {
+  return (
+    <div className="fx-row">
+      <label>
+        {props.label}
+        {props.help && <Help text={props.help} />}
+      </label>
+      <span className="fx-slider">
+        <RangeNumber value={props.value} min={props.min} max={props.max} step={props.step} digits={props.digits} unit={props.unit} limit={props.limit} label={props.label} onChange={props.onChange} onCommit={props.onCommit} />
+      </span>
+      {props.tools ?? <span className="fx-tools" />}
+    </div>
   );
 }

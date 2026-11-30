@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RangeNumber } from './DragNumber';
 import { bridge } from '../bridge/client';
 import { ALL_FACE_BONES, FACE_FEATURES, RANGES, isPaired, twinOf, type Channel, type FaceBone } from '../lib/faceBones';
 import { showTab, selectedCharacters, toast, useStore } from '../state/store';
-import { NumberField } from './TopBar';
 import { FacePresets } from './FacePresets';
 import { ExpressionControls } from './ExpressionControls';
 import { ShapesPanel } from './ShapesPanel';
@@ -383,12 +383,12 @@ export function FaceStudio() {
               </button>
             ))}
           </div>
-          <label className="face-zoom" title="Zoom">
+          <div className="face-zoom" title="Zoom">
             Zoom
-            <input type="range" min={ZMIN} max={ZMAX} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
-          </label>
+            <RangeNumber value={zoom} min={ZMIN} max={ZMAX} step={0.05} digits={2} unit="×" label="Zoom" onChange={setZoom} />
+          </div>
           <button
-            className={`btn ${before ? 'on' : ''}`}
+            className={`btn solid ${before ? 'on' : ''}`}
             title="Hold to see the face without your adjustments"
             onPointerDown={() => setBefore(true)}
             onPointerUp={() => setBefore(false)}
@@ -397,7 +397,7 @@ export function FaceStudio() {
             Before
           </button>
           <button
-            className={`btn ${plain ? 'on' : ''}`}
+            className={`btn solid ${plain ? 'on' : ''}`}
             title="Show only this character's head on a plain backdrop"
             onClick={() => {
               setPlain(!plain);
@@ -468,7 +468,7 @@ export function FaceStudio() {
         <div className="face-parts-main">
         <div className="face-options">
           <button
-            className={`btn ${mirror ? 'on' : ''}`}
+            className={`btn solid ${mirror ? 'on' : ''}`}
             title="Apply changes to both sides, mirrored"
             onClick={() => {
               setMirror(!mirror);
@@ -489,7 +489,7 @@ export function FaceStudio() {
           )}
           <span style={{ flex: 1 }} />
           <button
-            className="btn"
+            className="btn solid"
             disabled={!editedIn(feat.id)}
             title={`Reset every ${feat.label.toLowerCase()} adjustment`}
             onClick={() => reset(feat.bones.map((b) => b.name))}
@@ -588,24 +588,16 @@ function Axis({ axis, range, value, onChange }: { axis: string; range: (typeof R
   return (
     <div className={`face-axis ax-${axis || 'all'} ${Math.abs(value - range.neutral) > range.step / 2 ? 'changed' : ''}`} title="Double-click the slider to reset">
       {axis && <span className="face-axis-name">{axis}</span>}
-      <input
-        type="range"
+      <RangeNumber
+        value={value}
         min={range.min}
         max={range.max}
         step={range.step}
-        value={Math.min(range.max, Math.max(range.min, value))}
-        onChange={(e) => onChange(Number(e.target.value))}
+        digits={range.digits}
+        limit={[-Infinity, Infinity]}
+        label={axis || undefined}
+        onChange={onChange}
         onDoubleClick={() => onChange(range.neutral)}
-      />
-      <NumberField
-        value={value}
-        width={56}
-        format={(v) => v.toFixed(range.digits)}
-        parse={(t) => {
-          const n = Number(t.replace(',', '.'));
-          return Number.isFinite(n) ? n : null;
-        }}
-        onCommit={onChange}
       />
     </div>
   );

@@ -26,22 +26,54 @@ namespace StudioEX.Bridge.Api
         /// <summary>The framing in use (a render job's, or the preview); null = the camera as it is.</summary>
         public static Framing Active;
 
-        private Vector3 _pos;
-        private Quaternion _rot;
-        private float _fov;
-        private Camera _applied;
-        private bool _shifted;
+        // the camera as it was, and as we set it (so it's only put back when nothing else has moved it since)
+        private static Vector3 _pos, _setPos;
+        private static Quaternion _rot, _setRot;
+        private static float _fov, _setFov;
+        private static Camera _applied;
+        private static bool _shifted, _hold;
 
         private void Awake()
         {
             Camera.onPreCull += Pre;
-            Camera.onPostRender += Post;
+            StartCoroutine(EndOfFrames());
+        }
+
+        // Put back after the whole frame, not right after the camera draws: the picture's effects (ours and Studio's)
+        // run after that and must see the framed camera too.
+        private System.Collections.IEnumerator EndOfFrames()
+        {
+            var wait = new WaitForEndOfFrame();
+            while (true)
+            {
+                yield return wait;
+                if (!_hold) Restore();
+            }
+        }
+
+        /// <summary>
+        /// For a picture rendered by hand (quality stills): the framing put on the camera now and held there until
+        /// <see cref="End"/>, so its view and projection can be read and nudged per sample. False when there's none.
+        /// </summary>
+        public static bool Begin(Camera cam)
+        {
+            if (Active == null || cam == null) return false;
+            Restore();
+            Apply(cam, Active);
+            _hold = true;
+            return true;
+        }
+
+        public static void End()
+        {
+            _hold = false;
+            Restore();
         }
 
         private void OnDestroy()
         {
             Camera.onPreCull -= Pre;
-            Camera.onPostRender -= Post;
+            Restore();
         }
 
         public static void Register(CommandRouter r)
@@ -88,8 +120,13 @@ namespace StudioEX.Bridge.Api
 
         private void Pre(Camera cam)
         {
-            var f = Active;
-            if (f == null || _applied != null || cam == null || cam != Camera.main) return;
+            if (_hold || cam == null || cam != Camera.main) return;
+            Restore(); // a second render in the same frame (another version) starts from the camera as it was
+            if (Active != null) Apply(cam, Active);
+        }
+
+        private static void Apply(Camera cam, Framing f)
+        {
             var t = cam.transform;
             _pos = t.position;
             _rot = t.rotation;
@@ -112,18 +149,23 @@ namespace StudioEX.Bridge.Api
                 cam.projectionMatrix = p;
                 _shifted = true;
             }
+            _setPos = t.position;
+            _setRot = t.rotation;
+            _setFov = cam.fieldOfView;
         }
 
-        private void Post(Camera cam)
+        private static void Restore()
         {
-            if (_applied == null || cam != _applied) return;
+            var cam = _applied;
+            _applied = null;
+            if (cam == null) return;
             var t = cam.transform;
             if (_shifted) cam.ResetProjectionMatrix();
             _shifted = false;
-            t.position = _pos;
-            t.rotation = _rot;
-            cam.fieldOfView = _fov;
-            _applied = null;
+            // only what's still as we left it: Studio or Timeline may have moved the camera since (a live preview)
+            if ((t.position - _setPos).sqrMagnitude < 1e-10f) t.position = _pos;
+            if (Quaternion.Angle(t.rotation, _setRot) < 1e-3f) t.rotation = _rot;
+            if (Mathf.Abs(cam.fieldOfView - _setFov) < 1e-4f) cam.fieldOfView = _fov;
         }
     }
 }

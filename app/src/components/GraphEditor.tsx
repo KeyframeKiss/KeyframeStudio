@@ -716,8 +716,8 @@ export function GraphEditor() {
         <div className="sheet-names-header" style={{ height: RULER_H, position: 'sticky', top: 0 }}>
           Channels
           <span className="spacer" style={{ flex: 1 }} />
-          <button className={`btn ${normalize ? 'on' : ''}`} style={{ height: 20, fontSize: 10 }} title="Normalize every channel to 0–1 so different units overlay" onClick={() => setNormalize((n) => !n)}>
-            Normalize
+          <button className={`btn small solid ${normalize ? 'on' : ''}`} title="Scale every channel to 0–1 so different units overlay" onClick={() => setNormalize((n) => !n)}>
+            Normalise
           </button>
         </div>
         {[...byTrack.entries()].map(([tid, list]) => (

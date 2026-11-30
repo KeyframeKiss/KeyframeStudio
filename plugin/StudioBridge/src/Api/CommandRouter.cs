@@ -47,7 +47,11 @@ namespace StudioEX.Bridge.Api
                 if (e is TargetInvocationException tie && tie.InnerException != null) e = tie.InnerException;
                 if (!(e is BridgeException))
                     StudioBridgePlugin.Logger.LogWarning("Command failed: " + (raw.Length > 500 ? raw.Substring(0, 500) + "..." : raw) + "\n" + e);
-                return Json.Serialize(new Dictionary<string, object> { { "id", id }, { "ok", false }, { "error", e.Message } });
+                // .NET's own words for a value of the wrong kind mean nothing to a user
+                string msg = e is FormatException || e is InvalidCastException || e is OverflowException ? "A value had the wrong type"
+                    : e is NullReferenceException ? "Something this needs isn't there any more. Try again; if it keeps happening, Copy diagnostics has the details"
+                    : e.Message;
+                return Json.Serialize(new Dictionary<string, object> { { "id", id }, { "ok", false }, { "error", msg } });
             }
         }
     }

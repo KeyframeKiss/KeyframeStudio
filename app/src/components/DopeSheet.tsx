@@ -1921,7 +1921,7 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
           Folders
         </button>
       </div>
-      <button className="btn" onClick={newFolder} title="New folder from the selected tracks (Ctrl+G) — then drag more tracks onto it">
+      <button className="btn solid" onClick={newFolder} title="New folder from the selected tracks (Ctrl+G) — then drag more tracks onto it">
         <Icon name="folderPlus" size={14} /> Folder
       </button>
       {filter === 'selected' && (
@@ -1939,7 +1939,7 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
         placement="down"
         width={250}
         trigger={(open, toggle) => (
-          <button className={`btn ${open ? 'on' : ''}`} onClick={toggle} title="Which tracks, grouping, row height">
+          <button className={`btn solid ${open ? 'on' : ''}`} onClick={toggle} title="Which tracks, grouping, row height">
             <Icon name="sliders" size={13} /> View
           </button>
         )}
@@ -2031,7 +2031,7 @@ function KindFilter() {
       placement="down"
       width={220}
       trigger={(open, toggleOpen) => (
-        <button className={`btn ${open || kinds.length ? 'on' : ''}`} onClick={toggleOpen} title="Show only some kinds of track: bones, face, camera, lights…">
+        <button className={`btn solid ${open || kinds.length ? 'on' : ''}`} onClick={toggleOpen} title="Show only some kinds of track: bones, face, camera, lights…">
           <Icon name="funnel" size={13} />
           {kinds.length ? <span className="badge">{kinds.length}</span> : null}
         </button>

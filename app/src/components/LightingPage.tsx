@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NumRow } from './EditorBits';
 import { bridge } from '../bridge/client';
 import { call, displayName, selectedCharacters, setNodeVisible, studioSelect, toast, useStore } from '../state/store';
 import { ask } from './Dialogs';
@@ -6,7 +7,6 @@ import { ParamRow, type Param, type Value } from './EffectsPage';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { ColorInput, LookPanel, Switch } from './LookPanel';
-import { NumberBox } from './MaterialEditor';
 import { Page } from './Page';
 import { AimRows, ProjectorAdd, ProjectorEditor, modeLabel, shapeLabel, useAim, useProjectors } from './ProjectorsPanel';
 import { RigDiagram, type DiagramLight } from './RigDiagram';
@@ -193,7 +193,7 @@ export function LightingPage() {
         <small className="pic-item-sum">{p.sum}</small>
       </button>
       {p.swatch && <span className="pj-swatch" style={{ background: rgb(p.swatch) }} />}
-      {p.toggle && <Switch on={p.on} onChange={p.toggle} />}
+      {p.toggle && <Switch on={p.on} onChange={p.toggle} label={p.name} />}
     </div>
   );
 
@@ -250,7 +250,7 @@ export function LightingPage() {
                 sum: ours ? `Keyframe Studio${Number(cl.base ?? 1) < 1 ? `, built-in light ${n2(Number(cl.base))}` : ''}` : 'Drawn by the shaders',
                 on: ours,
                 toggle: setCharaOn,
-                title: 'Scene lights on characters: drawn by Keyframe Studio (any shader) or by the shaders',
+                title: 'Lights on characters: scene lights drawn onto characters by Keyframe Studio (any shader) or by the shaders',
               })}
             </section>
           )}
@@ -333,7 +333,7 @@ export function LightingPage() {
             </Editor>
           )}
           {cur === 'projectors' && (
-            <Editor title="Projectors" help="Shapes of light or shadow cast onto characters and the set — window light, blinds, leaf shadows, a heart spot. Saved with the scene.">
+            <Editor title="Add a projector" help="Shapes of light or shadow cast onto characters and the set — window light, blinds, leaf shadows, a heart spot. Saved with the scene.">
               <ProjectorAdd onAdded={(id) => (projs.load(), setPick(`proj:${id}`))} />
             </Editor>
           )}
@@ -357,22 +357,6 @@ function Editor({ title, help, children }: { title: string; help: string; childr
 
 // ---------------------------------------------------------------------------- one light
 
-/** Number row like the effects': a slider and a number to drag or type. */
-function NumRow({ label, help, value, min, max, step, onChange }: { label: string; help?: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
-  return (
-    <div className="fx-row">
-      <label>
-        {label}
-        {help && <Help text={help} />}
-      </label>
-      <span className="fx-slider">
-        <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-        <NumberBox value={value} step={step} min={min} onChange={onChange} />
-      </span>
-      <span className="fx-tools" />
-    </div>
-  );
-}
 
 function LightEditor(props: {
   id: number;
@@ -430,7 +414,7 @@ function LightEditor(props: {
         <button className="btn icon" title="Select it in Studio to move or turn it with the handles" onClick={() => studioSelect([id])}>
           <Icon name="target" size={13} />
         </button>
-        <Switch on={node.visible} onChange={(v) => setNodeVisible(id, v)} />
+        <Switch on={node.visible} onChange={(v) => setNodeVisible(id, v)} label="Light on" />
         <button className="btn small solid danger" onClick={remove}>
           <Icon name="trash" size={12} />
           Remove
@@ -452,10 +436,10 @@ function LightEditor(props: {
             <div className="fx-row">
               <label>
                 Shadows
-                <Help text="It casts shadows (on the set; characters drawn by Keyframe Studio's character lights don't take shadows from it)" />
+                <Help text="It casts shadows (on the set; characters lit by Keyframe Studio under Lights on characters don't take shadows from it)" />
               </label>
               <span>
-                <Switch on={st.shadow} onChange={(shadow) => send({ shadow })} />
+                <Switch on={st.shadow} onChange={(shadow) => send({ shadow })} label="Shadows" />
               </span>
               <span className="fx-tools" />
             </div>
@@ -468,7 +452,7 @@ function LightEditor(props: {
               <Help text="Studio makes the lights you add light the map, never a character. On: it lights characters too, like any 3D program — drawn as set under Lights on characters." />
             </label>
             <span>
-              <Switch on={props.lit.lightsChara} onChange={(on) => call<CharaLit[]>('light.lightsChara', { ids: [id], on }).then((r) => r && props.onLit(r))} />
+              <Switch label="Lights characters" on={props.lit.lightsChara} onChange={(on) => call<CharaLit[]>('light.lightsChara', { ids: [id], on }).then((r) => r && props.onLit(r))} />
             </span>
             <span className="fx-tools" />
           </div>
@@ -522,7 +506,7 @@ function CharaLightsCard({ v, onSet }: { v: Record<string, Value>; onSet: (value
       <div className="look-card fx-card">
         <div className="look-card-head">
           <div>
-            <b>Scene lights on characters</b>
+            <b>How they're drawn</b>
             <small>{ours ? 'Any shader, soft or with a toon edge' : 'Only shaders that take extra lights show them'}</small>
           </div>
         </div>

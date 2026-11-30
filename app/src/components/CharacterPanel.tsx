@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DragNumber, RangeNumber, digitsFor } from './DragNumber';
 import { pressable } from '../lib/pressable';
 import { bridge } from '../bridge/client';
 import { displayName, selectedCharacters, showTab, toast, useStore } from '../state/store';
@@ -185,7 +186,7 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
         onToggle={() => tog('pose')}
         title="Posing & hands"
         extra={
-          <button className="btn" style={{ height: 20, fontSize: 10 }} title="How each part is posed, target strength, joint correction, copy a side, physics, every bone: Character › Posing" onClick={() => showTab('pose', 'posing')}>
+          <button className="btn small solid" title="How each part is posed, target strength, joint correction, copy a side, physics, every bone: Character › Posing" onClick={() => showTab('pose', 'posing')}>
             Posing ›
           </button>
         }
@@ -215,7 +216,7 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
         onToggle={() => tog('face')}
         title="Expression"
         extra={
-          <button className="btn" style={{ height: 20, fontSize: 10 }} title="Every face part and shape: Character › Face shape" onClick={() => showTab('pose', 'face')}>
+          <button className="btn small solid" title="Every face part and shape: Character › Face shape" onClick={() => showTab('pose', 'face')}>
             Face shape ›
           </button>
         }
@@ -252,10 +253,10 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
         title="Clothes"
         extra={
           <span style={{ display: 'flex', gap: 2 }}>
-            <button className="btn" style={{ height: 20, fontSize: 10 }} onClick={() => apply({ clothesAll: 0 })}>
+            <button className="btn small solid" onClick={() => apply({ clothesAll: 0 })}>
               All on
             </button>
-            <button className="btn" style={{ height: 20, fontSize: 10 }} onClick={() => apply({ clothesAll: 3 })}>
+            <button className="btn small solid" onClick={() => apply({ clothesAll: 3 })}>
               All off
             </button>
           </span>
@@ -292,7 +293,7 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
       {has('abmx') && state.abmx && (
         <div className="cp-link-row">
           <span>Body sliders</span>
-          <button className="btn solid" style={{ height: 22, fontSize: 11 }} title="Size, length and shape of each body part (ABMX): Character › Body" onClick={() => showTab('pose', 'body')}>
+          <button className="btn small solid" title="Size, length and shape of each body part (ABMX): Character › Body" onClick={() => showTab('pose', 'body')}>
             Body ›
           </button>
         </div>
@@ -326,15 +327,9 @@ export function CollapsibleSection({ title, children, extra, open, onToggle }: {
   );
 }
 
-export function Slider({ value, min, max, step, onChange }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--accent)' }} />
-      <span className="value" style={{ minWidth: 38, flex: 'none', textAlign: 'right', fontFamily: 'var(--mono)', fontSize: 11 }}>
-        {value.toFixed(2)}
-      </span>
-    </div>
-  );
+/** The app's slider (a track and a number to drag or type): kept under this name for the many places that use it. */
+export function Slider({ value, min, max, step, onChange, digits, unit }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; digits?: number; unit?: string }) {
+  return <RangeNumber value={value} min={min} max={max} step={step} digits={digits ?? Math.max(2, digitsFor(step))} unit={unit} onChange={onChange} />;
 }
 
 function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
@@ -353,7 +348,7 @@ function Chips({ label, items, onToggle }: { label: string; items: { name: strin
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
         {items.map((it, i) => (
-          <button key={i} className={`btn solid ${it.on ? 'on' : ''}`} style={{ height: 22, fontSize: 11 }} onClick={() => onToggle(i, !it.on)}>
+          <button key={i} className={`btn small solid ${it.on ? 'on' : ''}`} onClick={() => onToggle(i, !it.on)}>
             {it.name}
           </button>
         ))}
@@ -381,15 +376,7 @@ function Stepper({ value, count, onChange }: { value: number; count: number; onC
       <button className="btn solid icon" onClick={() => onChange(wrap(value - 1))}>
         ‹
       </button>
-      <input
-        className="input mono"
-        style={{ width: 52, textAlign: 'center' }}
-        value={value}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (Number.isInteger(n) && n >= 0 && n < count) onChange(n);
-        }}
-      />
+      <DragNumber value={value} step={0.1} digits={0} min={0} max={Math.max(0, count - 1)} width={52} onPreview={(n) => onChange(Math.round(n))} onCommit={(n) => onChange(Math.round(n))} />
       <button className="btn solid icon" onClick={() => onChange(wrap(value + 1))}>
         ›
       </button>

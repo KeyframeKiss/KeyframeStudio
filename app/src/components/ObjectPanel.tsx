@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RangeNumber } from './DragNumber';
 import { Help } from './Help';
 import { bridge } from '../bridge/client';
 import { displayName, toast, useStore } from '../state/store';
 import { Num, Vec } from './AbmxSection';
 import { Slider } from './CharacterPanel';
+import { ColorInput, Switch } from './LookPanel';
 import { TypeIcon } from './Icon';
 
 type V3 = [number, number, number];
@@ -193,17 +195,15 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
           <div className="kv">
             <label>On</label>
             <div>
-              <button className={`btn solid ${st.light.enable ? 'on' : ''}`} onClick={() => send({ light: { enable: !st.light!.enable } })}>
-                {st.light.enable ? 'Enabled' : 'Disabled'}
-              </button>
+              <Switch on={st.light.enable} onChange={(enable) => send({ light: { enable } })} label="Light on" />
             </div>
-            <label>Color</label>
-            <input type="color" value={hex(st.light.color)} onChange={(e) => send({ light: { color: fromHex(e.target.value, 1) } })} style={{ width: '100%', height: 26, background: 'none', border: 0 }} />
-            <label>Intensity</label>
+            <label>Colour</label>
+            <ColorInput value={st.light.color} onChange={(c) => send({ light: { color: c } })} />
+            <label>Strength</label>
             <Slider value={st.light.intensity} min={0} max={2} step={0.01} onChange={(v) => { setSt({ ...st, light: { ...st.light!, intensity: v } }); send({ light: { intensity: v } }); }} />
             {st.light.hasRange && (
               <>
-                <label>Range</label>
+                <label>Reach</label>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <Num v={st.light.range} step={0.1} onChange={(v) => { setSt({ ...st, light: { ...st.light!, range: v } }); send({ light: { range: v } }); }} />
                 </div>
@@ -211,15 +211,13 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
             )}
             {st.light.hasSpot && (
               <>
-                <label>Spot angle</label>
+                <label>Cone</label>
                 <Slider value={st.light.spotAngle} min={1} max={179} step={1} onChange={(v) => { setSt({ ...st, light: { ...st.light!, spotAngle: v } }); send({ light: { spotAngle: v } }); }} />
               </>
             )}
             <label>Shadows</label>
             <div>
-              <button className={`btn solid ${st.light.shadow ? 'on' : ''}`} onClick={() => send({ light: { shadow: !st.light!.shadow } })}>
-                {st.light.shadow ? 'On' : 'Off'}
-              </button>
+              <Switch on={st.light.shadow} onChange={(shadow) => send({ light: { shadow } })} label="Shadows" />
             </div>
           </div>
         </div>
@@ -233,7 +231,7 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
               .filter((c) => c.used)
               .map((c) => (
                 <div key={c.index} style={{ display: 'contents' }}>
-                  <label>Color {c.index + 1}</label>
+                  <label>Colour {c.index + 1}</label>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <input
                       type="color"
@@ -244,15 +242,9 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
                     <span className="hint" style={{ margin: 0 }}>
                       α
                     </span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      value={c.rgba[3]}
-                      style={{ flex: 1, accentColor: 'var(--accent)' }}
-                      onChange={(e) => send({ item: { color: { index: c.index, rgba: [c.rgba[0], c.rgba[1], c.rgba[2], Number(e.target.value)] } } })}
-                    />
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <RangeNumber value={c.rgba[3]} min={0} max={1} step={0.01} label={`Colour ${c.index + 1} opacity`} onChange={(a) => send({ item: { color: { index: c.index, rgba: [c.rgba[0], c.rgba[1], c.rgba[2], a] } } })} />
+                    </span>
                   </div>
                 </div>
               ))}
@@ -264,7 +256,7 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
             )}
             {st.item.hasEmission && (
               <>
-                <label>Glow color</label>
+                <label>Glow colour</label>
                 <input type="color" value={hex(st.item.emissionColor)} onChange={(e) => send({ item: { emissionColor: fromHex(e.target.value, 1) } })} style={{ width: '100%', height: 24, background: 'none', border: 0 }} />
                 <label>Glow</label>
                 <Slider value={st.item.emissionPower} min={0} max={1} step={0.01} onChange={(v) => { setSt({ ...st, item: { ...st.item!, emissionPower: v } }); send({ item: { emissionPower: v } }); }} />

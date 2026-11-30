@@ -488,6 +488,19 @@ html.compact .btn {
   font-weight: 700;
   letter-spacing: -0.01em;
 }
+/* a browsing page's top bar: its title, then search and filters */
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.page-toolbar .page-title,
+.items-side .page-title {
+  margin: 0 8px 0 0;
+}
 .lib-nav {
   padding: 10px 8px;
   gap: 2px;
@@ -822,9 +835,6 @@ html.compact .btn {
   color: var(--on-accent);
   font-weight: 700;
 }
-.btn.primary:hover {
-  filter: brightness(1.08);
-}
 .btn.solid {
   background: var(--bg-3);
   border-color: var(--line);
@@ -853,6 +863,15 @@ html.compact .btn {
 .btn.icon {
   padding: 0;
   width: 28px;
+}
+/* a secondary action inside a row or card: a step smaller than a page's own buttons */
+.btn.small {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 12px;
+}
+html.compact .btn.small {
+  height: 22px;
 }
 .btn.play {
   width: 36px;
@@ -1274,7 +1293,7 @@ html.compact .btn {
   box-shadow: 0 0 8px var(--playhead);
   animation: pulse 0.9s infinite alternate;
 }
-.look-card {
+.look-thumb {
   position: relative; /* favorite star */
   border-radius: 7px;
   overflow: hidden;
@@ -1282,10 +1301,10 @@ html.compact .btn {
   border: 1px solid var(--line);
   cursor: pointer;
 }
-.look-card:hover {
+.look-thumb:hover {
   border-color: var(--accent);
 }
-.look-card img,
+.look-thumb img,
 .look-card-ph {
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -1544,7 +1563,7 @@ html.compact .btn {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  z-index: 50;
+  z-index: 80; /* above dialogs (70), so a message from a dialog action shows */
   pointer-events: none;
 }
 .toast {
@@ -4612,17 +4631,6 @@ html.frameless .tooltip {
   display: grid;
   grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
 }
-.me-empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 40px;
-  color: var(--text-2);
-  text-align: center;
-}
 .me-muted {
   color: var(--text-2);
   font-size: 11.5px;
@@ -5046,14 +5054,6 @@ html.frameless .tooltip {
 /* ---------- Look › Effects ---------- */
 .fx-page {
   padding-top: 4px;
-}
-.fx-empty {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-2);
-  padding: 40px;
 }
 .fx-cards {
   display: grid;
@@ -6834,6 +6834,34 @@ html.frameless .header.mini-header {
   display: grid;
   gap: 4px;
 }
+/* the one slider: a track and its number (DragNumber) */
+.rangenum {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.rangenum > input[type='range'] {
+  flex: 1;
+  min-width: 40px;
+  accent-color: var(--accent);
+}
+.rangenum.disabled {
+  opacity: 0.5;
+}
+/* a label and a slider on one line (View options, face) */
+.vc-num-row {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.face-apply-row .rangenum,
+.face-zoom .rangenum,
+.face-axis .rangenum,
+.shape-row .rangenum {
+  flex: 1;
+}
 .dragnum {
   display: flex;
   align-items: stretch;
@@ -6846,6 +6874,10 @@ html.frameless .header.mini-header {
 }
 .dragnum:hover {
   border-color: var(--line);
+}
+/* an axis value without a label (X / Y / Z in a row): its colour underneath */
+.dragnum.axis {
+  border-bottom: 2px solid var(--dn-color);
 }
 .dragnum.disabled {
   opacity: 0.5;
@@ -7555,16 +7587,6 @@ a.btn {
   padding: 12px;
 }
 .sq-board-empty,
-.sq-nopick {
-  border: 1px dashed var(--line);
-  border-radius: 10px;
-  padding: 14px;
-  color: var(--text-2);
-  font-size: 12px;
-}
-.sq-nopick span {
-  color: var(--text-3);
-}
 .sq-card {
   position: relative;
   display: grid;
@@ -10056,14 +10078,6 @@ a.btn {
   color: var(--text-0);
   font-weight: 600;
 }
-.body-editor-empty {
-  padding: 24px 16px;
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-  text-align: center;
-  border: 1px dashed var(--line);
-  border-radius: var(--r-3);
-}
 .body-ed {
   display: flex;
   flex-direction: column;
@@ -11493,14 +11507,14 @@ a.btn {
   cursor: crosshair;
 }
 .tone-curve-bg {
-  fill: #0d0f12;
+  fill: var(--bg-0);
 }
 .tone-curve-grid {
-  stroke: rgba(255, 255, 255, 0.08);
+  stroke: color-mix(in srgb, var(--text-0) 8%, transparent);
   stroke-width: 1;
 }
 .tone-curve-diag {
-  stroke: rgba(255, 255, 255, 0.14);
+  stroke: color-mix(in srgb, var(--text-0) 14%, transparent);
   stroke-width: 1;
   stroke-dasharray: 3 4;
 }

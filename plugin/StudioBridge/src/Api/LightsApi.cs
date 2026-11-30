@@ -34,7 +34,7 @@ namespace StudioEX.Bridge.Api
             // takes a projector off (its folder too, unless other things were put in it); undoable
             r.Add("proj.remove", a =>
             {
-                var f = SceneApi.FindOci(a.GetInt("id")) as OCIFolder;
+                var f = SceneApi.FindOci(a.GetInt("id", -1)) as OCIFolder;
                 var p = f != null ? ProjectorOf(f) : null;
                 if (p == null) throw new BridgeException("That projector is gone");
                 UndoStack.Push(new ProjAddUndo(f, p.Data.Copy(), "Remove projector").Restore());
@@ -102,12 +102,18 @@ namespace StudioEX.Bridge.Api
             public string Id = Guid.NewGuid().ToString("N");
             private Projector _p;
             private Material _m;
-            // each projector its own stencil bit (the top four), so overlapping projectors each still apply once
-            private static int _bits;
-            private readonly int _stencil = 128 >> (_bits++ % 4);
+            // each projector its own stencil bit (the top four), so overlapping projectors each still apply once: the
+            // first bit no live projector holds (only a fifth one at once has to share)
+            private static readonly List<KfProjector> Live = new List<KfProjector>();
+            private static int _spare;
+            private int _stencil;
 
             private void Awake()
             {
+                Live.RemoveAll(x => x == null);
+                _stencil = new[] { 128, 64, 32, 16 }.FirstOrDefault(b => !Live.Any(x => x._stencil == b));
+                if (_stencil == 0) _stencil = 128 >> (_spare++ % 4);
+                Live.Add(this);
                 _p = gameObject.AddComponent<Projector>();
                 _p.nearClipPlane = 0.05f;
                 try
@@ -123,7 +129,11 @@ namespace StudioEX.Bridge.Api
                 }
             }
 
-            private void OnDestroy() { if (_m != null) Destroy(_m); }
+            private void OnDestroy()
+            {
+                Live.Remove(this);
+                if (_m != null) Destroy(_m);
+            }
 
             // Studio folders don't hide anything themselves: follow the folder's eye in the scene list
             private void LateUpdate()
@@ -177,6 +187,15 @@ namespace StudioEX.Bridge.Api
                 _m.SetFloat("_SrcBlend", (float)(mul ? UnityEngine.Rendering.BlendMode.DstColor : Data.Mode == "paint" ? UnityEngine.Rendering.BlendMode.SrcAlpha : UnityEngine.Rendering.BlendMode.One));
                 _m.SetFloat("_DstBlend", (float)(mul ? UnityEngine.Rendering.BlendMode.Zero : Data.Mode == "paint" ? UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha : UnityEngine.Rendering.BlendMode.One));
             }
+        }
+
+        /// <summary>A projector folder (with nothing else in it) taken away as an undoable step; false when it isn't one.</summary>
+        internal static bool RemoveProjectorUndoable(OCIFolder f)
+        {
+            var p = ProjectorOf(f);
+            if (p == null || (f.treeNodeObject != null && f.treeNodeObject.child.Count > 0)) return false;
+            UndoStack.Push(new ProjAddUndo(f, p.Data.Copy(), "Remove projector").Restore());
+            return true;
         }
 
         private static KfProjector ProjectorOf(OCIFolder f)
@@ -268,9 +287,9 @@ namespace StudioEX.Bridge.Api
             {
                 if (existing.Any(e => SameProjector(e, o))) continue; // applying a look twice shouldn't double it
                 var d = new ProjData();
-                if (o["values"] is Dictionary<string, object> v) d.Read(v);
-                var p = (o["pos"] as List<object>)?.Select(x => Convert.ToSingle(x, CultureInfo.InvariantCulture)).ToArray() ?? new float[3];
-                var r = (o["rot"] as List<object>)?.Select(x => Convert.ToSingle(x, CultureInfo.InvariantCulture)).ToArray() ?? new float[3];
+                if (o.GetObject("values") is Dictionary<string, object> v) d.Read(v);
+                var p = (o.GetList("pos").Count >= 3 ? o.GetList("pos") : null)?.Select(x => Convert.ToSingle(x, CultureInfo.InvariantCulture)).ToArray() ?? new float[3];
+                var r = (o.GetList("rot").Count >= 3 ? o.GetList("rot") : null)?.Select(x => Convert.ToSingle(x, CultureInfo.InvariantCulture)).ToArray() ?? new float[3];
                 Vector3 pos = new Vector3(p[0], p[1], p[2]);
                 Quaternion rot = Quaternion.Euler(r[0], r[1], r[2]);
                 if (o.GetBool("relative") && anchor != null) { pos = anchor.position + Yaw(anchor) * pos; rot = Yaw(anchor) * rot; }
@@ -294,6 +313,7 @@ namespace StudioEX.Bridge.Api
         {
             var d = new ProjData();
             if (a.ContainsKey("values") && a["values"] is Dictionary<string, object> v) d.Read(v);
+            if (S == null) throw new BridgeException("Studio is still starting");
             FxApi.GetShader("Projector"); // fail before creating anything
             var f = AddObjectFolder.Add() ?? throw new BridgeException("Studio couldn't add a folder");
             f.name = Title(d);
@@ -316,11 +336,13 @@ namespace StudioEX.Bridge.Api
         /// <summary>args: {id, values}</summary>
         private static object SetProj(Dictionary<string, object> a)
         {
-            var f = SceneApi.FindOci(a.GetInt("id")) as OCIFolder;
+            var f = SceneApi.FindOci(a.GetInt("id", -1)) as OCIFolder;
             var p = ProjectorOf(f) ?? throw new BridgeException("That projector isn't in the scene any more");
             var prev = p.Data.Copy();
             if (!(a.ContainsKey("values") && a["values"] is Dictionary<string, object> v)) throw new BridgeException("No values");
-            p.Data.Read(v);
+            var next = p.Data.Copy();
+            next.Read(v); // all or nothing: a bad value leaves the projector as it was
+            p.Data = next;
             p.Apply();
             string oldTitle = Title(prev);
             if (f.name == oldTitle) f.name = Title(p.Data); // keep the automatic name in step (not a name the user gave)
@@ -359,8 +381,12 @@ namespace StudioEX.Bridge.Api
             public bool Absorbs(IUndoEntry newer) => false;
             public IUndoEntry Restore()
             {
-                var pos = _f.objectInfo.changeAmount.pos;
-                var rot = _f.objectInfo.changeAmount.rot;
+                // where it is in the world, its name and the folder it's in: put back there, not at the scene's root
+                var t = _f.objectItem != null ? _f.objectItem.transform : null;
+                var pos = t != null ? t.position : _f.objectInfo.changeAmount.pos;
+                var rot = t != null ? t.rotation : Quaternion.Euler(_f.objectInfo.changeAmount.rot);
+                var parent = _f.treeNodeObject != null ? _f.treeNodeObject.parent : null;
+                string name = _f.name;
                 var p = ProjectorOf(_f);
                 var d = p?.Data.Copy() ?? _d;
                 string id = p?.Id;
@@ -371,7 +397,7 @@ namespace StudioEX.Bridge.Api
                     return new ProjReattachUndo(_f, d, id, _label);
                 }
                 if (_f.treeNodeObject != null) S.treeNodeCtrl.DeleteNode(_f.treeNodeObject);
-                return new ProjReAddUndo(d, pos, rot, id, _label);
+                return new ProjReAddUndo(d, pos, rot, parent, name, id, _label);
             }
         }
 
@@ -394,17 +420,23 @@ namespace StudioEX.Bridge.Api
         private sealed class ProjReAddUndo : IUndoEntry
         {
             private readonly ProjData _d;
-            private readonly Vector3 _pos, _rot;
-            private readonly string _id, _label;
-            public ProjReAddUndo(ProjData d, Vector3 pos, Vector3 rot, string id, string label) { _d = d; _pos = pos; _rot = rot; _id = id; _label = label; }
+            private readonly Vector3 _pos;
+            private readonly Quaternion _rot;
+            private readonly Studio.TreeNodeObject _parent;
+            private readonly string _name, _id, _label;
+            public ProjReAddUndo(ProjData d, Vector3 pos, Quaternion rot, Studio.TreeNodeObject parent, string name, string id, string label)
+            { _d = d; _pos = pos; _rot = rot; _parent = parent; _name = name; _id = id; _label = label; }
             public string Label => _label;
             public bool Absorbs(IUndoEntry newer) => false;
             public IUndoEntry Restore()
             {
                 var f = AddObjectFolder.Add();
-                f.name = Title(_d);
-                f.objectInfo.changeAmount.pos = _pos;
-                f.objectInfo.changeAmount.rot = _rot;
+                f.name = string.IsNullOrEmpty(_name) ? Title(_d) : _name;
+                // back into its folder when that's still there, then the same place in the world
+                if (_parent != null && S.dicInfo.ContainsKey(_parent)) S.treeNodeCtrl.SetParent(f.treeNodeObject, _parent);
+                var up = f.objectItem != null ? f.objectItem.transform.parent : null;
+                f.objectInfo.changeAmount.pos = up != null ? up.InverseTransformPoint(_pos) : _pos;
+                f.objectInfo.changeAmount.rot = (up != null ? Quaternion.Inverse(up.rotation) * _rot : _rot).eulerAngles;
                 Attach(f, _d, _id);
                 return new ProjAddUndo(f, _d, _label);
             }
@@ -469,6 +501,13 @@ namespace StudioEX.Bridge.Api
             return c.charInfo.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == n) ?? c.charInfo.transform;
         }
 
+        /// <summary>A field of LightManager's aim, or the fallback when a version of it doesn't have it.</summary>
+        private static T Their<T>(Component c, string field, T fallback)
+        {
+            try { return AccessTools.Field(c.GetType(), field)?.GetValue(c) is T v ? v : fallback; }
+            catch { return fallback; }
+        }
+
         private static Component TheirAim(OCILight l)
         {
             var t = AccessTools.TypeByName("LightManager.Core.TrackTransform");
@@ -483,15 +522,15 @@ namespace StudioEX.Bridge.Api
                 {
                     var ours = l.light.GetComponent<KfAim>();
                     var theirs = TheirAim(l);
-                    int target = ours != null ? ours.TargetId : theirs != null ? (int)AccessTools.Field(theirs.GetType(), "targetKey").GetValue(theirs) : -1;
+                    int target = ours != null ? ours.TargetId : theirs != null ? Their(theirs, "targetKey", -1) : -1;
                     lights.Add(new Dictionary<string, object>
                     {
                         { "id", kv.Key }, { "name", SceneApi.DisplayName(l) }, { "type", l.lightType.ToString() },
                         { "target", target }, { "bone", ours != null ? ours.Bone : theirs != null ? "body" : "" },
-                        { "speed", (double)(ours != null ? ours.Speed : theirs != null ? (float)AccessTools.Field(theirs.GetType(), "rotationSpeed").GetValue(theirs) : 4f) },
+                        { "speed", (double)(ours != null ? ours.Speed : theirs != null ? Their(theirs, "rotationSpeed", 4f) : 4f) },
                         { "provider", ours != null ? "Keyframe Studio" : theirs != null ? "LightManager" : "" },
                         // how far off target it points (degrees), for checks
-                        { "offAngle", (double)OffAngle(l.light.transform, ours != null ? ours.Target : theirs != null ? AccessTools.Field(theirs.GetType(), "target").GetValue(theirs) as Transform : null) },
+                        { "offAngle", (double)OffAngle(l.light.transform, ours != null ? ours.Target : theirs != null ? Their<Transform>(theirs, "target", null) : null) },
                     });
                 }
             return new Dictionary<string, object>
@@ -531,7 +570,7 @@ namespace StudioEX.Bridge.Api
             var ours = l.light.GetComponent<KfAim>();
             if (ours != null) return new AimState { Target = ours.TargetId, Bone = ours.Bone, Speed = ours.Speed };
             var theirs = TheirAim(l);
-            if (theirs != null) return new AimState { Target = (int)AccessTools.Field(theirs.GetType(), "targetKey").GetValue(theirs), Bone = "body", Speed = (float)AccessTools.Field(theirs.GetType(), "rotationSpeed").GetValue(theirs), Theirs = true };
+            if (theirs != null) return new AimState { Target = Their(theirs, "targetKey", -1), Bone = "body", Speed = Their(theirs, "rotationSpeed", 4f), Theirs = true };
             return new AimState { Target = -1, Bone = "head", Speed = 4f };
         }
 
@@ -552,7 +591,8 @@ namespace StudioEX.Bridge.Api
             if (useTheirs)
             {
                 var t = AccessTools.TypeByName("LightManager.Core.TrackTransform");
-                if (t != null)
+                // only a LightManager that still has the fields this was written for; else ours aims it
+                if (t != null && new[] { "target", "targetKey", "targetName", "rotationSpeed" }.All(n => AccessTools.Field(t, n) != null))
                 {
                     var c = l.light.gameObject.AddComponent(t);
                     AccessTools.Field(t, "target").SetValue(c, chara.charInfo.objBody.transform);
@@ -640,7 +680,7 @@ namespace StudioEX.Bridge.Api
             }
             else
             {
-                if (mark != null) { l.light.cullingMask = mark.OriginalMask & ~(1 << CharaLayer); UnityEngine.Object.Destroy(mark); }
+                if (mark != null) { l.light.cullingMask = mark.OriginalMask & ~(1 << CharaLayer); UnityEngine.Object.DestroyImmediate(mark); } // now: the list returned next must not see it
                 else l.light.cullingMask &= ~(1 << CharaLayer);
             }
         }

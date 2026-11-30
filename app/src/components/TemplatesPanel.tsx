@@ -50,9 +50,9 @@ export function TemplatesPanel() {
   };
 
   return (
-    <Page max={1000}>
+    <Page max={1000} title="Templates">
       <Section
-        title="Templates"
+        title="Saved templates"
         help="A template is a scene's staging without its characters: timeline length, shots and cameras, look, lighting rigs, render settings and audio. Save one, then apply any part of it to another scene."
       >
         <Columns widths="minmax(0, 1fr) minmax(0, 1.3fr)">
@@ -99,7 +99,7 @@ export function TemplatesPanel() {
                     <button className="btn primary" style={{ flex: 1 }} onClick={() => apply(t)}>
                       Apply to this scene
                     </button>
-                    <button className="btn" title="Delete this template" onClick={async () => (await ask(`Delete the template “${t.name}”?`)) && call<Template[]>('store.delete', { kind: 'templates', file: t.file }).then((r) => r && setList(r))}>
+                    <button className="btn solid" title="Delete this template" onClick={async () => (await ask(`Delete the template “${t.name}”?`)) && call<Template[]>('store.delete', { kind: 'templates', file: t.file }).then((r) => r && setList(r))}>
                       ✕
                     </button>
                   </div>

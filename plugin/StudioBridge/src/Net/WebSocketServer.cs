@@ -57,6 +57,10 @@ namespace StudioEX.Bridge.Net
             foreach (var c in snapshot) c.SendBinary(data);
         }
 
+        // connections that haven't shown the token yet: a page that opens hundreds of sockets can't pile up threads
+        private readonly HashSet<WsClient> _shaking = new HashSet<WsClient>();
+        private const int MaxShaking = 16;
+
         private void AcceptLoop()
         {
             while (_running)
@@ -64,11 +68,18 @@ namespace StudioEX.Bridge.Net
                 try
                 {
                     var tcp = _listener.AcceptTcpClient();
+                    lock (_shaking)
+                        if (_shaking.Count >= MaxShaking) { tcp.Close(); continue; }
                     tcp.NoDelay = true;
                     // Writes happen on Unity's main thread: a client that stops reading must not freeze the game.
                     tcp.SendTimeout = 2000;
                     var client = new WsClient(this, tcp, Interlocked.Increment(ref _nextId));
-                    var t = new Thread(client.Run) { IsBackground = true, Name = "StudioEX.WsClient" + client.Id };
+                    lock (_shaking) _shaking.Add(client);
+                    var t = new Thread(() =>
+                    {
+                        try { client.Run(); }
+                        finally { lock (_shaking) _shaking.Remove(client); }
+                    }) { IsBackground = true, Name = "StudioEX.WsClient" + client.Id };
                     t.Start();
                 }
                 catch (SocketException) { if (!_running) return; }
@@ -79,6 +90,7 @@ namespace StudioEX.Bridge.Net
 
         internal void OnOpen(WsClient c)
         {
+            lock (_shaking) _shaking.Remove(c);
             lock (_clients) _clients.Add(c);
             ClientConnected?.Invoke(c);
         }

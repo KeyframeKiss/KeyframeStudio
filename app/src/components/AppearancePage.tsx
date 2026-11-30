@@ -43,7 +43,7 @@ export function AppearancePage() {
   const { theme, accent, resolved } = useAppearance();
   const accentHex = (look: 'dark' | 'light') => ACCENTS.find((a) => a.id === accent)![look];
   return (
-    <Page max={900}>
+    <Page max={900} title="Appearance">
       <Section title="Theme" help="Dark suits a dim room and a second monitor beside Studio. Match Windows follows your Windows setting, and changes with it.">
         <div className="ap-themes" role="radiogroup" aria-label="Theme">
           {THEMES.map((t) => {

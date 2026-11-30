@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EmptyState } from './EditorBits';
+import { DragNumber, RangeNumber, digitsFor } from './DragNumber';
 import { bridge } from '../bridge/client';
 import { call, displayName, refreshTimeline, toast, useStore } from '../state/store';
 import { Slider } from './CharacterPanel';
@@ -201,7 +203,7 @@ export function MaterialEditorPage() {
 
   if (!target) return <Empty text="Select a character or an item in the scene to edit its materials." />;
   if (err) return <Empty text={err} onRetry={loadTree} />;
-  if (!tree) return <Empty text="Reading materials…" />;
+  if (!tree) return <Empty text="Loading materials…" />;
 
   const parts = tidy(tree);
   const q = query.trim().toLowerCase();
@@ -301,15 +303,16 @@ ${single.shader}`}
 
 function Empty({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
-    <div className="me-empty">
-      <Icon name="look" size={22} />
-      <span>{text}</span>
-      {onRetry && (
-        <button className="btn" onClick={onRetry}>
-          Try again
-        </button>
-      )}
-    </div>
+    <EmptyState
+      title={text}
+      action={
+        onRetry && (
+          <button className="btn solid" onClick={onRetry}>
+            Try again
+          </button>
+        )
+      }
+    />
   );
 }
 
@@ -323,12 +326,13 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
   const [filter, setFilter] = useState('');
   const [changedOnly, setChangedOnly] = useState(false);
   const [shaders, setShaders] = useState<string[]>([]);
-  // which value groups are open: remembered across materials (Colors open to start)
+  // which value groups are open: remembered across materials (Colours open to start)
   const [openTopics, setOpenTopics] = useState<Set<string>>(() => {
     try {
-      return new Set(JSON.parse(localStorage.getItem('kf.me.open') || '["Colors"]'));
+      // "Colors" was the topic's name before it was spelled the British way, like the rest of the app
+      return new Set((JSON.parse(localStorage.getItem('kf.me.open') || '["Colours"]') as string[]).map((t) => (t === 'Colors' ? 'Colours' : t)));
     } catch {
-      return new Set(['Colors']);
+      return new Set(['Colours']);
     }
   });
   const toggleTopic = (t: string, open: boolean) => {
@@ -417,7 +421,7 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
   };
 
   if (err) return <Empty text={err} />;
-  if (!mat) return <Empty text="Reading the material…" />;
+  if (!mat) return <Empty text="Loading the material…" />;
 
   const f = filter.trim().toLowerCase();
   const show = (p: string, edited: boolean) => (!changedOnly || edited) && (!f || p.toLowerCase().includes(f) || nice(p).toLowerCase().includes(f));
@@ -447,10 +451,10 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
           </span>
         </div>
         <div className="me-head-actions">
-          <button className="btn" onClick={copy} title="Copy this material's edits (MaterialEditor's clipboard)">
+          <button className="btn solid" onClick={copy} title="Copy this material's edits (MaterialEditor's clipboard)">
             Copy edits
           </button>
-          <button className="btn" disabled={!mat.clipboard} onClick={() => send('me.paste', {}, onTreeChange)} title={mat.clipboard ? `Paste the edits copied from ${mat.clipboard}` : 'Copy a material’s edits first'}>
+          <button className="btn solid" disabled={!mat.clipboard} onClick={() => send('me.paste', {}, onTreeChange)} title={mat.clipboard ? `Paste the edits copied from ${mat.clipboard}` : 'Copy a material’s edits first'}>
             Paste{mat.clipboard ? ` from ${mat.clipboard}` : ''}
           </button>
         </div>
@@ -706,8 +710,7 @@ function FloatRow({ p, onChange, onReset, onAnimate }: { p: FloatProp; onChange:
     <div className={`me-row ${p.edited ? 'edited' : ''}`}>
       <label title={p.name}>{nice(p.name)}</label>
       <span className="me-grow me-float">
-        <input type="range" min={lo} max={hi} step={step} value={p.value} onChange={(e) => onChange(Number(e.target.value))} />
-        <NumberBox value={p.value} step={step} onChange={onChange} />
+        <RangeNumber value={p.value} min={lo} max={hi} step={step} limit={[-Infinity, Infinity]} label={nice(p.name)} onChange={onChange} />
       </span>
       <RowTools edited={p.edited} onReset={onReset} onAnimate={onAnimate} />
     </div>
@@ -715,47 +718,9 @@ function FloatRow({ p, onChange, onReset, onAnimate }: { p: FloatProp; onChange:
 }
 
 /** A number field that only commits on Enter / blur (typing "0." shouldn't send 0). */
+/** A number to drag or type (the app's DragNumber), kept under this name for the editors that use it. */
 export function NumberBox({ value, step, min, max, onChange }: { value: number; step: number; min?: number; max?: number; onChange: (v: number) => void }) {
-  const fmt = (v: number) => (Number.isInteger(v) ? String(v) : String(Number(v.toFixed(4))));
-  const [text, setText] = useState(fmt(value));
-  const focused = useRef(false);
-  const cancelled = useRef(false);
-  useEffect(() => {
-    if (!focused.current) setText(fmt(value));
-  }, [value]);
-  const commit = () => {
-    if (cancelled.current) {
-      cancelled.current = false;
-      setText(fmt(value));
-      return;
-    }
-    const v = Number(text);
-    // unchanged (or only re-typed the shown, rounded number): don't send, don't round the real value
-    if (text.trim() === fmt(value) || (Number.isFinite(v) && v === value)) return;
-    if (Number.isFinite(v)) onChange(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v)));
-    else setText(fmt(value));
-  };
-  return (
-    <input
-      className="input mono me-num"
-      type="number"
-      step={step}
-      value={text}
-      onFocus={() => (focused.current = true)}
-      onBlur={() => {
-        focused.current = false;
-        commit();
-      }}
-      onChange={(e) => setText(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-        if (e.key === 'Escape') {
-          cancelled.current = true;
-          (e.target as HTMLInputElement).blur();
-        }
-      }}
-    />
-  );
+  return <DragNumber value={value} step={step} digits={Math.max(digitsFor(step), Number.isInteger(value) ? 0 : 2)} min={min} max={max} width={64} onCommit={onChange} />;
 }
 
 function ShaderPicker({ value, shaders, onPick }: { value: string; shaders: string[]; onPick: (s: string) => void }) {
@@ -794,18 +759,18 @@ function TextureTile({
     <div className={`me-tex ${t.edited || t.offsetEdited || t.scaleEdited ? 'edited' : ''}`}>
       <div className="me-tex-top">
         <div className="me-tex-thumb" title={t.has ? `${t.name} · ${t.size}` : 'No texture'}>
-          {t.thumb ? <img src={t.thumb} alt="" /> : <span>none</span>}
+          {t.thumb ? <img src={t.thumb} alt="" /> : <span>None</span>}
         </div>
         <div className="me-tex-info">
           <b title={t.name}>{nice(t.name)}</b>
           <span className="me-muted">{t.has ? t.size : 'empty'}</span>
           <div className="me-tex-btns">
             {window.studioEx?.openImage && (
-              <button className="btn" onClick={onReplace} title="Use a PNG or JPG image instead">
+              <button className="btn solid" onClick={onReplace} title="Use a PNG or JPG image instead">
                 Replace…
               </button>
             )}
-            <button className="btn" disabled={!t.has} onClick={onExport} title="Save this texture as a PNG">
+            <button className="btn solid" disabled={!t.has} onClick={onExport} title="Save this texture as a PNG">
               Export
             </button>
             {t.edited && (

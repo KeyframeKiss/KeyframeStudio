@@ -4,7 +4,7 @@
  */
 
 /** A material's values grouped by what they do, so 40 sliders aren't one list. Matched on the property name. */
-export const TOPICS = ['Colors', 'Shadow and ramp', 'Shine', 'Rim light', 'Reflection and metal', 'Outline', 'Glow', 'Surface detail', 'Cut-out and drawing', 'Other'] as const;
+export const TOPICS = ['Colours', 'Shadow and ramp', 'Shine', 'Rim light', 'Reflection and metal', 'Outline', 'Glow', 'Surface detail', 'Cut-out and drawing', 'Other'] as const;
 export type Topic = (typeof TOPICS)[number];
 const TOPIC_RULES: [Topic, RegExp][] = [
   ['Outline', /outline|linewidth|linecolor|linetex/i],
@@ -15,12 +15,12 @@ const TOPIC_RULES: [Topic, RegExp][] = [
   ['Shadow and ramp', /shadow|ramp|shade|pointlight/i],
   ['Cut-out and drawing', /cutoff|cull|zwrite|alphaoption|backface|premultipl|^alpha$/i],
   ['Surface detail', /normal|detail|liquid|mask|nip|tessell|displace|^exp|expression/i],
-  ['Colors', /^(col\d|color\d*|overcolor\d*|maincolor|saturation|customambient|transparency|alpha_?[ab]?|colorinverse|colorsort|whiteoff|ambient)$/i],
+  ['Colours', /^(col\d|color\d*|overcolor\d*|maincolor|saturation|customambient|transparency|alpha_?[ab]?|colorinverse|colorsort|whiteoff|ambient)$/i],
 ];
 export function topicOf(name: string): Topic {
   const n = name.replace(/^_+/, '');
   for (const [t, re] of TOPIC_RULES) if (re.test(n)) return t;
-  return /col(or|our)/i.test(n) ? 'Colors' : 'Other';
+  return /col(or|our)/i.test(n) ? 'Colours' : 'Other';
 }
 /** On/off values drawn as 0..1 sliders by MaterialEditor ("Use ramp for lights"): shown as switches. */
 export function isSwitch(p: { name: string; value: number; min?: number; max?: number }) {

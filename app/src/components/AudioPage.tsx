@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { RangeNumber } from './DragNumber';
 import { Icon } from './Icon';
 import { SwitchCard } from './EditorBits';
 import { Page, Panel, Section } from './Page';
@@ -113,8 +114,7 @@ function DelayRow() {
         Headphone delay
         <Help text={`If the sound comes late while the timeline plays — lips and audio out of step — set how late. Bluetooth headphones and speakers are typically 150–500 ms; wired ones need 0. Studio then plays the audio that much early, so what you hear matches the picture. Only for playing in Studio on this PC: renders always have the audio exactly in place.${d.mixer ? ` (Studio's own audio buffer adds about ${d.mixer} ms on any output.)` : ''}`} />
       </span>
-      <input type="range" min={0} max={800} step={10} value={ms} onChange={(e) => change(Number(e.target.value))} style={{ accentColor: 'var(--accent)' }} />
-      <span className="mono audio-delay-ms">{ms} ms</span>
+      <RangeNumber value={ms} min={0} max={800} step={10} digits={0} unit=" ms" limit={[0, 2000]} label="Headphone delay" onChange={(v) => change(Math.round(v))} />
       <div className="seg">
         <button className={ms === 0 ? 'on' : ''} onClick={() => change(0)} title="Wired headphones or speakers">
           Wired

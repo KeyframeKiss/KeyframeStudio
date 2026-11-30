@@ -17,6 +17,7 @@ namespace StudioEX.Bridge.Api
         {
             r.Add("object.get", a => Get(Oci(a.GetInt("id"))));
             r.Add("object.set", Set);
+            r.Add("object.delete", Delete);
         }
 
         private static ObjectCtrlInfo Oci(int id) => SceneApi.FindOci(id) ?? throw new BridgeException("Object not found");
@@ -232,6 +233,38 @@ namespace StudioEX.Bridge.Api
                 }
                 return d;
             }
+        }
+
+        /// <summary>
+        /// args: {ids} → {deleted, undoable}: objects deleted the way Studio's Delete does (with what's inside them).
+        /// Projectors come back with Ctrl+Z; anything else, like Studio's own Delete, can't be brought back.
+        /// </summary>
+        private static object Delete(Dictionary<string, object> a)
+        {
+            var studio = Singleton<Studio.Studio>.Instance ?? throw new BridgeException("Studio is still starting");
+            var ocis = a.GetList("ids").Select(x => SceneApi.FindOci(Convert.ToInt32(x))).Where(o => o != null && o.treeNodeObject != null).Distinct().ToList();
+            if (ocis.Count == 0) throw new BridgeException("Nothing to delete — it's gone already");
+            var picked = new HashSet<TreeNodeObject>(ocis.Select(o => o.treeNodeObject));
+            int deleted = 0, undoable = 0;
+            UndoStack.BeginGroup();
+            try
+            {
+                foreach (var o in ocis)
+                {
+                    var node = o.treeNodeObject;
+                    if (node == null) continue; // went with a parent already
+                    bool inside = false;
+                    for (var up = node.parent; up != null && !inside; up = up.parent) inside = picked.Contains(up);
+                    if (inside) continue; // goes with its parent
+                    deleted++;
+                    if (o is OCIFolder f && LightsApi.RemoveProjectorUndoable(f)) { undoable++; continue; }
+                    studio.treeNodeCtrl.DeleteNode(node);
+                }
+            }
+            finally { UndoStack.EndGroup("Delete"); }
+            // Studio's own undo can't bring deleted objects back and may still point at them
+            if (deleted > undoable) Singleton<UndoRedoManager>.Instance.Clear();
+            return new Dictionary<string, object> { { "deleted", deleted }, { "undoable", deleted == undoable } };
         }
     }
 }

@@ -164,7 +164,7 @@ export function FaceAnimation() {
           {portrait?.url ? <img src={portrait.url} alt={`Face preview of ${name}`} draggable={false} /> :
             <div className="empty" role="status">
               {portrait ? 'Preview unavailable' : playing ? 'Pause playback to load the preview' : `Loading preview of ${name}…`}
-              {portrait && <button className="btn" onClick={() => { setPreview(null); refreshView(); }}>Retry</button>}
+              {portrait && <button className="btn solid" onClick={() => { setPreview(null); refreshView(); }}>Retry</button>}
             </div>}
           {chars.length > 1 && <span className="portrait-name">Preview: {name}</span>}
         </div>

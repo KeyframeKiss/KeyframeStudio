@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RangeNumber } from './DragNumber';
 import { ask } from './Dialogs';
 import { bridge } from '../bridge/client';
 import { ALL_FACE_BONES, FACE_FEATURES, twinOf } from '../lib/faceBones';
@@ -236,7 +237,7 @@ export function FacePresets({ ids, onApplied, kind = 'face' }: { ids: number[]; 
       items: [
         { header: true, label: f.name },
         { label: 'Apply', action: () => apply(f) },
-        { label: f.favorite ? 'Remove from favorites' : 'Add to favorites', action: () => update(f, { favorite: !f.favorite }) },
+        { label: f.favorite ? 'Remove from favourites' : 'Add to favourites', action: () => update(f, { favorite: !f.favorite }) },
         { label: 'Rename…', action: () => setPrompt({ title: `Rename saved ${K.noun}`, value: f.name, ok: (v) => update(f, { name: v }) }) },
         {
           label: 'Edit tags…',
@@ -410,7 +411,7 @@ function FaceCard({ f, active, big, selected, onClick, onMenu, onStar }: { f: Sa
     >
       <button
         className={`face-star ${f.favorite ? 'on' : ''}`}
-        title={f.favorite ? 'Favorite (click to remove)' : 'Add to favorites'}
+        title={f.favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
         onClick={(e) => {
           e.stopPropagation();
           onStar();
@@ -439,12 +440,12 @@ function FaceFilters(p: {
   return (
     <div className="face-filters">
       <input className="input search" placeholder="Search names and tags…" value={p.query} onChange={(e) => p.setQuery(e.target.value)} />
-      <select className="input" value={p.sort} onChange={(e) => p.setSort(e.target.value as Sort)} title="Sort (favorites always first)">
+      <select className="input" value={p.sort} onChange={(e) => p.setSort(e.target.value as Sort)} title="Sort (favourites always first)">
         <option value="recent">Recently used</option>
         <option value="newest">Newest</option>
         <option value="name">Name</option>
       </select>
-      <button className={`btn ${p.favOnly ? 'on' : ''}`} onClick={() => p.setFavOnly(!p.favOnly)} title="Show favorites only">
+      <button className={`btn solid ${p.favOnly ? 'on' : ''}`} onClick={() => p.setFavOnly(!p.favOnly)} title="Show favourites only">
         <StarIcon filled={p.favOnly} size={13} />
       </button>
       {p.allTags.length > 0 && (
@@ -487,11 +488,10 @@ function ApplyOptions(p: { parts: string[]; setParts: (v: string[]) => void; str
           </button>
         ))}
       </div>
-      <label className="face-apply-row">
+      <div className="face-apply-row">
         Strength
-        <input type="range" min={0} max={1} step={0.05} value={p.strength} onChange={(e) => p.setStrength(Number(e.target.value))} />
-        <span className="mono">{Math.round(p.strength * 100)}%</span>
-      </label>
+        <RangeNumber value={p.strength * 100} min={0} max={100} step={5} digits={0} unit="%" label="Strength" onChange={(v) => p.setStrength(v / 100)} />
+      </div>
       <label className="face-apply-row" title="Parts the saved face doesn't change go back to default, so switching faces is clean">
         <input type="checkbox" checked={p.clear} onChange={(e) => p.setClear(e.target.checked)} />
         Replace (reset parts the saved face doesn’t change)
@@ -530,7 +530,7 @@ function FaceGallery(p: {
           <span style={{ flex: 1 }} />
           {selecting ? (
             <>
-              <button className="btn" onClick={() => setSel(new Set(p.shown.map((f) => f.file)))}>
+              <button className="btn solid" onClick={() => setSel(new Set(p.shown.map((f) => f.file)))}>
                 Select all shown
               </button>
               <button
@@ -546,7 +546,7 @@ function FaceGallery(p: {
                 Delete {sel.size || ''}
               </button>
               <button
-                className="btn"
+                className="btn solid"
                 onClick={() => {
                   setSelecting(false);
                   setSel(new Set());
@@ -556,7 +556,7 @@ function FaceGallery(p: {
               </button>
             </>
           ) : (
-            <button className="btn" onClick={() => setSelecting(true)} title="Pick several faces to delete">
+            <button className="btn solid" onClick={() => setSelecting(true)} title="Pick several faces to delete">
               Select…
             </button>
           )}

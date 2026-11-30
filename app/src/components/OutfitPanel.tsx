@@ -170,7 +170,7 @@ export function OutfitPanel() {
         <div className="outfit-list">
           {list.map((o) => (
             <div key={o.file} className="outfit-item">
-              <button className={`row-star ${o.favorite ? 'on' : ''}`} style={{ opacity: 1 }} title={o.favorite ? 'Favorite' : 'Add to favorites'} onClick={() => call<Outfit[]>('store.update', { kind: 'outfits', file: o.file, favorite: !o.favorite }).then((r) => r && setOutfits(r))}>
+              <button className={`row-star ${o.favorite ? 'on' : ''}`} style={{ opacity: 1 }} title={o.favorite ? 'Favourite' : 'Add to favourites'} onClick={() => call<Outfit[]>('store.update', { kind: 'outfits', file: o.file, favorite: !o.favorite }).then((r) => r && setOutfits(r))}>
                 <StarIcon filled={!!o.favorite} size={12} />
               </button>
               <div className="outfit-info">

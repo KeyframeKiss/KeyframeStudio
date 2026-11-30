@@ -218,8 +218,7 @@ namespace StudioEX.Bridge.Api
             {
                 try
                 {
-                    var doc = new XmlDocument();
-                    doc.Load(f);
+                    var doc = Net.SafeXml.Load(f);
                     var root = doc.DocumentElement;
                     var tracks = root.SelectNodes("track").OfType<XmlElement>().ToList();
                     var item = new Dictionary<string, object>
@@ -348,8 +347,7 @@ namespace StudioEX.Bridge.Api
             var s = Ready;
             string path = ClipPath(a.GetString("file"));
             if (!File.Exists(path)) throw new BridgeException("Clip not found");
-            var doc = new XmlDocument();
-            doc.Load(path);
+            var doc = Net.SafeXml.Load(path);
             var root = doc.DocumentElement;
             string clipName = root.GetAttribute("name");
             float len = XmlConvert.ToSingle(root.GetAttribute("length"));

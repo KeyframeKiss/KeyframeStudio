@@ -111,10 +111,15 @@ namespace StudioEX.Bridge.Api
 
         private static string FindPose(string path, string rel)
         {
-            if (!string.IsNullOrEmpty(path) && File.Exists(path)) return path;
+            // the path comes from a scene that may be someone else's: only local drives (never a \\server share)
+            if (Net.SafePaths.IsLocal(path) && File.Exists(path)) return path;
             string game = Path.GetFullPath(Path.Combine(UserData.Path, ".."));
             var tries = new List<string>();
-            if (!string.IsNullOrEmpty(rel)) tries.Add(Path.Combine(game, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!string.IsNullOrEmpty(rel))
+            {
+                string inGame = Path.Combine(game, rel.Replace('/', Path.DirectorySeparatorChar));
+                if (Net.SafePaths.IsInside(inGame, game)) tries.Add(inGame);
+            }
             if (!string.IsNullOrEmpty(path))
             {
                 string norm = path.Replace('\\', '/');
@@ -1045,8 +1050,7 @@ namespace StudioEX.Bridge.Api
         {
             string key = MClipKey(path);
             if (MClipCache.TryGetValue(key, out var hit)) return hit;
-            var doc = new System.Xml.XmlDocument();
-            doc.Load(path);
+            var doc = Net.SafeXml.Load(path);
             var root = doc.DocumentElement;
             var d = new MClip { Length = Mathf.Max(1f / 60f, System.Xml.XmlConvert.ToSingle(root.GetAttribute("length"))) };
             foreach (var t in root.SelectNodes("track").OfType<System.Xml.XmlElement>())

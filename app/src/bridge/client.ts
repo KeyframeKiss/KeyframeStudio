@@ -1,3 +1,4 @@
+import { log } from '../lib/log';
 import { noteRequest } from '../lib/macros';
 // WebSocket client for the in-game Keyframe Studio Bridge plugin.
 // Request/response with ids, plus server-pushed events. Auto-reconnects.
@@ -118,7 +119,8 @@ export class BridgeClient {
     return new Promise<T>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`Studio did not answer "${cmd}" in time`));
+        log('warn', `no answer to ${cmd} within ${timeoutMs} ms`, 'bridge'); // the command's name for bug reports, not the message
+        reject(new Error('Studio took too long to answer — it may be busy loading or rendering. Try again in a moment.'));
       }, timeoutMs);
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
       ws.send(JSON.stringify({ id, cmd, args }));

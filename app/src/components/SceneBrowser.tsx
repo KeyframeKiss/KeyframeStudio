@@ -108,8 +108,8 @@ export function SceneBrowser() {
   return (
     <div className="page">
       <div className="page-inner">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
-          <h2 style={{ margin: 0 }}>Scenes</h2>
+        <div className="page-toolbar">
+          <h2 className="page-title">Scenes</h2>
           <input className="input" autoFocus placeholder="Search scenes…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 260 }} />
           {folders.length > 1 && (
             <select className="input" value={folder ?? '*'} onChange={(e) => setFolder(e.target.value === '*' ? null : e.target.value)}>
@@ -125,15 +125,15 @@ export function SceneBrowser() {
             <button className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>
               All
             </button>
-            <button className={show === 'fav' ? 'on' : ''} onClick={() => setShow('fav')} title="Favorite scenes">
-              <StarIcon filled={show === 'fav'} size={12} /> Favorites
+            <button className={show === 'fav' ? 'on' : ''} onClick={() => setShow('fav')} title="Favourite scenes">
+              <StarIcon filled={show === 'fav'} size={12} /> Favourites
             </button>
             <button className={show === 'recent' ? 'on' : ''} onClick={() => setShow('recent')} title="Scenes you opened from Keyframe Studio, latest first">
               Recent
             </button>
           </div>
           {show !== 'recent' && (
-            <select className="input" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value as Sort)} title="Sort (favorites first)">
+            <select className="input" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value as Sort)} title="Sort (favourites first)">
               <option value="modified">Last saved</option>
               <option value="opened">Last opened</option>
               <option value="name">Name</option>
@@ -243,7 +243,7 @@ export function SceneBrowser() {
                         ? [{ label: 'Show in folder', action: () => void (window.studioEx?.showItem ? window.studioEx.showItem(s.path) : window.studioEx?.openFolder?.(folderOfPath(s.path))) }]
                         : []),
                       { sep: true as const },
-                      { label: m.favorite ? 'Remove from favorites' : 'Add to favorites', action: () => lib.toggleFavorite(s.rel) },
+                      { label: m.favorite ? 'Remove from favourites' : 'Add to favourites', action: () => lib.toggleFavorite(s.rel) },
                       {
                         label: 'Edit tags…',
                         action: () =>
@@ -271,7 +271,7 @@ export function SceneBrowser() {
                 <button
                   className={`face-star ${m.favorite ? 'on' : ''}`}
                   tabIndex={-1}
-                  title={m.favorite ? 'Favorite (click to remove)' : 'Add to favorites'}
+                  title={m.favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
                   onClick={(e) => {
                     e.stopPropagation();
                     lib.toggleFavorite(s.rel);
@@ -298,7 +298,7 @@ export function SceneBrowser() {
               {!scenes.length
                 ? 'No scenes found in UserData/studio/scene.'
                 : show === 'fav'
-                  ? 'No favorite scenes yet — click the ★ on a scene.'
+                  ? 'No favourite scenes yet — click the ★ on a scene.'
                   : show === 'recent'
                     ? 'Scenes you open from Keyframe Studio show up here.'
                     : 'No scenes match.'}

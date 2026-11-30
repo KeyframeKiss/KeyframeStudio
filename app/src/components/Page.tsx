@@ -5,10 +5,11 @@ import { Help } from './Help';
 // column when the centre is narrow), and panels — never an auto-filling grid that leaves ragged gaps.
 
 /** A scrolling page, centred, at most `max` wide. */
-export function Page({ max = 1240, children }: { max?: number; children: ReactNode }) {
+export function Page({ max = 1240, title, children }: { max?: number; title?: ReactNode; children: ReactNode }) {
   return (
     <div className="pg">
       <div className="pg-inner" style={{ maxWidth: max }}>
+        {title && <h2 className="page-title">{title}</h2>}
         {children}
       </div>
     </div>

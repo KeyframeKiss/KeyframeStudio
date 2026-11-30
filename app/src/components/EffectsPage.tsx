@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { EmptyState } from './EditorBits';
+import { RangeNumber } from './DragNumber';
 import { bridge } from '../bridge/client';
 import { call, displayName, liveTime, refreshTimeline, setNodeVisible, showTab, toast, useStore } from '../state/store';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { ColorInput, Switch } from './LookPanel';
-import { NumberBox } from './MaterialEditor';
 import { Popover } from './Shell';
-import { Col, Columns, Page, Section } from './Page';
+import { Section } from './Page';
 
 // ---------------------------------------------------------------------------
 // Look › Effects: xukmi FX items when that mod is installed (it's what many scenes use), then Keyframe Studio's
@@ -237,7 +238,7 @@ const XUKMI_NAMES: Record<string, string> = {
 const xukmiLabel = (e: string) => XUKMI_NAMES[e] ?? e.replace(/([a-z])([A-Z])/g, '$1 $2');
 
 /** Keyframe Studio's effects (and xukmi FX). With `only`: just those cards, tagged, for Look › Picture; 'xukmi' = its items. */
-export function EffectsPage({ only }: { only?: string[] } = {}) {
+export function EffectsPage({ only }: { only: string[] }) {
   const status = useStore((s) => s.status);
   const [fx, setFx] = useState<FxState | null>(null);
   const [xk, setXk] = useState<Xukmi | null>(null);
@@ -292,11 +293,12 @@ export function EffectsPage({ only }: { only?: string[] } = {}) {
   };
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-  if (status !== 'open') return <div className="fx-empty">Connect to CharaStudio to use effects.</div>;
-  if (err) return <div className="fx-empty">{err}</div>;
-  if (!fx) return <div className="fx-empty">Reading effects…</div>;
+  if (status !== 'open') return <EmptyState title="Not connected">Start CharaStudio to use effects.</EmptyState>;
+  if (err) return <EmptyState title="Effects couldn't load">{err}</EmptyState>;
+  if (!fx) return <div className="empty">Loading…</div>;
 
   const xkVisible = (names: string[]) => (xk?.items ?? []).filter((i) => i.visible && names.includes(i.effect));
+  const STUDIO_NAMES: Record<string, string> = { dof: 'depth of field', ssao: 'ambient occlusion', fog: 'fog', bloom: 'bloom', vignette: 'vignette' };
   const studioOn = (k?: string) => !!k && !!studioFx && studioFx[k] === true;
 
   const card = (id: string) => {
@@ -307,52 +309,19 @@ export function EffectsPage({ only }: { only?: string[] } = {}) {
         def={def}
         values={fx.effects[def.id]}
         onSet={(v) => set(def.id, v)}
-        onReset={() => bridge.request('fx.reset', { effect: def.id }).then(load)}
-        doubles={[...xkVisible(def.xukmi).map((i) => `xukmi's ${xukmiLabel(i.effect)} (${i.name})`), ...(studioOn(def.studio) ? [`Studio's own ${def.studio === 'dof' ? 'depth of field' : def.studio}`] : [])]}
+        onReset={() => call('fx.reset', { effect: def.id }).then(load)}
+        doubles={[...xkVisible(def.xukmi).map((i) => `xukmi's ${xukmiLabel(i.effect)} (${i.name})`), ...(studioOn(def.studio) ? [`Studio's own ${STUDIO_NAMES[def.studio!] ?? def.studio}`] : [])]}
         tag={only ? 'Keyframe Studio' : undefined}
       />
     );
   };
 
-  if (only)
-    return (
-      <>
-        {!fx.ready && only.some((id) => id !== 'xukmi') && <div className="fx-warn">Effects can't run: {fx.error ?? 'the shaders didn’t load'}</div>}
-        {only.map((id) => (id === 'xukmi' ? (xk?.installed ? <XukmiSection key="xukmi" xk={xk} reload={load} /> : null) : card(id)))}
-      </>
-    );
-
+  // the Picture page shows one effect at a time
   return (
-    <Page>
-      {xk?.installed && <XukmiSection xk={xk} reload={load} />}
-      <Section
-        title="Keyframe Studio effects"
-        help="Built in — no mod needed. They run after Studio's own effects, are saved with the scene, Ctrl+Z undoes them, and ◆ beside a value adds a Timeline track for it."
-        actions={
-          <button className="btn" onClick={() => bridge.request('fx.reset').then(load)} title="Turn every built-in effect off and back to its starting values">
-            Reset all
-          </button>
-        }
-      >
-        {!fx.ready && <div className="fx-warn">Effects can't run: {fx.error ?? 'the shaders didn’t load'}</div>}
-        {/* by kind, balanced by height: atmosphere · colour · lens */}
-        <Columns>
-          <Col label="Atmosphere">
-            {card('fog')}
-            {card('dof')}
-          </Col>
-          <Col label="Colour & detail">
-            {card('grade')}
-            {card('sharpen')}
-          </Col>
-          <Col label="Lens">
-            {card('vignette')}
-            {card('aberration')}
-            {card('grain')}
-          </Col>
-        </Columns>
-      </Section>
-    </Page>
+    <>
+      {!fx.ready && only.some((id) => id !== 'xukmi') && <div className="fx-warn">Effects can't run: {fx.error ?? 'the shaders didn’t load'}</div>}
+      {only.map((id) => (id === 'xukmi' ? (xk?.installed ? <XukmiSection key="xukmi" xk={xk} reload={load} /> : null) : card(id)))}
+    </>
   );
 }
 
@@ -382,7 +351,7 @@ function XukmiSection({ xk, reload }: { xk: Xukmi; reload: () => void }) {
           placement="down"
           width={280}
           trigger={(open, toggle) => (
-            <button className={`btn ${open ? 'on' : ''}`} onClick={toggle}>
+            <button className={`btn solid ${open ? 'on' : ''}`} onClick={toggle}>
               <Icon name="plus" size={13} /> Add xukmi effect
             </button>
           )}
@@ -427,7 +396,7 @@ function XukmiSection({ xk, reload }: { xk: Xukmi; reload: () => void }) {
                 <b>{xukmiLabel(i.effect)}</b>
                 <small>{i.name}</small>
               </span>
-              <button className="btn" onClick={() => edit(i.id)} title="Select it and open its values in Look › Materials">
+              <button className="btn solid" onClick={() => edit(i.id)} title="Select it and open its values in Look › Materials">
                 Edit
               </button>
             </div>
@@ -572,8 +541,7 @@ export function ParamRow({ effect, p, v, onSet }: { effect: string; p: Param; v:
           <div className="fx-row">
             <label>{p.alpha}</label>
             <span className="fx-slider">
-              <input type="range" min={0} max={1} step={0.01} value={c[3] ?? 1} onChange={(e) => onSet({ [p.key]: [c[0], c[1], c[2], Number(e.target.value)] })} />
-              <NumberBox value={c[3] ?? 1} step={0.01} min={0} max={1} onChange={(a) => onSet({ [p.key]: [c[0], c[1], c[2], a] })} />
+              <RangeNumber value={c[3] ?? 1} min={0} max={1} step={0.01} label={p.alpha} onChange={(a) => onSet({ [p.key]: [c[0], c[1], c[2], a] })} />
             </span>
             <span className="fx-tools" />
           </div>
@@ -589,8 +557,7 @@ export function ParamRow({ effect, p, v, onSet }: { effect: string; p: Param; v:
         {p.help && <Help text={p.help} />}
       </label>
       <span className="fx-slider">
-        <input type="range" min={p.min} max={p.max} step={p.step} value={n} onChange={(e) => onSet({ [p.key]: Number(e.target.value) })} />
-        <NumberBox value={n} step={p.step ?? 0.01} onChange={(x) => onSet({ [p.key]: x })} />
+        <RangeNumber value={n} min={p.min ?? 0} max={p.max ?? 1} step={p.step ?? 0.01} limit={[-Infinity, Infinity]} label={p.label} onChange={(x) => onSet({ [p.key]: x })} />
       </span>
       {tools}
     </div>

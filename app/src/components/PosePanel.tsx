@@ -193,7 +193,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
         { header: true, label: displayName(p) },
         { label: 'Apply to selected', action: () => apply(p) },
         { label: compare.includes(p.path) ? 'Remove from comparison' : compare.length ? 'Compare with the other pose' : 'Compare… (pick a second pose)', action: () => toggleCompare(p) },
-        { label: p.favorite ? 'Remove from favorites' : 'Add to favorites', action: () => setMeta(p, { favorite: !p.favorite }) },
+        { label: p.favorite ? 'Remove from favourites' : 'Add to favourites', action: () => setMeta(p, { favorite: !p.favorite }) },
         {
           label: 'Edit tags…',
           action: () =>
@@ -266,7 +266,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
                 setSort(e.target.value as Sort);
                 lsSet('studioex.pose.sort', e.target.value);
               }}
-              title="Sort (favorites always first)"
+              title="Sort (favourites always first)"
             >
               <option value="recent">Recently used</option>
               <option value="newest">Newest</option>
@@ -275,7 +275,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
           )}
           {wide && (
             <button
-              className={`btn ${hoverPreview ? 'on' : ''}`}
+              className={`btn solid ${hoverPreview ? 'on' : ''}`}
               title="Preview on hover: rest the pointer on a pose to see it on the selected character; click to keep it, move away to go back"
               onClick={() => {
                 lsSet('studioex.pose.hoverPreview', hoverPreview ? '0' : '1');
@@ -286,10 +286,10 @@ export function PosePanel({ wide }: { wide?: boolean }) {
               <Icon name="eye" size={13} /> Preview
             </button>
           )}
-          <button className={`btn ${favOnly ? 'on' : ''}`} title="Favorites only" onClick={() => setFavOnly(!favOnly)}>
+          <button className={`btn solid ${favOnly ? 'on' : ''}`} title="Favourites only" onClick={() => setFavOnly(!favOnly)}>
             <StarIcon filled={favOnly} size={13} />
           </button>
-          <button className={`btn ${sexFilter ? 'on' : ''}`} title="Only poses made for the selected character's body type" onClick={() => setSexFilter((s) => !s)}>
+          <button className={`btn solid ${sexFilter ? 'on' : ''}`} title="Only poses made for the selected character's body type" onClick={() => setSexFilter((s) => !s)}>
             {sex === 0 ? '♂' : '♀'}
           </button>
           {folders.length > 1 && (
@@ -316,7 +316,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
               </span>
             ) : (
               missing.length > 0 && (
-                <button className="btn" onClick={() => makeThumbs(missing.map((p) => p.path))} title="Render a picture of each shown pose without one, on the selected character">
+                <button className="btn solid" onClick={() => makeThumbs(missing.map((p) => p.path))} title="Render a picture of each shown pose without one, on the selected character">
                   <Icon name="camera" size={13} /> Make thumbnails ({missing.length})
                 </button>
               )
@@ -365,7 +365,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
               {wide && (
                 <button
                   className={`face-star ${p.favorite ? 'on' : ''}`}
-                  title={p.favorite ? 'Favorite (click to remove)' : 'Add to favorites'}
+                  title={p.favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
                   onClick={(e) => {
                     e.stopPropagation();
                     setMeta(p, { favorite: !p.favorite });
@@ -433,7 +433,7 @@ function ComparePoses({ poses, onApply, onSwap, onClose }: { poses: PoseFile[]; 
         <div className="pose-compare-head">
           <h2>Compare poses</h2>
           <span style={{ flex: 1 }} />
-          <button className="btn" onClick={onSwap} title="Swap left and right">
+          <button className="btn solid" onClick={onSwap} title="Swap left and right">
             ⇄ Swap
           </button>
           <button className="btn" onClick={onClose}>
@@ -450,7 +450,7 @@ function ComparePoses({ poses, onApply, onSwap, onClose }: { poses: PoseFile[]; 
                 </div>
                 <strong>{displayName(p)}</strong>
                 <small>
-                  {[p.folder, p.sex === 0 ? 'male' : p.sex === 1 ? 'female' : null, p.tags?.join(', ')].filter(Boolean).join(' · ') || ' '}
+                  {[p.folder, p.sex === 0 ? 'male body' : p.sex === 1 ? 'female body' : null, p.tags?.join(', ')].filter(Boolean).join(' · ') || ' '}
                 </small>
                 <button className="btn primary" onClick={() => onApply(p)}>
                   Apply this pose

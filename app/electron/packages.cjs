@@ -119,10 +119,13 @@ function inspect(zip) {
     /* an unreadable manifest: still a package of checked files */
   }
   if (typeof manifest.scene !== 'string' || !ok.includes(manifest.scene)) delete manifest.scene; // only a file it really holds
+  const stageReal = fs.realpathSync(stage);
   const out = { fresh: [], same: [], differ: [] };
   for (const rel of ok) {
     const src = path.join(stage, ...rel.split('/'));
     if (!fs.existsSync(src) || !fs.lstatSync(src).isFile()) continue;
+    // a linked folder inside the zip could point anywhere: only files really inside the unpacked folder
+    if (!relIn(stageReal, fs.realpathSync(src))) continue;
     const dest = path.join(root, ...rel.split('/'));
     if (!fs.existsSync(dest)) out.fresh.push(rel);
     else if (fs.statSync(dest).size === fs.statSync(src).size && sha(dest) === sha(src)) out.same.push(rel);

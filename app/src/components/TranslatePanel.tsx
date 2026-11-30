@@ -169,7 +169,7 @@ export function TranslatePanel() {
               value={settings.deeplKey}
               onChange={(e) => update({ deeplKey: e.target.value })}
             />
-            <a className="btn" href="https://www.deepl.com/pro-api" target="_blank" rel="noreferrer" title="Sign up for DeepL API Free, then copy the key from your account page">
+            <a className="btn solid" href="https://www.deepl.com/pro-api" target="_blank" rel="noreferrer" title="Sign up for DeepL API Free, then copy the key from your account page">
               Get a free key
             </a>
           </div>
@@ -207,11 +207,11 @@ export function TranslatePanel() {
               ) : (
                 <input className="input" style={{ flex: 1 }} placeholder="e.g. qwen2.5:7b" value={settings.llmModel} onChange={(e) => update({ llmModel: e.target.value })} />
               )}
-              <button className="btn" onClick={fetchModels} title="Reload the model list from the server">
+              <button className="btn solid" onClick={fetchModels} title="Reload the model list from the server">
                 ↻
               </button>
               <details className="tr-more">
-                <summary className="btn">API key</summary>
+                <summary className="btn solid">API key</summary>
                 <input className="input" type="password" placeholder="Only for hosted services (OpenRouter, …)" value={settings.llmKey} onChange={(e) => update({ llmKey: e.target.value })} />
               </details>
             </div>
@@ -232,7 +232,7 @@ export function TranslatePanel() {
               <span className="tr-help" style={{ margin: 0 }}>
                 {job.engine}: {job.done} / {job.total}
               </span>
-              <button className="btn" onClick={cancelTranslation}>
+              <button className="btn solid" onClick={cancelTranslation}>
                 Stop
               </button>
             </>
@@ -247,7 +247,7 @@ export function TranslatePanel() {
                 Translate missing ({counts.missing})
               </button>
               <button
-                className="btn"
+                className="btn solid"
                 disabled={!canEngine || !improvable.length}
                 title={`Re-translate every Game and Machine row with ${ENGINE_LABEL[settings.engine]}. Your own edits are never touched.`}
                 onClick={async () => {

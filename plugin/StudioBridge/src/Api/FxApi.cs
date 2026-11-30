@@ -280,7 +280,17 @@ namespace StudioEX.Bridge.Api
         /// <summary>Re-checks whether the camera needs our effects (a ray-traced still needs them while it renders).</summary>
         internal static void Refresh() => Ensure();
 
+        private static bool? _syncedOurs;
         private static Camera _addedDepth; // the camera we switched the depth texture on for
+
+        /// <summary>Whether another picture effect on the camera is switched on (it may read the depth texture).</summary>
+        private static bool StudioNeedsDepth(Camera cam)
+        {
+            foreach (var b in cam.GetComponents<MonoBehaviour>())
+                if (b != null && b.enabled && !(b is KfEffects) && b.GetType().GetMethod("OnRenderImage", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic) != null)
+                    return true;
+            return false;
+        }
 
         /// <summary>Our component on Studio's camera while any effect is on (and only then).</summary>
         public static void Ensure()
@@ -295,9 +305,13 @@ namespace StudioEX.Bridge.Api
             }
             else if (comp != null) comp.enabled = false;
             bool wantDepth = AnyOn && ((bool)_fx["fog"]["on"] || (bool)_fx["dof"]["on"] || (bool)_fx["ao"]["on"] || (bool)_fx["charaLight"]["on"]);
-            LightsApi.SyncCharaMasks();
+            // the lights' masks only change when who draws them does (not on every frame an effect track plays)
+            bool ours = CharaLightOurs;
+            if (_syncedOurs != ours) { _syncedOurs = ours; LightsApi.SyncCharaMasks(); }
             if (wantDepth && (cam.depthTextureMode & DepthTextureMode.Depth) == 0) { cam.depthTextureMode |= DepthTextureMode.Depth; _addedDepth = cam; }
-            else if (!wantDepth && _addedDepth == cam) { cam.depthTextureMode &= ~DepthTextureMode.Depth; _addedDepth = null; }
+            // taken off again only while none of Studio's own effects is on: one switched on meanwhile (its depth of
+            // field, ambient occlusion) found the flag already set and relies on it
+            else if (!wantDepth && _addedDepth == cam && !StudioNeedsDepth(cam)) { cam.depthTextureMode &= ~DepthTextureMode.Depth; _addedDepth = null; }
         }
 
         /// <summary>New scene (and before a load): effects off, starting values.</summary>
@@ -356,12 +370,24 @@ namespace StudioEX.Bridge.Api
         internal static bool DofOn => B("dof", "on");
 
         /// <summary>Whether we draw character lights (else the lights reach characters the usual way: shaders with an add-light pass).</summary>
-        internal static bool CharaLightOurs => B("charaLight", "on");
+        internal static bool CharaLightOurs => B("charaLight", "on") && CanDrawChara();
+
+        /// <summary>
+        /// Whether this graphics card has the shaders character lights need. When not, lights reach characters through
+        /// the shaders instead — never taken off the characters' layer with nothing drawing them.
+        /// </summary>
+        private static bool CanDrawChara()
+        {
+            if (!Ready()) return false;
+            foreach (var n in new[] { "CharaGeo", "CharaAlbedo", "CharaLight" })
+                if (!Shaders.TryGetValue("Hidden/KeyframeStudio/" + n, out var sh) || sh == null || !sh.isSupported) return false;
+            return true;
+        }
 
         /// <summary>A light was just switched to light characters: our character lights come on with it (no undo step of their own).</summary>
         internal static void EnsureCharaLight()
         {
-            if (B("charaLight", "on")) return;
+            if (B("charaLight", "on") || !CanDrawChara()) return;
             _fx["charaLight"]["on"] = true;
             Ensure();
             StudioBridgePlugin.Instance?.Broadcast("fx.changed", State());
@@ -394,6 +420,7 @@ namespace StudioEX.Bridge.Api
         internal sealed class KfEffects : MonoBehaviour
         {
             private Camera _cam;
+            private static string _passError;
             private void Awake() => _cam = GetComponent<Camera>();
 
             private Transform _eyes;
@@ -563,7 +590,9 @@ namespace StudioEX.Bridge.Api
 
             private struct CgDraw { public Renderer R; public Material M; public int Sub; public bool Over; public int Queue; }
             private static UnityEngine.Rendering.CommandBuffer _cgCb;
-            private static readonly Dictionary<Material, Material> _cgGeoMats = new Dictionary<Material, Material>(), _cgAlbMats = new Dictionary<Material, Material>();
+            // one copy per (material, drawn as a layer or not): the same material can be both on one character, and the
+            // command buffer only runs after every draw is recorded
+            private static readonly Dictionary<KeyValuePair<Material, bool>, Material> _cgGeoMats = new Dictionary<KeyValuePair<Material, bool>, Material>(), _cgAlbMats = new Dictionary<KeyValuePair<Material, bool>, Material>();
             private static readonly List<CgDraw> _cgDraws = new List<CgDraw>();
             private static readonly List<Renderer> _cgRenderers = new List<Renderer>();
             private static int _cgListFrame = -1000;
@@ -581,6 +610,9 @@ namespace StudioEX.Bridge.Api
                             if (o is OCIChar c && c.charInfo != null)
                                 foreach (var r in c.charInfo.GetComponentsInChildren<Renderer>(true))
                                     if ((r is SkinnedMeshRenderer || r is MeshRenderer) && r.gameObject.layer == 10) _cgRenderers.Add(r);
+                    // copies of materials that are gone (a character reloaded or changed outfit)
+                    foreach (var cache in new[] { _cgGeoMats, _cgAlbMats })
+                        foreach (var dead in cache.Keys.Where(k => k.Key == null).ToList()) { if (cache[dead] != null) Destroy(cache[dead]); cache.Remove(dead); }
                     if (_cgGeoMats.Count > 2000) { foreach (var m in _cgGeoMats.Values.Concat(_cgAlbMats.Values)) if (m != null) Destroy(m); _cgGeoMats.Clear(); _cgAlbMats.Clear(); }
                 }
                 _cgDraws.Clear();
@@ -607,9 +639,10 @@ namespace StudioEX.Bridge.Api
             }
 
             /// <summary>Our shader with this part's texture and colour.</summary>
-            private static Material CopyFor(Material src, bool over, Shader sh, Dictionary<Material, Material> cache)
+            private static Material CopyFor(Material src, bool over, Shader sh, Dictionary<KeyValuePair<Material, bool>, Material> cache)
             {
-                if (!cache.TryGetValue(src, out var m) || m == null) cache[src] = m = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
+                var key = new KeyValuePair<Material, bool>(src, over);
+                if (!cache.TryGetValue(key, out var m) || m == null) cache[key] = m = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
                 m.SetFloat("_KfOverlay", over ? 1 : 0);
                 if (src.HasProperty("_MainTex"))
                 {
@@ -800,8 +833,17 @@ namespace StudioEX.Bridge.Api
                 {
                     bool last = i == passes.Count - 1;
                     var target = last ? dst : RenderTexture.GetTemporary(src.width, src.height, 0, src.format);
-                    if (passes[i] is Material m) Graphics.Blit(cur, target, m);
-                    else ((Action<RenderTexture, RenderTexture>)passes[i])(cur, target);
+                    try
+                    {
+                        if (passes[i] is Material m) Graphics.Blit(cur, target, m);
+                        else ((Action<RenderTexture, RenderTexture>)passes[i])(cur, target);
+                    }
+                    catch (Exception e)
+                    {
+                        // one effect failing skips that effect, not the whole picture (a black frame)
+                        if (_passError != e.Message) StudioBridgePlugin.Logger.LogWarning("Effect skipped: " + (_passError = e.Message));
+                        Graphics.Blit(cur, target);
+                    }
                     if (cur != src) RenderTexture.ReleaseTemporary(cur);
                     cur = target;
                 }

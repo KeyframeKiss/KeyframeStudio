@@ -215,6 +215,8 @@ namespace StudioEX.Bridge.Api
             RenderTexture.active = prevActive;
             int n = o.Samples;
             mat.SetFloat("_KfWeight", 1f / n);
+            // the version's framing on the camera for the whole run, read into the view and nudged per sample
+            bool framed = RenderFraming.Begin(cam);
             var view0 = cam.worldToCameraMatrix;
             var proj0 = cam.projectionMatrix;
             // a full-frame lens of this field of view: focal length (m), and the opening's radius at this f-stop
@@ -256,6 +258,7 @@ namespace StudioEX.Bridge.Api
             {
                 cam.ResetWorldToCameraMatrix();
                 cam.ResetProjectionMatrix();
+                if (framed) RenderFraming.End();
                 RenderTexture.ReleaseTemporary(one);
             }
             return acc;
