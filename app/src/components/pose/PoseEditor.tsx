@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bridge } from '../../bridge/client';
 import { Euler, MathUtils, Quaternion } from 'three';
 import { editTimeline, liveTime, toast, useStore } from '../../state/store';
-import { RangeNumber } from '../DragNumber';
-import { CURL_SHARE, FINGER_NAMES, canonical, restOf, GRIPS, JOINT_BY_NAME, REGIONS, mirrorAngles, mirrorName, shown, store, type JointDef, type RegionId } from '../../lib/poseJoints';
+import { DragNumber, RangeNumber } from '../DragNumber';
+import { CURL_SHARE, FINGER_NAMES, canonical, restOf, wrap, GRIPS, JOINT_BY_NAME, REGIONS, mirrorAngles, mirrorName, shown, store, type JointDef, type RegionId } from '../../lib/poseJoints';
 import { EmptyState, NumRow } from '../EditorBits';
 import { Help } from '../Help';
 import { Icon } from '../Icon';
@@ -293,6 +293,13 @@ export function PoseEditor(props: PoseEditorProps) {
   const setAxis = (name: string, axis: JointDef['axes'][number], v: number) => {
     if (!dragKey.current) newKey();
     send({ [name]: store(anglesOf(name), axis, v, restOf(name)) });
+  };
+  /** One of the joint's stored angles (X, Y or Z) set directly. */
+  const setRaw = (name: string, k: number, v: number) => {
+    if (!dragKey.current) newKey();
+    const a = [...anglesOf(name)];
+    a[k] = wrap(v);
+    send({ [name]: a });
   };
   const mirrorJoint = (name: string) => {
     const other = mirrorName(name);
@@ -617,6 +624,32 @@ export function PoseEditor(props: PoseEditorProps) {
                 onCommit={() => done()}
               />
             ))}
+            <div className="fx-row">
+              <label>
+                X / Y / Z
+                <Help text="The joint's three stored angles, as Studio's own joint posing shows them and Timeline keys them (turned in the order Z, X, then Y). The sliders above are the same turn in a body's words." />
+              </label>
+              <span className="pe-xyz">
+                {[0, 1, 2].map((k) => (
+                  <DragNumber
+                    key={k}
+                    label={'XYZ'[k]}
+                    color={['var(--axis-x)', 'var(--axis-y)', 'var(--axis-z)'][k]}
+                    value={anglesOf(def.name)[k]}
+                    step={0.5}
+                    digits={1}
+                    min={-180}
+                    max={180}
+                    onPreview={(v) => setRaw(def.name, k, v)}
+                    onCommit={(v) => {
+                      setRaw(def.name, k, v);
+                      done();
+                    }}
+                  />
+                ))}
+              </span>
+              <span className="fx-tools" />
+            </div>
             <div className="pe-actions">
               <button className="btn small solid" onClick={() => straighten([def.name])} title="Straight, as in a T-pose (a finger: flat)">
                 Straighten
