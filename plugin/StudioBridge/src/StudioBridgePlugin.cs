@@ -46,6 +46,8 @@ namespace StudioEX.Bridge
             gameObject.AddComponent<StudioHotkeys>();
             StudioHotkeys.Register(_router);
             PosingApi.Register(_router);
+            gameObject.AddComponent<PoseEditApi>();
+            PoseEditApi.Register(_router);
             ViewportTools.Register(_router);
             ViewportGizmos.Register(_router);
             gameObject.AddComponent<FaceBaker>();

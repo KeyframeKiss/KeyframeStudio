@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { bridge } from '../bridge/client';
-import { openLibrary, showTab, workingShot, renderShots, displayName, selectedCharacters, setOutputMode, useStore, type LibraryPage } from '../state/store';
+import { call, toast, openLibrary, showTab, workingShot, renderShots, displayName, selectedCharacters, setOutputMode, useStore, type LibraryPage } from '../state/store';
 import { EmptyState } from './EditorBits';
 import { BodySliders } from './AbmxSection';
 import { PosingPage } from './PosingPage';
@@ -403,8 +403,23 @@ function AnimationLibrary() {
   }, [primary, selection.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <div className="hint" style={{ padding: '8px 16px', margin: 0, borderBottom: '1px solid var(--line-soft)' }}>
-        {chars.length ? `Applies to: ${chars.map((id) => displayName(nodes[id])).join(', ')}` : 'Select one or more characters to apply animations.'}
+      <div className="anim-applies">
+        <span className="hint" style={{ margin: 0 }}>
+          {chars.length ? `Applies to: ${chars.map((id) => displayName(nodes[id])).join(', ')}` : 'Select one or more characters to apply animations.'}
+        </span>
+        <span className="spacer" />
+        {chars.length > 0 && (
+          <button
+            className="btn small solid"
+            title="Keep the frame on screen as a pose to edit: every limb by its joints, from exactly where it is now (Character › Posing › Pose to fine-tune it)"
+            onClick={async () => {
+              for (const id of chars) await call('posing.mode', { id, mode: 'fk' });
+              toast(chars.length === 1 ? 'Holding this frame as a pose — fine-tune it in Posing › Pose' : `${chars.length} characters holding this frame as a pose`, 'done');
+            }}
+          >
+            Hold this frame as a pose
+          </button>
+        )}
       </div>
       <AnimationBrowser
         embedded

@@ -83,6 +83,7 @@ namespace StudioEX.Bridge.Api
                 Instance._kind = k == "bone" ? Kind.Bone : k == "ik" ? Kind.IK : k == "object" ? Kind.Object : k == "accessory" ? Kind.Accessory : Kind.None;
                 Instance._ociId = a.GetInt("id", -1);
                 Instance._index = a.GetInt("index", -1);
+                Instance.Broadcast(); // every panel follows (the pose editor, the bone list…), as for a click in Studio
                 return Instance.State();
             });
             // type values for the handles' target: {pos?, rot?, scale?} — one undo step, FK / IK taken over like a drag

@@ -11,6 +11,7 @@ import { Slider } from './CharacterPanel';
 import { Vec } from './AbmxSection';
 import { REGIONS, boneLabel, boneRegion, type Region } from '../lib/boneNames';
 import { keyPoseWithFace, keyWholePose, setKeyPoseWithFace } from '../lib/keyPose';
+import { PoseEditor } from './pose/PoseEditor';
 
 /**
  * Character › Posing: how each part of the selected character is posed, in plain words, and KKPE's advanced posing
@@ -79,9 +80,7 @@ interface Posing {
 }
 
 const LIMB_LABEL: Record<Limb, string> = { body: 'Body (hips)', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' };
-const LIMB_ORDER: Limb[] = ['armL', 'armR', 'body', 'legL', 'legR'];
 const EXTRA_LABEL: Record<string, string> = { neck: 'Neck', handL: 'Left fingers', handR: 'Right fingers', hair: 'Hair', chest: 'Bust', skirt: 'Skirt' };
-const MODE_WORD: Record<Mode, string> = { ik: 'Target', fk: 'Joints', anim: 'Animation' };
 type View = 'pose' | 'strength' | 'physics' | 'bones';
 const VIEWS: { id: View; label: string; hint: string }[] = [
   { id: 'pose', label: 'Pose', hint: 'How each part is posed, copy a side, key the whole pose' },
@@ -174,89 +173,38 @@ export function PosingPage({ id }: { id: number }) {
         ))}
       </div>
       {view === 'pose' && (
-      <Section
-        title="How each part is posed"
-        help="Joints (FK): you turn each joint yourself — exact bends. Target (IK): you place the hand, foot or hips and the joints follow — quick for touching things. Animation: the character's animation moves it. Switching keeps the pose on screen (nothing jumps). In Studio's view you can also just grab a joint's rings (that part goes to Joints) or a yellow target (that limb goes to Target)."
-        actions={
-          <>
+        <>
+          <div className="pe-bar">
+            <button className="btn solid" onClick={() => setMode(null, 'fk')} title="Hold the pose on screen: every limb by its joints, from exactly where it is now (also how to take over a frame of an animation)">
+              Hold this pose
+            </button>
             <button className="btn solid" onClick={() => setMode(null, 'anim')} title="FK and IK off: the character's animation moves everything again">
               Let the animation play
             </button>
-            <button className="btn primary" onClick={() => keyWholePose([id], withFace).then(load)} title="Key the whole pose exactly as it is, at the playhead: place, every joint and target (tracks made where missing). A pose only the animation holds is taken over by joints first. One undo step.">
-              <Icon name="key" size={12} /> Key the whole pose
-            </button>
-          </>
-        }
-      >
-        <div className="posing-modes">
-          <div className="posing-figure-box">
-            <BodyFigure mode={modeOf} />
-            <div className="posing-legend">
-              {(['fk', 'ik', 'anim'] as Mode[]).map((m) => (
-                <span key={m}>
-                  <span className={`posing-dot ${m}`} /> {MODE_WORD[m]}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="posing-limbs">
-            {LIMB_ORDER.map((l) => (
-              <div key={l} className="posing-limb">
-                <span className={`posing-dot ${modeOf(l)}`} />
-                <b>{LIMB_LABEL[l]}</b>
-                <span className="spacer" />
-                {modeOf(l) === 'anim' && <span className="posing-anim">Animation</span>}
-                <div className="seg">
-                  <button className={modeOf(l) === 'fk' ? 'on' : ''} onClick={() => modeOf(l) !== 'fk' && setMode(l, 'fk')} title="Pose it joint by joint (FK), starting from the pose on screen — also how to turn a target-posed limb into joints">
-                    Joints
-                  </button>
-                  <button className={modeOf(l) === 'ik' ? 'on' : ''} onClick={() => modeOf(l) !== 'ik' && setMode(l, 'ik')} title="Pose it by placing its end (IK), starting from the pose on screen">
-                    Target
-                  </button>
-                </div>
-              </div>
-            ))}
-            <div className="posing-keyface">
-              <SwitchCard on={withFace} label="Key the face with the pose" help="Key the whole pose also keys eyes, brows, mouth, blush, tears and where the neck looks." onChange={toggleFace} />
-            </div>
-            <div className="posing-extras">
-              <span className="posing-extras-label">
-                Also by joints
-                <Help text="Parts that are only ever posed by their joints: on, they hold the pose you give them; off, the animation moves them." />
-              </span>
-              <div className="ct-chips">
-                {p.fkExtras.map((x) => (
-                  <button key={x.part} className={`btn chip ${x.on ? 'on' : ''}`} aria-pressed={x.on} onClick={() => setExtra(x.part, !x.on)}>
+            <span className="pe-extras">
+              Also by joints
+              <Help text="Parts that are only ever posed by their joints: on, they hold the pose you give them; off, the animation moves them." />
+              {p.fkExtras
+                .filter((x) => x.part !== 'handL' && x.part !== 'handR' && x.part !== 'neck')
+                .map((x) => (
+                  <button key={x.part} className={`btn small solid chip ${x.on ? 'on' : ''}`} aria-pressed={x.on} onClick={() => setExtra(x.part, !x.on)}>
                     {EXTRA_LABEL[x.part] ?? x.part}
                   </button>
                 ))}
-              </div>
-            </div>
+            </span>
+            <span className="spacer" />
+            <SwitchCard on={withFace} label="With the face" help="Key the whole pose also keys eyes, brows, mouth, blush, tears and where the neck looks." onChange={toggleFace} />
+            <button className="btn primary" onClick={() => keyWholePose([id], withFace).then(load)} title="Key the whole pose exactly as it is, at the playhead: place, every joint and target (tracks made where missing). One undo step.">
+              <Icon name="key" size={12} /> Key the whole pose
+            </button>
           </div>
-        </div>
-      </Section>
+          <PoseEditor id={id} limbs={p.limbs} fkExtras={p.fkExtras} setMode={setMode} onPosingChanged={load} />
+        </>
       )}
 
       {view !== 'pose' && view !== 'bones' && !kkpe && <KkpeMissing state={p.kkpe} id={id} reload={load} />}
       {kkpe && (
         <>
-          {view === 'pose' && (
-          <Section title="Copy to the other side" help="Mirror one side's arm, hand (fingers) or leg onto the other — joints and target both. One undo step.">
-            <div className="posing-copy">
-              {(['arm', 'hand', 'leg'] as const).map((w) => (
-                <div key={w} className="posing-copy-row">
-                  <b>{w === 'arm' ? 'Arm' : w === 'hand' ? 'Fingers' : 'Leg'}</b>
-                  <button className="btn solid" onClick={() => call('posing.copy', { id, what: w, from: 'L' }).then(load)}>
-                    Left → right
-                  </button>
-                  <button className="btn solid" onClick={() => call('posing.copy', { id, what: w, from: 'R' }).then(load)}>
-                    Right → left
-                  </button>
-                </div>
-              ))}
-            </div>
-          </Section>
-          )}
 
           {view === 'strength' && (
           <Section
@@ -343,22 +291,6 @@ export function PosingPage({ id }: { id: number }) {
   );
 }
 
-/** The character from the front, each part coloured by how it's posed (their right is on your left). */
-function BodyFigure({ mode }: { mode: (l: Limb) => Mode }) {
-  const c = (l: Limb) => `var(--posing-${mode(l)})`;
-  return (
-    <svg className="posing-figure" viewBox="0 0 120 200" role="img" aria-label="How each part is posed">
-      <circle cx="60" cy="22" r="13" fill="var(--bg-3)" stroke="var(--line)" />
-      <rect x="44" y="40" width="32" height="58" rx="9" fill={c('body')} opacity="0.9" />
-      <rect x="22" y="42" width="14" height="62" rx="7" fill={c('armR')} transform="rotate(10 29 42)" />
-      <rect x="84" y="42" width="14" height="62" rx="7" fill={c('armL')} transform="rotate(-10 91 42)" />
-      <rect x="45" y="100" width="14" height="82" rx="7" fill={c('legR')} />
-      <rect x="61" y="100" width="14" height="82" rx="7" fill={c('legL')} />
-      <text x="22" y="196" className="posing-figure-side">R</text>
-      <text x="92" y="196" className="posing-figure-side">L</text>
-    </svg>
-  );
-}
 
 function KkpeMissing({ state, id, reload }: { state: Posing['kkpe']; id: number; reload: () => void }) {
   if (state === 'off')

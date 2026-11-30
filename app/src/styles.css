@@ -11571,3 +11571,204 @@ a.btn {
   margin-bottom: 4px;
 }
 
+/* ---------- Character › Posing › Pose: the pose editor (list · figure · one editor) ---------- */
+.pe-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pe-bar .ed-switch-card,
+.pe-bar .switch-card {
+  margin: 0;
+}
+.pe-extras {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.pe {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 330px;
+  gap: var(--sp-3);
+  min-height: 560px;
+  height: calc(100vh - 230px);
+}
+.pe-nav {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 4px;
+}
+.pe-region {
+  display: flex;
+  flex-direction: column;
+}
+.pe-region-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 6px;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--r-2);
+}
+.pe-region-head:hover {
+  background: var(--bg-2);
+}
+.pe-joint {
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  text-align: left;
+  padding: 5px 8px 5px 30px;
+  border-radius: var(--r-2);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+}
+.pe-joint:hover {
+  background: var(--bg-2);
+  color: var(--text-0);
+}
+.pe-joint.on {
+  background: var(--accent-soft);
+  color: var(--text-0);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.pe-stage {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: radial-gradient(ellipse at 50% 35%, var(--bg-2), var(--bg-0));
+  overflow: hidden;
+}
+.pose-figure {
+  position: absolute;
+  inset: 0;
+}
+.pose-figure canvas {
+  display: block;
+  cursor: default; /* a hand over rings, a pointer over parts (set as the pointer moves) */
+}
+.pose-figure canvas:active {
+  cursor: grabbing;
+}
+.pe-views {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+.pe-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  pointer-events: auto;
+}
+.pe-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pe-editor {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
+}
+.pe-editor .fx-row {
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+}
+.pe-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.pe-title b {
+  font-size: 15px;
+}
+.pe-mode {
+  color: var(--text-3);
+}
+.pe-note {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.pe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+.pe-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pe-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.pe-grips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+.pe-finger + .pe-finger {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 2px;
+}
+@container (max-width: 1000px) {
+  .pe {
+    grid-template-columns: 160px minmax(0, 1fr) 290px;
+  }
+}
+.anim-applies {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+/* the pose editor figure's label under the pointer */
+.pe-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.08s;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-0) 88%, transparent);
+  border: 1px solid var(--line);
+  color: var(--text-0);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  z-index: 2;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+

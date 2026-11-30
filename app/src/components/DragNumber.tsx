@@ -149,7 +149,11 @@ export function RangeNumber(props: {
   const { value, min, max, step } = props;
   const digits = props.digits ?? digitsFor(step);
   const [lo, hi] = props.limit ?? [min, max];
-  const commit = props.onCommit ?? props.onChange;
+  // a typed value or the end of a drag: the value itself first, then "done" (where there's one)
+  const commit = (v: number) => {
+    props.onChange(v);
+    props.onCommit?.(v);
+  };
   return (
     <div className={`rangenum ${props.disabled ? 'disabled' : ''}`} onDoubleClick={props.onDoubleClick}>
       <input
