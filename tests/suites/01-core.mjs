@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+
 export const name = 'Core: scene, objects, rename, character';
 
 export default async function (t) {
@@ -100,5 +102,49 @@ export default async function (t) {
     const back = await ok('chara.get', { id: chara.id });
     check('one undo: the old clip and FK back', back.kinematics.fk && back.anime.no === clip.no, JSON.stringify({ fk: back.kinematics.fk, no: back.anime.no }));
     await ok('chara.set', { ids: [chara.id], fk: false });
+  });
+
+  await t.step('scene list: several at once, reorder, move inside', async () => {
+    let s = await ok('scene.get');
+    // plain objects at the top level with nothing inside
+    const leaves = s.roots.map((id) => s.nodes.find((n) => n.id === id)).filter((n) => n && n.id >= 0 && n.type === 'Item' && n.children.length === 0);
+    const holder = s.roots.map((id) => s.nodes.find((n) => n.id === id)).find((n) => n && n.type === 'Item' && !leaves.includes(n));
+    if (leaves.length < 3) return check('the sample has loose items to move', false, String(leaves.length));
+    const [a, b, c] = leaves;
+    const sel = await ok('scene.select', { ids: [a.id, a.id, b.id] });
+    check('selecting the same one twice keeps it selected', sel.includes(a.id) && sel.includes(b.id), JSON.stringify(sel));
+    await ok('scene.setVisible', { ids: [a.id, b.id], visible: false });
+    s = await ok('scene.get');
+    check('hiding several at once', [a.id, b.id].every((id) => s.nodes.find((n) => n.id === id).visible === false));
+    await ok('scene.setVisible', { ids: [a.id, b.id], visible: true });
+    const roots0 = (await ok('scene.get')).roots;
+    // a and b to just before c
+    const m = await ok('scene.move', { ids: [b.id, a.id], target: c.id, place: 'before' });
+    let roots = (await ok('scene.get')).roots;
+    const at = roots.indexOf(c.id);
+    check('moved before another, keeping their own order', m.moved === 2 && roots[at - 2] === a.id && roots[at - 1] === b.id, JSON.stringify({ roots, a: a.id, b: b.id, c: c.id }));
+    await ok('undo');
+    check('undo puts the order back', JSON.stringify((await ok('scene.get')).roots) === JSON.stringify(roots0));
+    check('not into itself', !(await req('scene.move', { ids: [a.id], target: a.id, place: 'inside' })).ok);
+    if (holder) {
+      await ok('scene.move', { ids: [a.id], target: holder.id, place: 'inside' });
+      s = await ok('scene.get');
+      check('dropped onto an item: now inside it', s.nodes.find((n) => n.id === holder.id).children.includes(a.id) && !s.roots.includes(a.id));
+      await ok('undo');
+      s = await ok('scene.get');
+      check('undo takes it back out', s.roots.includes(a.id) && !s.nodes.find((n) => n.id === holder.id).children.includes(a.id));
+    }
+    // the order is saved with the scene
+    await ok('scene.move', { ids: [c.id], target: roots0[0], place: 'before' });
+    const file = await ok('scene.save', { returnName: true });
+    const saved = (await ok('scene.list')).find((x) => x.rel.endsWith(file));
+    t.defer(async () => { if (saved) fs.rmSync(saved.path, { force: true }); });
+    if (!saved) return check('the test scene was saved', false, String(file));
+    await ok('scene.load', { path: saved.path });
+    let g = { nodes: [] };
+    for (let i = 0; i < 40 && !g.nodes.length; i++) { await sleep(1000); g = await ok('scene.get'); }
+    const first = g.nodes.find((n) => n.id === g.roots[0]);
+    check('the new order comes back with the scene', first?.name === c.name, `${first?.name} vs ${c.name}`);
+    await t.loadSample();
   });
 }

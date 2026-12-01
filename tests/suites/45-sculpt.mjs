@@ -317,9 +317,88 @@ export default async function (t) {
     const shows = await ok('shape.shows', { id, path: body.path });
     check('\u201cmask all but the pick\u201d: only the first pick moves', shows.moved > 0.015 && shows.count < 400, JSON.stringify({ moved: shows.moved, count: shows.count }));
     await ok('undo');
-    await ok('shape.mask', { id, op: 'invert' });
+    await ok('shape.mask', { id, op: 'invert', path: body.path });
     await ok('shape.mask', { id, op: 'clear' });
     check('clear: nothing masked', (await masked()) === 0, JSON.stringify(free.selection));
+    await ok('shape.select', { id, op: 'none' });
+
+    // ---- several masks, each with a colour, a strength and on / shown
+    for (const mk of (await state()).masks ?? []) await ok('shape.mask', { id, op: 'delete', mask: mk.id });
+    await ok('shape.brush', { id, part: '' });
+    const st0 = await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'mask', radius: 0.05, strength: 1, mirror: false });
+    let ms = (await state()).masks;
+    check('the Mask brush makes a mask when there is none', ms.length === 1 && /^#[0-9a-f]{6}$/.test(ms[0].color) && ms[0].on && ms[0].shown && ms[0].parts.includes(body.path), JSON.stringify(ms));
+    check('and paints that one', st0.mask === ms[0].id && (await state()).maskActive === ms[0].id);
+    const a1 = ms[0].id;
+    const added = await ok('shape.mask', { id, op: 'add', name: 'Second' });
+    check('a new mask: a colour of its own, and the one painted', added.masks.length === 2 && added.masks[1].color !== added.masks[0].color && added.maskActive === added.masks[1].id, JSON.stringify(added.masks));
+    const a2 = added.maskActive;
+    // off: the area isn't protected any more
+    await ok('shape.mask', { id, op: 'set', mask: a1, on: false });
+    const freed = await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'inflate', radius: 0.03, strength: 1, mirror: false, follow: false });
+    const full = (await ok('shape.shows', { id, path: body.path })).moved;
+    check('a mask turned off lets sculpting through', freed.moved > 0 && full > 1e-4, JSON.stringify({ moved: freed.moved, full }));
+    await ok('undo');
+    // half strength: half gets through
+    await ok('shape.mask', { id, op: 'set', mask: a1, on: true, strength: 0.5 });
+    await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'inflate', radius: 0.03, strength: 1, mirror: false, follow: false });
+    const half = (await ok('shape.shows', { id, path: body.path })).moved;
+    check('a mask at 50% lets about half through', half > full * 0.3 && half < full * 0.7, JSON.stringify({ half, full }));
+    await ok('undo');
+    await ok('shape.mask', { id, op: 'set', mask: a1, strength: 1 });
+    // shaping it
+    const n0 = (await ok('shape.mask', { id, op: 'grow', mask: a1, path: body.path })).masked;
+    await ok('undo');
+    const n1 = (await ok('shape.mask', { id, op: 'grow', mask: a1, path: body.path, steps: 3 })).masked;
+    const n2 = (await ok('shape.mask', { id, op: 'shrink', mask: a1, path: body.path, steps: 6 })).masked;
+    check('grow widens a mask, shrink narrows it', n1 > n0 && n2 < n1, JSON.stringify({ n0, n1, n2 }));
+    check('sharpen and smooth work', (await req('shape.mask', { id, op: 'sharpen', mask: a1 })).ok && (await req('shape.mask', { id, op: 'smooth', mask: a1 })).ok);
+    await ok('shape.mask', { id, op: 'clear', mask: a1 });
+    check('clear with no part: the mask is gone everywhere', !(await state()).masks.find((m) => m.id === a1).parts.length);
+    check('fill and invert need a part', !(await req('shape.mask', { id, op: 'fill', mask: a2 })).ok);
+    const filled = await ok('shape.mask', { id, op: 'fill', mask: a2, path: body.path });
+    const inv = await ok('shape.mask', { id, op: 'invert', mask: a2, path: body.path });
+    check('fill masks the whole part, invert empties it again', filled.masked >= body.vertices * 0.99 && inv.masked === 0, JSON.stringify({ filled: filled.masked, inv: inv.masked, of: body.vertices }));
+    // from where a sculpt layer moved things
+    for (const l of await layerState()) await ok('shape.layer', { id, op: 'delete', layer: l.id });
+    await ok('shape.layer', { id, op: 'add', name: 'Kept fix' });
+    await ok('shape.mask', { id, op: 'set', mask: a1, on: false });
+    await ok('shape.mask', { id, op: 'set', mask: a2, on: false });
+    await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'inflate', radius: 0.03, strength: 1, mirror: false, follow: false });
+    const lid = (await layerState())[0].id;
+    const fromLayer = await ok('shape.mask', { id, op: 'layer', mask: a2, layer: lid });
+    const onBody = fromLayer.masks.find((m) => m.id === a2);
+    check('a mask from where a sculpt layer moved things', onBody.parts.includes(body.path), JSON.stringify(onBody));
+    await ok('shape.mask', { id, op: 'set', mask: a2, on: true });
+    const fix = (await ok('shape.shows', { id, path: body.path })).moved;
+    for (let k = 0; k < 4; k++) await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'smooth', radius: 0.04, strength: 1, mirror: false, follow: false });
+    const after = (await ok('shape.shows', { id, path: body.path })).moved;
+    check('which keeps that fix from being smoothed away', after > fix * 0.95, JSON.stringify({ fix, after }));
+    check('a mask from an unknown layer is refused', !(await req('shape.mask', { id, op: 'layer', mask: a2, layer: 99999 })).ok);
+    // colour, rename, duplicate, merge, delete
+    const col = await ok('shape.mask', { id, op: 'set', mask: a1, color: '#12ab34' });
+    check('a mask takes any colour', col.masks.find((m) => m.id === a1).color === '#12ab34');
+    check('a colour that isn’t #rrggbb is refused', !(await req('shape.mask', { id, op: 'set', mask: a1, color: 'blue' })).ok);
+    const ren = await ok('shape.mask', { id, op: 'rename', mask: a1, name: 'Face' });
+    check('rename', ren.masks.find((m) => m.id === a1).name === 'Face');
+    const dup = await ok('shape.mask', { id, op: 'duplicate', mask: a2 });
+    const a3 = dup.maskActive;
+    check('duplicate: a copy, on the same parts', dup.masks.length === 3 && dup.masks.find((m) => m.id === a3).parts.includes(body.path));
+    const mer = await ok('shape.mask', { id, op: 'merge', mask: a3, into: a1 });
+    check('merge: one fewer, what it masked now in the other', mer.masks.length === 2 && mer.masks.find((m) => m.id === a1).parts.includes(body.path));
+    await ok('undo');
+    check('undo brings a merged mask back', (await state()).masks.length === 3);
+    await ok('shape.mask', { id, op: 'delete', mask: a3 });
+    check('delete', (await state()).masks.length === 2);
+    const hide = await ok('shape.mask', { id, op: 'set', mask: a1, shown: false });
+    check('a mask’s tint can be hidden', hide.masks.find((m) => m.id === a1).shown === false);
+    const tint = await ok('shape.brush', { maskTint: false, maskAlpha: 0.6 });
+    check('the tint switch and its opacity', tint.settings.maskTint === false && Math.abs(tint.settings.maskAlpha - 0.6) < 1e-6);
+    await ok('shape.brush', { maskTint: true, maskAlpha: 0.35 });
+    check('an unknown mask action is refused', !(await req('shape.mask', { id, op: 'wiggle' })).ok);
+    for (const mk of (await state()).masks) await ok('shape.mask', { id, op: 'delete', mask: mk.id });
+    for (const l of await layerState()) await ok('shape.layer', { id, op: 'delete', layer: l.id });
+    await ok('shape.reset', { id });
     for (const f of ['sphere', 'linear', 'sharp', 'constant', 'smooth']) {
       const b = await ok('shape.brush', { falloff: f });
       check(`falloff ${f}`, b.settings.falloff === f);
@@ -489,6 +568,9 @@ export default async function (t) {
     await ok('shape.layer', { id, op: 'set', layer: lid, weight: 0.75 });
     await ok('shape.layer', { id, op: 'driver', layer: lid, driver: { kind: 'clothes', slot: 6, states: 9 } });
     await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'mask', radius: 0.04, strength: 1, mirror: false });
+    const mk0 = (await state()).maskActive;
+    await ok('shape.mask', { id, op: 'set', mask: mk0, color: '#abcdef', strength: 0.8 });
+    await ok('shape.mask', { id, op: 'rename', mask: mk0, name: 'Kept' });
     const file = await ok('scene.save', { returnName: true });
     const list = await ok('scene.list');
     const saved = list.find((x) => x.rel.endsWith(file));
@@ -510,6 +592,8 @@ export default async function (t) {
     check('with what it follows', ly?.driver?.kind === 'clothes' && ly.driver.slot === 6 && ly.driver.states === 9, JSON.stringify(ly?.driver));
     check('and the body is sculpted again', st2.parts.some((p) => p.edited && p.kind === 'body'));
     check('with its mask', st2.parts.some((p) => p.kind === 'body' && p.masked > 0));
+    const km = (st2.masks ?? []).find((m) => m.name === 'Kept');
+    check('the mask keeps its name, colour and strength', km?.color === '#abcdef' && Math.abs(km.strength - 0.8) < 1e-3 && km.parts.length > 0, JSON.stringify(st2.masks));
     await ok('shape.reset', { id: c2.id });
   });
 }

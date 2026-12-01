@@ -380,7 +380,7 @@ namespace StudioEX.Bridge.Api
             var p = t.Part;
             Pose(p);
             var delta = DeltaOf(p, t.Layer.Id, false);
-            var mask = MaskOf(p, false);
+            var mask = MaskOf(p);
             var changed = new HashSet<int>();
             foreach (var kv in t.StartPos)
             {
@@ -590,35 +590,6 @@ namespace StudioEX.Bridge.Api
                     Line(s2 + new Vector2(0, -4), s2 + new Vector2(0, 4), 2f, col);
                 }
             }
-        }
-    
-        /// <summary>
-        /// {id, op: clear | invert | pick (mask the picked points) | unpick (mask all but the picked), path?} → {masked}.
-        /// The part: the one named, the picked part, or the part the brush is limited to. One undo step.
-        /// </summary>
-        private object MaskCommand(Dictionary<string, object> a)
-        {
-            var owner = ChaOf(a);
-            string path = a.GetString("path") ?? (_selPart != null && _selPart.Cha == owner ? PathOf(owner, _selPart.Renderer) : Set.Part);
-            var r = path != null ? Renderers(owner).FirstOrDefault(x => PathOf(owner, x) == path) : null;
-            if (r == null) throw new BridgeException("Pick a part (or some points) first");
-            var p = PartOf(owner, r);
-            string op = a.GetString("op") ?? "";
-            if ((op == "pick" || op == "unpick") && (_selPart != p || _sel.Count == 0)) throw new BridgeException("Pick some points of that part first");
-            var before = Snap(owner);
-            var m = MaskOf(p, true);
-            switch (op)
-            {
-                case "clear": Array.Clear(m, 0, m.Length); break;
-                case "invert": for (int i = 0; i < m.Length; i++) m[i] = 1f - m[i]; break;
-                case "pick": foreach (int i in _sel) m[i] = 1f; break;
-                case "unpick": for (int i = 0; i < m.Length; i++) m[i] = _sel.Contains(i) ? 0f : 1f; break;
-                default: throw new BridgeException("Unknown mask action");
-            }
-            if (m.All(x => x <= 0f)) p.Data.Mask = null;
-            Push(owner, before, "Mask");
-            Changed(owner);
-            return new Dictionary<string, object> { { "masked", p.Data?.Mask?.Count(x => x > 0.01f) ?? 0 } };
         }
     }
 }

@@ -56,6 +56,31 @@ namespace StudioEX.Bridge.Api
             public Layer Clone() => new Layer { Id = Id, Name = Name, Weight = Weight, Mute = Mute, Solo = Solo, Driver = Driver?.Clone(), DriverValue = DriverValue };
         }
 
+        /// <summary>
+        /// A mask: areas kept from sculpting, painted per part. Several can be kept (each with its colour in Studio's
+        /// view); the ones on protect together, each point as much as its strongest mask there.
+        /// </summary>
+        internal sealed class MaskLayer
+        {
+            public int Id;
+            public string Name;
+            public Color32 Color = new Color32(90, 140, 255, 255);
+            public float Strength = 1f; // how firmly it protects (1: fully)
+            public bool On = true;      // protects
+            public bool Shown = true;   // tinted in Studio's view
+            public MaskLayer Clone() => (MaskLayer)MemberwiseClone();
+        }
+
+        /// <summary>The colours new masks take, in turn.</summary>
+        internal static readonly Color32[] MaskColors =
+        {
+            new Color32(90, 140, 255, 255), new Color32(80, 210, 140, 255), new Color32(225, 92, 255, 255),
+            new Color32(255, 216, 74, 255), new Color32(63, 214, 224, 255), new Color32(255, 90, 110, 255),
+        };
+
+        private static int _maskStamps;
+        private static int NewMaskStamp() => ++_maskStamps;
+
         /// <summary>One mesh's offsets, per layer (rest space). Normals' changes are worked out, not saved.</summary>
         internal sealed class PartData
         {
@@ -65,8 +90,13 @@ namespace StudioEX.Bridge.Api
             public Dictionary<int, Vector3[]> NormalD = new Dictionary<int, Vector3[]>();
             public HashSet<int> Hidden = new HashSet<int>(); // faces left out (by their order in the mesh)
             public int Subdiv;            // levels of subdivision (0: the game's own points)
-            public float[] Mask;          // how protected each point is from sculpting (1: not touched); null: none
+            public Dictionary<int, float[]> Masks = new Dictionary<int, float[]>(); // per mask: how protected each point is (1: not touched)
             public bool SubSmooth = true; // new points follow the surface's curve
+            // worked out from Masks (see MaskOf / TintOf), not saved
+            [NonSerialized] public float[] Mask;
+            [NonSerialized] public float[] TintA;
+            [NonSerialized] public Color[] TintC;
+            [NonSerialized] public int MaskStamp = -1, TintStamp = -1;
             public PartData Clone()
             {
                 var o = new PartData { Vertices = Vertices };
@@ -76,10 +106,13 @@ namespace StudioEX.Bridge.Api
                 o.Hidden = new HashSet<int>(Hidden);
                 o.Subdiv = Subdiv;
                 o.SubSmooth = SubSmooth;
-                o.Mask = Mask != null ? (float[])Mask.Clone() : null;
+                foreach (var kv in Masks) o.Masks[kv.Key] = (float[])kv.Value.Clone();
                 return o;
             }
             public bool Any() => Delta.Values.Any(NonZero) || Follow.Values.Any(NonZero) || Hidden.Count > 0 || Subdiv > 0;
+            public bool AnyMask() => Masks.Values.Any(m => m != null && m.Any(x => x > 0f));
+            /// <summary>Points masked by any mask (more than a trace).</summary>
+            public int MaskedCount() => Masks.Count == 0 ? 0 : Enumerable.Range(0, Vertices).Count(i => Masks.Values.Any(m => m != null && i < m.Length && m[i] > 0.01f));
         }
 
         private static bool NonZero(Vector3[] a) => a != null && a.Any(v => v.sqrMagnitude > 1e-14f);
@@ -90,13 +123,19 @@ namespace StudioEX.Bridge.Api
             public Component Cha; // the owner: a character (ChaControl), a studio item's root, or the map's root
             public List<Layer> Layers = new List<Layer>();
             public int Active = -1, NextId = 1;
+            public List<MaskLayer> Masks = new List<MaskLayer>();
+            public int MaskActive = -1, NextMask = 1;
+            public int MaskStamp = NewMaskStamp(); // changes whenever a mask does (its worked-out sums go stale)
             public Dictionary<string, PartData> Data = new Dictionary<string, PartData>();
             public bool Bind = true; // offsets waiting to go on the meshes (loaded, or a mesh was replaced)
             public Dictionary<string, Transform> Joints;
             public Layer LayerOf(int id) => Layers.FirstOrDefault(l => l.Id == id);
+            public MaskLayer MaskLayerOf(int id) => Masks.FirstOrDefault(m => m.Id == id);
+            public void MasksChanged() => MaskStamp = NewMaskStamp();
             public CharaShape CloneState()
             {
-                var o = new CharaShape { Cha = Cha, Active = Active, NextId = NextId };
+                var o = new CharaShape { Cha = Cha, Active = Active, NextId = NextId, MaskActive = MaskActive, NextMask = NextMask };
+                o.Masks = Masks.Select(m => m.Clone()).ToList();
                 o.Layers = Layers.Select(l => l.Clone()).ToList();
                 foreach (var kv in Data) o.Data[kv.Key] = kv.Value.Clone();
                 return o;
@@ -752,6 +791,8 @@ namespace StudioEX.Bridge.Api
             public string Falloff = "smooth"; // how a brush (and soft selection) fades to its edge
             public bool Pen;              // pen pressure (experimental)
             public float WireAlpha = 0.16f;
+            public bool MaskTint = true;  // masked areas tinted in their masks' colours (Studio's view only)
+            public float MaskAlpha = 0.35f;
             public string Part; // only this part (null: whatever's under the brush)
         }
 
@@ -780,8 +821,88 @@ namespace StudioEX.Bridge.Api
             return (lo + hi) * 0.5f;
         }
 
-        /// <summary>A part's mask (how protected each point is), made when first painted.</summary>
-        private static float[] MaskOf(Part p, bool make)
+        /// <summary>
+        /// How protected each point of a part is now: every mask that's on, each at its strength, the strongest wins.
+        /// null: nothing masked. Worked out again only after a mask changed.
+        /// </summary>
+        private static float[] MaskOf(Part p)
+        {
+            var d = p.Data;
+            var cs = p.Shape;
+            if (d == null || cs == null || d.Masks.Count == 0) return null;
+            if (d.MaskStamp == cs.MaskStamp) return d.Mask;
+            float[] o = null;
+            foreach (var ml in cs.Masks)
+            {
+                if (!ml.On || ml.Strength <= 0f || !d.Masks.TryGetValue(ml.Id, out var m) || m == null || m.Length != d.Vertices) continue;
+                if (o == null) o = new float[d.Vertices];
+                float k = Mathf.Clamp01(ml.Strength);
+                for (int i = 0; i < o.Length; i++) { float v = m[i] * k; if (v > o[i]) o[i] = v; }
+            }
+            d.Mask = o;
+            d.MaskStamp = cs.MaskStamp;
+            return o;
+        }
+
+        /// <summary>
+        /// The masks' tint for Studio's view: per point, how much (0..1) and in which colour (the strongest shown mask's).
+        /// False: nothing to tint.
+        /// </summary>
+        private static bool TintOf(Part p, out float[] amount, out Color[] color)
+        {
+            amount = null;
+            color = null;
+            var d = p.Data;
+            var cs = p.Shape;
+            if (d == null || cs == null || d.Masks.Count == 0) return false;
+            if (d.TintStamp != cs.MaskStamp)
+            {
+                float[] a = null;
+                Color[] c = null;
+                foreach (var ml in cs.Masks)
+                {
+                    if (!ml.Shown || !d.Masks.TryGetValue(ml.Id, out var m) || m == null || m.Length != d.Vertices) continue;
+                    if (a == null) { a = new float[d.Vertices]; c = new Color[d.Vertices]; }
+                    Color col = ml.Color;
+                    // a mask that's off shows faintly: it's there, but not protecting
+                    float k = ml.On ? Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(ml.Strength)) : 0.3f;
+                    for (int i = 0; i < a.Length; i++) { float v = m[i] * k; if (v > a[i]) { a[i] = v; c[i] = col; } }
+                }
+                d.TintA = a;
+                d.TintC = c;
+                d.TintStamp = cs.MaskStamp;
+            }
+            amount = d.TintA;
+            color = d.TintC;
+            return amount != null;
+        }
+
+        /// <summary>The mask being painted (made, and made the active one, when there's none).</summary>
+        private static MaskLayer ActiveMask(CharaShape cs, bool make)
+        {
+            var ml = cs.MaskLayerOf(cs.MaskActive);
+            if (ml != null || !make) return ml;
+            ml = cs.Masks.FirstOrDefault();
+            if (ml == null) ml = NewMask(cs, null);
+            cs.MaskActive = ml.Id;
+            return ml;
+        }
+
+        private static MaskLayer NewMask(CharaShape cs, string name)
+        {
+            name = (name ?? "").Trim();
+            if (name.Length == 0) { int k = cs.Masks.Count + 1; while (cs.Masks.Any(x => x.Name == "Mask " + k)) k++; name = "Mask " + k; }
+            var used = new HashSet<string>(cs.Masks.Select(x => x.Color.ToString()));
+            var col = MaskColors.FirstOrDefault(c => !used.Contains(c.ToString()));
+            if (used.Contains(col.ToString())) col = MaskColors[cs.Masks.Count % MaskColors.Length];
+            var ml = new MaskLayer { Id = cs.NextMask++, Name = name, Color = col };
+            cs.Masks.Add(ml);
+            cs.MasksChanged();
+            return ml;
+        }
+
+        /// <summary>One mask's values on a part, made (all clear) when first painted.</summary>
+        private static float[] MaskValues(Part p, int mask, bool make)
         {
             var d = p.Data;
             if (d == null)
@@ -790,14 +911,17 @@ namespace StudioEX.Bridge.Api
                 var cs = ShapeOf(p.Cha, true);
                 if (!cs.Data.TryGetValue(p.Key, out d) || d.Vertices != p.Base.Length) cs.Data[p.Key] = d = new PartData { Vertices = p.Base.Length };
             }
-            if (d.Mask == null && make) d.Mask = new float[p.Base.Length];
-            return d.Mask;
+            if (d.Masks.TryGetValue(mask, out var m) && m != null && m.Length == d.Vertices) return m;
+            if (!make) return null;
+            return d.Masks[mask] = new float[d.Vertices];
         }
 
-        /// <summary>The Mask brush: painting protection on (amount below 0: off), mirrored when Mirror is on.</summary>
+        /// <summary>The Mask brush: painting the active mask on (amount below 0: off), mirrored when Mirror is on.</summary>
         private static void PaintMask(Part p, Vector3 hit, float radius, float amount, bool mirror)
         {
-            var m = MaskOf(p, true);
+            var cs = ShapeOf(p.Cha, true);
+            var ml = ActiveMask(cs, true);
+            var m = MaskValues(p, ml.Id, true);
             float r2 = radius * radius;
             var changed = new List<int>();
             for (int i = 0; i < p.Posed.Length; i++)
@@ -807,9 +931,12 @@ namespace StudioEX.Bridge.Api
                 m[i] = Mathf.Clamp01(m[i] + amount * 3f * Fall(Mathf.Sqrt(d2) / radius));
                 changed.Add(i);
             }
-            if (!mirror) return;
-            var map = MirrorMap(p);
-            foreach (int i in changed) { int j = map[i]; if (j >= 0 && j != i) m[j] = m[i]; }
+            if (mirror)
+            {
+                var map = MirrorMap(p);
+                foreach (int i in changed) { int j = map[i]; if (j >= 0 && j != i) m[j] = m[i]; }
+            }
+            cs.MasksChanged();
         }
 
         /// <summary>
@@ -821,7 +948,7 @@ namespace StudioEX.Bridge.Api
             var changed = new HashSet<int>();
             float r2 = radius * radius;
             if (brush == "smooth" || brush == "relax") Topology(p);
-            var mask = MaskOf(p, false);
+            var mask = MaskOf(p);
             for (int i = 0; i < p.Posed.Length; i++)
             {
                 var pp = p.Posed[i];
@@ -896,7 +1023,7 @@ namespace StudioEX.Bridge.Api
         private static void MirrorChanged(Part p, Vector3[] delta, HashSet<int> changed)
         {
             var map = MirrorMap(p);
-            var mask = MaskOf(p, false);
+            var mask = MaskOf(p);
             foreach (int i in changed.ToList())
             {
                 int j = map[i];
@@ -1060,7 +1187,7 @@ namespace StudioEX.Bridge.Api
                 if (redo.Count == 0) continue;
                 var B = BoneMatrices(c);
                 var follow = DeltaOf(c, layer, true);
-                var cmask = MaskOf(c, false);
+                var cmask = MaskOf(c);
                 if (!touched.TryGetValue(c, out var mine)) touched[c] = mine = new HashSet<int>();
                 foreach (int i in redo)
                 {
@@ -1261,13 +1388,61 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>
+        /// While sculpting: every masked area of the one being sculpted, tinted in its mask's colour over the surface
+        /// (Studio's own view only). A tinted triangle takes its most-masked corner's colour, fading to clear.
+        /// </summary>
+        private void DrawMaskTint(Camera cam)
+        {
+            if (!Set.MaskTint || _cha == null) return;
+            var eye = cam.transform.position;
+            const float lift = 0.0012f;
+            float alpha = Mathf.Clamp01(Set.MaskAlpha);
+            bool begun = false;
+            foreach (var p in Parts.Values)
+            {
+                if (p.Renderer == null || p.Cha != _cha && !_targets.Contains(p.Cha) || !Shown(p.Renderer)) continue;
+                if (!TintOf(p, out var amt, out var col)) continue;
+                Pose(p);
+                var P = p.Posed;
+                var T = p.Tris;
+                if (P == null || T == null || P.Length != amt.Length) continue;
+                if (!begun)
+                {
+                    WireMat.SetPass(0);
+                    GL.PushMatrix();
+                    GL.MultMatrix(Matrix4x4.identity);
+                    GL.Begin(GL.TRIANGLES);
+                    begun = true;
+                }
+                for (int t = 0; t + 2 < T.Length; t += 3)
+                {
+                    int i0 = T[t], i1 = T[t + 1], i2 = T[t + 2];
+                    float a0 = amt[i0], a1 = amt[i1], a2 = amt[i2];
+                    if (a0 < 0.01f && a1 < 0.01f && a2 < 0.01f) continue;
+                    var c = col[a0 >= a1 && a0 >= a2 ? i0 : a1 >= a2 ? i1 : i2];
+                    c.a = a0 * alpha; GL.Color(c); GL.Vertex(P[i0] + (eye - P[i0]).normalized * lift);
+                    c.a = a1 * alpha; GL.Color(c); GL.Vertex(P[i1] + (eye - P[i1]).normalized * lift);
+                    c.a = a2 * alpha; GL.Color(c); GL.Vertex(P[i2] + (eye - P[i2]).normalized * lift);
+                }
+            }
+            if (begun)
+            {
+                GL.End();
+                GL.PopMatrix();
+            }
+        }
+
+        /// <summary>
         /// While the brush is on: the mesh it works on as a wireframe over the character (only Studio's own view, never a
         /// render or still), the edges inside the brush brighter — the points the next dab moves.
         /// </summary>
         private void PostRender(Camera cam)
         {
             bool select = Set.Mode == "select";
-            if (!_on || !Set.Wire && !select || cam != Camera.main || cam.targetTexture != null || Time.captureFramerate > 0 || StillsApi.Capturing) return;
+            if (!_on || cam != Camera.main || cam.targetTexture != null || Time.captureFramerate > 0 || StillsApi.Capturing) return;
+            try { DrawMaskTint(cam); }
+            catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("sculpt mask tint: " + e.Message); }
+            if (!Set.Wire && !select) return;
             var p = select && _selPart != null && _selPart.Renderer != null ? _selPart : _stroke?.Part ?? _hover?.Part;
             if (p == null && Set.Part != null && _cha != null)
                 p = Parts.Values.FirstOrDefault(x => x.Cha == _cha && x.Renderer != null && PathOf(_cha, x.Renderer) == Set.Part);
@@ -1287,8 +1462,15 @@ namespace StudioEX.Bridge.Api
                 var c1 = new Color(1f, 0.62f, 0.26f, 0.85f);
                 float r2 = Set.Radius * Set.Radius;
                 var sw = select && p == _selPart && _sel.Count > 0 ? SoftWeights() : null;
-                var mk = MaskOf(p, false);
-                var cm = new Color(0.35f, 0.55f, 1f, 0.8f);
+                TintOf(p, out var mk, out var mc);
+                // a masked edge in its mask's colour
+                Color Masked(Color from, int i, int j)
+                {
+                    int v = mk[i] >= mk[j] ? i : j;
+                    var c = mc[v];
+                    c.a = 0.85f;
+                    return Color.Lerp(from, c, mk[v]);
+                }
                 if (select) brush = false;
                 WireMat.SetPass(0);
                 GL.PushMatrix();
@@ -1303,9 +1485,9 @@ namespace StudioEX.Bridge.Api
                     if (sw != null)
                     {
                         float w = Mathf.Max(sw[edges[k]], sw[edges[k + 1]]);
-                        GL.Color(w > 0f ? Color.Lerp(c0, c1, 0.35f + 0.65f * w) : mw > 0.01f ? Color.Lerp(c0, cm, mw) : c0);
+                        GL.Color(w > 0f ? Color.Lerp(c0, c1, 0.35f + 0.65f * w) : mw > 0.01f ? Masked(c0, edges[k], edges[k + 1]) : c0);
                     }
-                    else GL.Color(hot ? c1 : mw > 0.01f ? Color.Lerp(c0, cm, mw) : c0);
+                    else GL.Color(hot ? c1 : mw > 0.01f ? Masked(c0, edges[k], edges[k + 1]) : c0);
                     GL.Vertex(a + (eye - a).normalized * lift);
                     GL.Vertex(b + (eye - b).normalized * lift);
                 }
@@ -1560,7 +1742,7 @@ namespace StudioEX.Bridge.Api
                 var delta = DeltaOf(p, layer.Id, false);
                 s.Grab = new Dictionary<int, float>();
                 s.GrabFrom = new Dictionary<int, Vector3>();
-                var gm = MaskOf(p, false);
+                var gm = MaskOf(p);
                 float r2 = Set.Radius * Set.Radius;
                 for (int i = 0; i < p.Posed.Length; i++)
                 {

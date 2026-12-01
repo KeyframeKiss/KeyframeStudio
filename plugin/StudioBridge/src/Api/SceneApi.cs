@@ -9,7 +9,7 @@ using StudioEX.Bridge.Net;
 namespace StudioEX.Bridge.Api
 {
     /// <summary>Scene outliner: tree, selection, visibility.</summary>
-    internal static class SceneApi
+    internal static partial class SceneApi
     {
         private static readonly FieldInfo NodeListField = AccessTools.Field(typeof(TreeNodeCtrl), "m_TreeNodeObject");
         private static readonly MethodInfo AddSelectNode = AccessTools.Method(typeof(TreeNodeCtrl), "AddSelectNode");
@@ -35,6 +35,7 @@ namespace StudioEX.Bridge.Api
             r.Add("scene.get", a => GetScene());
             r.Add("scene.select", Select);
             r.Add("scene.setVisible", SetVisible);
+            r.Add("scene.move", Move);
             r.Add("scene.list", a => ListScenes());
             r.Add("scene.load", LoadScene);
             r.Add("scene.import", ImportScene);
@@ -298,7 +299,8 @@ namespace StudioEX.Bridge.Api
         private static object Select(Dictionary<string, object> a)
         {
             var ctrl = Studio.treeNodeCtrl;
-            var ids = a.GetList("ids");
+            // each once: Studio's multi-select toggles a node that's picked again
+            var ids = a.GetList("ids").Select(x => Convert.ToInt32(x)).Distinct().Cast<object>().ToList();
             bool additive = a.GetBool("additive");
             if (ids.Count == 0)
             {
@@ -327,12 +329,15 @@ namespace StudioEX.Bridge.Api
             return SelectedIds();
         }
 
+        /// <summary>{id | ids, visible} → the (first) node's visibility now.</summary>
         private static object SetVisible(Dictionary<string, object> a)
         {
-            var node = FindNode(a.GetInt("id"));
-            if (node == null) throw new BridgeException("No such object");
-            node.SetVisible(a.GetBool("visible", true));
-            return node.visible;
+            var ids = a.Has("ids") ? a.GetList("ids").Select(x => Convert.ToInt32(x)).Distinct().ToList() : new List<int> { a.GetInt("id") };
+            var nodes = ids.Select(FindNode).Where(n => n != null).ToList();
+            if (nodes.Count == 0) throw new BridgeException("No such object");
+            bool v = a.GetBool("visible", true);
+            foreach (var node in nodes) node.SetVisible(v);
+            return nodes[0].visible;
         }
     }
 }

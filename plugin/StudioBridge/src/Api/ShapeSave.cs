@@ -21,7 +21,7 @@ namespace StudioEX.Bridge.Api
     internal sealed partial class ShapeApi
     {
         private const string DataKey = StudioBridgePlugin.GUID + ".sculpt";
-        private const int Version = 5;
+        private const int Version = 6;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void RegisterSaving()
@@ -41,7 +41,7 @@ namespace StudioEX.Bridge.Api
                 var data = new Dictionary<string, object>();
                 foreach (var kv in Shapes)
                 {
-                    if (kv.Key == null || kv.Key is ChaControl || kv.Value.Layers.Count == 0 || !kv.Value.Data.Values.Any(d => d.Any())) continue;
+                    if (kv.Key == null || kv.Key is ChaControl || kv.Value.Layers.Count == 0 && kv.Value.Masks.Count == 0 || !kv.Value.Data.Values.Any(d => d.Any() || d.AnyMask())) continue;
                     if (kv.Key == MapRoot)
                     {
                         int no = Singleton<Map>.Instance?.no ?? -1;
@@ -106,7 +106,7 @@ namespace StudioEX.Bridge.Api
             protected override void OnCardBeingSaved(GameMode currentGameMode)
             {
                 var cs = ShapeOf(ChaControl, false);
-                if (cs == null || cs.Layers.Count == 0) { SetExtendedData(null); return; }
+                if (cs == null || cs.Layers.Count == 0 && cs.Masks.Count == 0) { SetExtendedData(null); return; }
                 SetExtendedData(new PluginData { version = Version, data = new Dictionary<string, object> { { "sculpt", Write(cs, null) } } });
             }
 
@@ -211,7 +211,8 @@ namespace StudioEX.Bridge.Api
                 w.Write(Version);
                 w.Write(cs.Active);
                 w.Write(cs.NextId);
-                var data = cs.Data.Where(kv => kv.Value.Any() && (prefix == null || kv.Key.StartsWith(prefix, StringComparison.Ordinal))).ToList();
+                // masks are an editing aid of the character's own: not on outfit cards
+                var data = cs.Data.Where(kv => (kv.Value.Any() || prefix == null && kv.Value.AnyMask()) && (prefix == null || kv.Key.StartsWith(prefix, StringComparison.Ordinal))).ToList();
                 var used = prefix == null ? null : new HashSet<int>(data.SelectMany(kv => kv.Value.Delta.Keys.Concat(kv.Value.Follow.Keys)));
                 var layers = cs.Layers.Where(l => used == null || used.Contains(l.Id)).ToList();
                 w.Write(layers.Count);
@@ -239,6 +240,22 @@ namespace StudioEX.Bridge.Api
                         w.Write(d.OutfitOnly);
                     }
                 }
+                // version 6: the masks (id, name, colour, strength, on, shown)
+                var masks = prefix == null ? cs.Masks : new List<MaskLayer>();
+                w.Write(cs.MaskActive);
+                w.Write(cs.NextMask);
+                w.Write(masks.Count);
+                foreach (var m in masks)
+                {
+                    w.Write(m.Id);
+                    w.Write(m.Name ?? "");
+                    w.Write(m.Color.r);
+                    w.Write(m.Color.g);
+                    w.Write(m.Color.b);
+                    w.Write(m.Strength);
+                    w.Write(m.On);
+                    w.Write(m.Shown);
+                }
                 w.Write(data.Count);
                 foreach (var kv in data)
                 {
@@ -250,10 +267,15 @@ namespace StudioEX.Bridge.Api
                     foreach (int f in kv.Value.Hidden) w.Write(f);
                     w.Write(kv.Value.Subdiv);
                     w.Write(kv.Value.SubSmooth);
-                    var mk = kv.Value.Mask;
-                    int nm = mk == null ? 0 : mk.Count(x => x > 0f);
-                    w.Write(nm);
-                    if (mk != null) for (int i = 0; i < mk.Length; i++) if (mk[i] > 0f) { w.Write(i); w.Write(mk[i]); }
+                    var mks = kv.Value.Masks.Where(x => x.Value != null && masks.Any(m => m.Id == x.Key) && x.Value.Any(v => v > 0f)).ToList();
+                    w.Write(mks.Count);
+                    foreach (var x in mks)
+                    {
+                        var mk = x.Value;
+                        w.Write(x.Key);
+                        w.Write(mk.Count(v => v > 0f));
+                        for (int i = 0; i < mk.Length; i++) if (mk[i] > 0f) { w.Write(i); w.Write(mk[i]); }
+                    }
                 }
                 return ms.ToArray();
             }
@@ -299,6 +321,22 @@ namespace StudioEX.Bridge.Api
                     cs.Layers.Add(l);
                     cs.NextId = Math.Max(cs.NextId, l.Id + 1);
                 }
+                if (version >= 6)
+                {
+                    cs.MaskActive = r.ReadInt32();
+                    cs.NextMask = r.ReadInt32();
+                    int nmk = r.ReadInt32();
+                    for (int k = 0; k < nmk; k++)
+                    {
+                        var m = new MaskLayer { Id = r.ReadInt32(), Name = r.ReadString() };
+                        m.Color = new Color32(r.ReadByte(), r.ReadByte(), r.ReadByte(), 255);
+                        m.Strength = r.ReadSingle();
+                        m.On = r.ReadBoolean();
+                        m.Shown = r.ReadBoolean();
+                        cs.Masks.Add(m);
+                        cs.NextMask = Math.Max(cs.NextMask, m.Id + 1);
+                    }
+                }
                 int np = r.ReadInt32();
                 for (int k = 0; k < np; k++)
                 {
@@ -308,11 +346,28 @@ namespace StudioEX.Bridge.Api
                     ReadMap(r, d.Follow, d.Vertices);
                     if (version >= 3) { int nh = r.ReadInt32(); for (int h = 0; h < nh; h++) d.Hidden.Add(r.ReadInt32()); }
                     if (version >= 4) { d.Subdiv = r.ReadInt32(); d.SubSmooth = r.ReadBoolean(); }
-                    if (version >= 5)
+                    if (version >= 6)
                     {
+                        int nmk = r.ReadInt32();
+                        for (int k3 = 0; k3 < nmk; k3++)
+                        {
+                            int mid = r.ReadInt32();
+                            int nm = r.ReadInt32();
+                            var mk = new float[d.Vertices];
+                            for (int k2 = 0; k2 < nm; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) mk[i] = v; }
+                            if (cs.MaskLayerOf(mid) != null) d.Masks[mid] = mk;
+                        }
+                    }
+                    else if (version == 5)
+                    {
+                        // one mask per part then: it becomes the first mask
                         int nm = r.ReadInt32();
-                        if (nm > 0) d.Mask = new float[d.Vertices];
-                        for (int k2 = 0; k2 < nm; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) d.Mask[i] = v; }
+                        if (nm > 0)
+                        {
+                            if (cs.Masks.Count == 0) { cs.Masks.Add(new MaskLayer { Id = cs.NextMask++, Name = "Mask 1" }); cs.MaskActive = cs.Masks[0].Id; }
+                            var mk = d.Masks[cs.Masks[0].Id] = new float[d.Vertices];
+                            for (int k2 = 0; k2 < nm; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) mk[i] = v; }
+                        }
                     }
                     cs.Data[key] = d;
                 }

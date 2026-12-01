@@ -1255,3 +1255,17 @@ export function setTimelineUiVisible(visible: boolean) {
 export function setNodeVisible(id: number, visible: boolean) {
   call('scene.setVisible', { id, visible }).then(scheduleSceneRefresh);
 }
+
+/** Shows or hides several objects at once (one refresh). */
+export function setNodesVisible(ids: number[], visible: boolean) {
+  if (!ids.length) return;
+  call('scene.setVisible', { ids, visible }).then(scheduleSceneRefresh);
+}
+
+/** Outliner drag and drop: objects moved before / after another, or into it. Undoable. */
+export async function moveNodes(ids: number[], target: number, place: 'before' | 'after' | 'inside') {
+  const r = await call<{ moved: number; failed: string[] }>('scene.move', { ids, target, place });
+  if (r?.failed?.length) toast(`${r.failed.length === 1 ? `“${r.failed[0]}”` : `${r.failed.length} objects`} can’t go there`, 'info');
+  scheduleSceneRefresh();
+  return r;
+}

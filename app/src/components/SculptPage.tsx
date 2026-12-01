@@ -6,6 +6,7 @@ import { EmptyState, IconTile, NumRow, SwitchCard } from './EditorBits';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { SculptLayers, type SculptLayer } from './SculptLayers';
+import { SculptMasks, type SculptMask } from './SculptMasks';
 import { SculptPresets } from './SculptPresets';
 import { SculptSelect } from './SculptSelect';
 
@@ -26,6 +27,8 @@ export interface SculptSettings {
   follow: boolean;
   wire: boolean;
   wireAlpha: number;
+  maskTint: boolean;
+  maskAlpha: number;
   keepOnReplace: boolean;
   mode: 'brush' | 'select';
   pick: 'points' | 'faces';
@@ -54,6 +57,8 @@ interface State {
   parts?: PartInfo[];
   layers?: SculptLayer[];
   active?: number;
+  masks?: SculptMask[];
+  maskActive?: number;
   hover: string | null;
 }
 
@@ -66,7 +71,7 @@ const BRUSHES: { id: Brush; label: string; hint: string }[] = [
   { id: 'flatten', label: 'Flatten', hint: 'Press toward the plane where the stroke began' },
   { id: 'pinch', label: 'Pinch', hint: 'Draw the surface toward the middle of the brush: crisper edges (Shift: spread)' },
   { id: 'crease', label: 'Crease', hint: 'A sharp fold along the stroke (Shift: a ridge)' },
-  { id: 'mask', label: 'Mask', hint: 'Paint areas sculpting can’t touch (blue on the wireframe; Shift: take it off)' },
+  { id: 'mask', label: 'Mask', hint: 'Paint the picked mask: areas sculpting can’t touch, tinted in its colour (Shift: take it off)' },
 ];
 
 const FALLOFFS: { id: Falloff; label: string; hint: string }[] = [
@@ -78,7 +83,7 @@ const FALLOFFS: { id: Falloff; label: string; hint: string }[] = [
 ];
 
 const KEYS_HELP =
-  'Turn it on, then work on the character in Studio. Studio’s handles step aside while it’s on; drag anywhere off the character to move the camera as usual.\n\n' +
+  'Turn it on to sculpt right in Studio’s window: the brush or pick follows your mouse there. Studio’s handles step aside while it’s on; drag anywhere off the character to move the camera as usual.\n\n' +
   'Brush: drag to sculpt · Shift: the opposite · Ctrl: smooth · [ ] size · Shift+[ ] strength · Esc: take back the stroke.\n\n' +
   'Select: click a point or face (Shift adds, Ctrl takes away) · drag on the character or Shift-drag for a box · = and − grow and shrink · drag the arrows to move, the square to move freely.\n\n' +
   'Z and Y: undo and redo (Studio keeps Ctrl+Z for its own).';
@@ -201,9 +206,7 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
     if (!(await ask(`Reset ${what}?\n\nIt goes back to how the game made it (its finer points too). Ctrl+Z undoes this.`, { ok: 'Reset' }))) return;
     bridge.request('shape.reset', { id, ...(path ? { path } : {}) }).then(() => load(), fail);
   };
-  const mask = (op: 'clear' | 'invert' | 'pick' | 'unpick') => bridge.request('shape.mask', { id, op, ...(only ? { path: only.path } : {}) }).then(() => load(), fail);
   const subdivide = (level: number, smooth: boolean) => only && bridge.request('shape.subdivide', { id, path: only.path, level, smooth }).then(() => load(), fail);
-  const masked = all.filter((p) => p.masked > 0);
   const sculpted = all.filter((p) => p.edited);
 
   return (
@@ -257,7 +260,7 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
             </span>
           </div>
           <span className="spacer" />
-          <SwitchCard on={st.on} label="In Studio’s view" help={KEYS_HELP} onChange={(on) => set({ on })} />
+          <SwitchCard on={st.on} label="Sculpting" help={KEYS_HELP} onChange={(on) => set({ on })} />
           <div className="seg" role="group" aria-label="Mode">
             <button className={!select ? 'on' : ''} onClick={() => set({ mode: 'brush' })} title="Paint changes with a brush">
               Brush
@@ -310,38 +313,33 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
               <div className="ed-options">
                 <SwitchCard on={s.mirror} label="Mirror" help="The other side gets the same change, mirrored (a faint second ring shows where)." onChange={(v) => set({ mirror: v })} />
                 {isChara && <SwitchCard on={s.follow} label="Clothes follow" help="Clothes over a sculpted spot of the body move with it, keeping their gap, so the body doesn't push through them." onChange={(v) => set({ follow: v })} />}
-                <SwitchCard on={s.wire !== false} label="Wireframe" help="The part under the brush as a wireframe in Studio's view: the points the brush will move light up, masked ones are blue. Never in renders or stills." onChange={(v) => set({ wire: v })} />
+                <SwitchCard on={s.wire !== false} label="Wireframe" help="The part under the brush as a wireframe in Studio's view: the points the brush will move light up, masked ones take their mask’s colour. Never in renders or stills." onChange={(v) => set({ wire: v })} />
                 <SwitchCard on={!!s.pen} label="Pen pressure" help="Experimental: a drawing tablet's pen pressure sets the strength as you paint (Windows Ink). Turn it off if anything misbehaves." onChange={(v) => set({ pen: v })} />
               </div>
               {s.wire !== false && <NumRow label="Opacity" value={Math.round((s.wireAlpha ?? 0.16) * 100)} min={2} max={100} step={1} digits={0} unit="%" onChange={(v) => set({ wireAlpha: v / 100 })} />}
             </div>
 
-            <div className="sculpt-group">
-              <h4>
-                Mask
-                <Help text="Masked areas can't be sculpted: no brush, move, mirror or clothes-follow touches them (partly masked: partly). Paint it with the Mask brush, or from picked points in Select mode. Blue on the wireframe; saved with the sculpting." />
-                {masked.length > 0 && <span className="sculpt-chip">{masked.map((p) => `${names.get(p.path)} ${p.masked.toLocaleString()}`).join(' · ')}</span>}
-              </h4>
-              <div className="sculpt-switches">
-                <button className="btn small solid" disabled={!masked.length} onClick={() => void mask('clear')} title="Unmask the part">
-                  Clear
-                </button>
-                <button className="btn small solid" onClick={() => void mask('invert')} title="Masked becomes free, free becomes masked">
-                  Invert
-                </button>
-                <button className="btn small solid" disabled={!select} onClick={() => void mask('pick')} title={select ? 'Mask the picked points' : 'In Select mode: mask the picked points'}>
-                  Mask the pick
-                </button>
-                <button className="btn small solid" disabled={!select} onClick={() => void mask('unpick')} title={select ? 'Mask everything but the picked points: only they can change' : 'In Select mode: mask everything but the picked points'}>
-                  Only the pick free
-                </button>
-              </div>
-            </div>
           </section>
 
           <div className="sculpt-stack">
           {/* ---- the layers */}
           <SculptLayers id={id} isChara={isChara} layers={st.layers ?? []} active={st.active ?? -1} onState={(x) => setSt((cur) => ({ ...(x as State), parts: (x as State).parts ?? cur?.parts }))} />
+
+          {/* ---- masks */}
+          <SculptMasks
+            id={id}
+            masks={st.masks ?? []}
+            active={st.maskActive ?? -1}
+            layers={st.layers ?? []}
+            part={only?.path ?? null}
+            partName={(path) => names.get(path) ?? path.split('/').pop() ?? path}
+            select={select}
+            tint={s.maskTint !== false}
+            tintAlpha={s.maskAlpha ?? 0.35}
+            onTint={(v) => set({ maskTint: v })}
+            onTintAlpha={(v) => set({ maskAlpha: v })}
+            onState={(x) => setSt((cur) => ({ ...(x as State), parts: (x as State).parts ?? cur?.parts }))}
+          />
 
           {/* ---- the picked part, or what's sculpted */}
           <section className="pe-card sculpt-panel" aria-label="Part">
@@ -406,7 +404,7 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                     ))}
                   </div>
                 ) : (
-                  <p className="sculpt-empty">Nothing yet. Turn on In Studio’s view and sculpt, or pick a part on the left.</p>
+                  <p className="sculpt-empty">Nothing yet. Turn on Sculpting and work on the character in Studio, or pick a part on the left.</p>
                 )}
               </>
             )}

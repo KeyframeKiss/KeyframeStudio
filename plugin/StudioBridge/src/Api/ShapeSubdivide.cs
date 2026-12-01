@@ -232,10 +232,11 @@ namespace StudioEX.Bridge.Api
                         for (int s = down; s < level; s++) arr = Extend(arr, chainTo.Parents[s]);
                         map[k] = arr;
                     }
-                if (d.Mask != null)
+                foreach (var mid in d.Masks.Keys.ToList())
                 {
-                    // the mask the same way (a new point: its edge's ends' average)
-                    var mk = d.Mask;
+                    // the masks the same way (a new point: its edge's ends' average)
+                    var mk = d.Masks[mid];
+                    if (mk == null) { d.Masks.Remove(mid); continue; }
                     if (mk.Length > baseCount) Array.Resize(ref mk, baseCount);
                     for (int s = down; s < level; s++)
                     {
@@ -245,8 +246,9 @@ namespace StudioEX.Bridge.Api
                         for (int k2 = 0; k2 < par.Length; k2++) o[mk.Length + k2] = (mk[par[k2][0]] + mk[par[k2][1]]) * 0.5f;
                         mk = o;
                     }
-                    d.Mask = mk;
+                    d.Masks[mid] = mk;
                 }
+                d.MaskStamp = d.TintStamp = -1;
                 var hidden = new HashSet<int>();
                 foreach (int h in d.Hidden)
                 {

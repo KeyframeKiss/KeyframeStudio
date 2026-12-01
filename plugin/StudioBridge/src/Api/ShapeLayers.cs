@@ -170,6 +170,8 @@ namespace StudioEX.Bridge.Api
             if (a.Has("mirror")) Set.Mirror = a.GetBool("mirror");
             if (a.Has("follow")) Set.Follow = a.GetBool("follow");
             if (a.Has("wireAlpha")) Set.WireAlpha = Mathf.Clamp(a.GetFloat("wireAlpha"), 0.02f, 1f);
+            if (a.Has("maskTint")) Set.MaskTint = a.GetBool("maskTint");
+            if (a.Has("maskAlpha")) Set.MaskAlpha = Mathf.Clamp(a.GetFloat("maskAlpha"), 0.05f, 1f);
             if (a.Has("keepOnReplace")) Set.KeepOnReplace = a.GetBool("keepOnReplace");
             if (a.Has("mode"))
             {
@@ -215,7 +217,7 @@ namespace StudioEX.Bridge.Api
         private static Dictionary<string, object> SettingsOut() => new Dictionary<string, object>
         {
             { "brush", Set.Brush }, { "radius", (double)Set.Radius }, { "strength", (double)Set.Strength },
-            { "mirror", Set.Mirror }, { "follow", Set.Follow }, { "wire", Set.Wire }, { "wireAlpha", (double)Set.WireAlpha }, { "keepOnReplace", Set.KeepOnReplace }, { "mode", Set.Mode }, { "pick", Set.Pick }, { "falloff", Set.Falloff }, { "soft", (double)Set.Soft }, { "pen", Set.Pen }, { "pressure", (double)PenPressure() }, { "part", Set.Part },
+            { "mirror", Set.Mirror }, { "follow", Set.Follow }, { "wire", Set.Wire }, { "wireAlpha", (double)Set.WireAlpha }, { "maskTint", Set.MaskTint }, { "maskAlpha", (double)Set.MaskAlpha }, { "keepOnReplace", Set.KeepOnReplace }, { "mode", Set.Mode }, { "pick", Set.Pick }, { "falloff", Set.Falloff }, { "soft", (double)Set.Soft }, { "pen", Set.Pen }, { "pressure", (double)PenPressure() }, { "part", Set.Part },
         };
 
         private static Dictionary<string, object> DriverOut(Driver d) => d == null ? null : new Dictionary<string, object>
@@ -243,6 +245,7 @@ namespace StudioEX.Bridge.Api
                 var cs = ShapeOf(cha, false);
                 if (cs != null) Drive(cs); // what each layer shows at, as of now
                 var list = new List<object>();
+                var maskParts = new Dictionary<int, List<object>>(); // mask → the parts it's on
                 foreach (var r in Renderers(cha))
                 {
                     string kind = Kind(cha, r.transform);
@@ -252,12 +255,16 @@ namespace StudioEX.Bridge.Api
                     string key = KeyOf(cha, r, kind);
                     PartData d = null;
                     bool edited = cs != null && cs.Data.TryGetValue(key, out d) && d.Any();
+                    if (d != null)
+                        foreach (var kv in d.Masks)
+                            if (kv.Value != null && kv.Value.Any(x => x > 0.01f))
+                                (maskParts.TryGetValue(kv.Key, out var mp) ? mp : maskParts[kv.Key] = new List<object>()).Add(PathOf(cha, r));
                     list.Add(new Dictionary<string, object>
                     {
                         { "path", PathOf(cha, r) }, { "kind", kind }, { "skinned", r is SkinnedMeshRenderer }, { "vertices", m.vertexCount },
                         { "shown", Shown(r) }, { "readable", Readable(m) }, { "edited", edited }, { "slot", SlotOf(cha, r.transform, kind) },
                         { "subdiv", d?.Subdiv ?? 0 }, { "smooth", d?.SubSmooth ?? true },
-                        { "masked", d?.Mask != null ? d.Mask.Count(x => x > 0.01f) : 0 },
+                        { "masked", d?.MaskedCount() ?? 0 },
                         { "layers", edited ? d.Delta.Keys.Concat(d.Follow.Keys).Distinct().Where(k => NonZero(d.Delta.TryGetValue(k, out var x) ? x : null) || NonZero(d.Follow.TryGetValue(k, out var y) ? y : null)).Select(k => (object)k).ToList() : new List<object>() },
                     });
                 }
@@ -270,6 +277,12 @@ namespace StudioEX.Bridge.Api
                     { "parts", cs.Data.Values.Count(d => NonZero(d.Delta.TryGetValue(l.Id, out var x) ? x : null) || NonZero(d.Follow.TryGetValue(l.Id, out var y) ? y : null)) },
                 }).ToList();
                 o["active"] = cs?.Active ?? -1;
+                o["masks"] = cs == null ? new List<object>() : cs.Masks.Select(m => (object)new Dictionary<string, object>
+                {
+                    { "id", m.Id }, { "name", m.Name }, { "color", Hex(m.Color) }, { "strength", (double)m.Strength }, { "on", m.On }, { "shown", m.Shown },
+                    { "parts", maskParts.TryGetValue(m.Id, out var mp) ? mp : new List<object>() },
+                }).ToList();
+                o["maskActive"] = cs?.MaskActive ?? -1;
             }
             return o;
         }
@@ -349,7 +362,7 @@ namespace StudioEX.Bridge.Api
                 PaintMask(aim.Part, aim.Point, radius, amount, a.Has("mirror") ? a.GetBool("mirror") : Set.Mirror);
                 Push(cha, before, "Paint the mask", a.GetString("drag"));
                 Changed(cha);
-                return new Dictionary<string, object> { { "hit", true }, { "path", PathOf(cha, aim.Part.Renderer) }, { "kind", aim.Part.Kind }, { "masked", MaskOf(aim.Part, false)?.Count(x => x > 0.01f) ?? 0 } };
+                return new Dictionary<string, object> { { "hit", true }, { "path", PathOf(cha, aim.Part.Renderer) }, { "kind", aim.Part.Kind }, { "masked", aim.Part.Data?.MaskedCount() ?? 0 }, { "mask", ShapeOf(cha, true).MaskActive } };
             }
             var layer = Target(cha, out float scale, out string why) ?? throw new BridgeException(why);
             if (follow && aim.Part.Kind == "body") FollowersOf(aim.Part);
