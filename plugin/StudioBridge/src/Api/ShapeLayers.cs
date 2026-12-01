@@ -178,6 +178,7 @@ namespace StudioEX.Bridge.Api
                 string tl = a.GetString("tool");
                 if (tl != "sculpt" && tl != "wet") throw new BridgeException("No such tool");
                 if (tl != Set.Tool) { EndStroke(true); _hover = null; }
+                if (tl == "sculpt") _dripMarks.Clear(); // the Wet page is gone: its picked drips aren't shown
                 Set.Tool = tl;
             }
             if (a.Has("wetBrush"))

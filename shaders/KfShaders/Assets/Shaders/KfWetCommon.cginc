@@ -36,6 +36,7 @@ struct v2f
     float wet : TEXCOORD2;
     float shade : TEXCOORD3; // a drip's soft shadow on the surface around it (only darkens)
     float3 rest : TEXCOORD4; // painted: the point at rest
+    float across : TEXCOORD5; // a drip: how far from its middle to its edge (0..1)
 };
 
 #ifdef KF_WET_TEX
@@ -52,6 +53,7 @@ v2f vert(appdata v)
     o.rest = _KfRest[id];
     o.wet = _KfWetAmount;
     o.shade = 0;
+    o.across = 0;
 #else
     // a drip lies on a curved surface: drawn a few millimetres nearer along the line of sight (the same place on
     // screen), so the surface under it never cuts it, while anything really in front still hides it
@@ -60,6 +62,7 @@ v2f vert(appdata v)
     o.rest = 0;
     o.wet = v.color.a * _KfWetAmount;
     o.shade = 1 - v.color.r;
+    o.across = v.color.b;
 #endif
     return o;
 }
@@ -119,13 +122,31 @@ void Surface(v2f i, fixed facing, out float3 n, out float3 V)
     if (dot(n, V) < 0) n = -n;
 }
 
-// pass 0: darker, where the liquid is clear (multiplied into the picture)
+// a drip, across: how much liquid there is (thick in the middle, thin at the edges) — for painted wetness, all of it
+float Thick(v2f i)
+{
+#ifdef KF_WET_TEX
+    return 1;
+#else
+    return saturate(1 - i.across * i.across * 0.92);
+#endif
+}
+
+// pass 0: darker, where the liquid is clear (multiplied into the picture). A clear drip is like a little lens: see-through
+// in the middle, a thin darker line along its edges where it bends the light
 float4 fragDarken(KF_FRAG_ARGS) : SV_Target
 {
     float wet = KF_WET;
     if (wet < 0.004) discard;
     if (i.shade > 0.5) { float s = 1 - 0.18 * wet; return float4(s, s, s, 1); }
-    float f = 1 - _KfWetLook.y * wet * 0.7 * (1 - _KfWetColor.a);
+    float clear = 1 - _KfWetColor.a;
+#ifdef KF_WET_TEX
+    float profile = 1;
+#else
+    float rim = smoothstep(0.45, 0.85, i.across) * (1 - smoothstep(0.88, 1.0, i.across));
+    float profile = lerp(Thick(i), 0.3 + 1.1 * rim, clear);
+#endif
+    float f = 1 - _KfWetLook.y * wet * 0.7 * clear * profile;
     return float4(f, f, f, 1);
 }
 
@@ -133,7 +154,7 @@ float4 fragDarken(KF_FRAG_ARGS) : SV_Target
 float4 fragColor(KF_FRAG_ARGS) : SV_Target
 {
     float wet = KF_WET;
-    float a = wet * _KfWetColor.a;
+    float a = wet * _KfWetColor.a * Thick(i);
     if (a < 0.004 || i.shade > 0.5) discard;
     float3 n, V;
     Surface(i, facing, n, V);
@@ -157,7 +178,19 @@ float4 fragGloss(KF_FRAG_ARGS) : SV_Target
     float sky = saturate(R.y * 0.5 + 0.5);
     float fres = 0.12 + 0.88 * pow(1 - saturate(dot(n, V)), 5);
     float3 env = float3(0.92, 0.95, 1.0) * pow(sky, lerp(1.5, 12, gloss)) * fres;
-    return float4((spec + env * 0.75) * gloss * wet, 1);
+    float3 add = (spec + env * 0.75) * gloss * wet;
+#ifndef KF_WET_TEX
+    add *= 1 - smoothstep(0.8, 1.0, i.across); // a drip's very edge lies on the skin: no sky mirrored there
+#endif
+#ifndef KF_WET_TEX
+    // a drip, rounded: the crisp window-light streak along its upper side, as in photos and anime alike (from the view, so
+    // it's there whatever lights the scene), and light gathered on the far side inside a clear one
+    float3 nv = normalize(mul((float3x3)UNITY_MATRIX_V, n));
+    float hl = smoothstep(0.84, 0.95, dot(nv, normalize(float3(-0.35, 0.6, 0.72))));
+    float glow = smoothstep(0.80, 0.95, dot(nv, normalize(float3(0.3, -0.55, 0.78)))) * (1 - _KfWetColor.a);
+    add += (float3(1, 1, 1) * hl * lerp(0.85, 0.55, _KfWetColor.a) + float3(1, 0.98, 0.94) * glow * 0.22) * gloss * wet;
+#endif
+    return float4(add, 1);
 }
 
 #ifdef KF_WET_TEX

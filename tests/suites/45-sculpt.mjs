@@ -664,7 +664,20 @@ export default async function (t) {
     const two = await ok('shape.drip', { id, op: 'add', path: body.path, at: sh, from });
     const [d1, d2] = two.drips;
     check('drips differ (size, speed)', d1.width !== d2.width || d1.speed !== d2.speed, JSON.stringify(two.drips));
-    await ok('shape.drip', { id, op: 'delete', drip: d2.id });
+    // several at once (the page's picked drips): one undo step; another liquid; outlined in Studio's view
+    const blood2 = (await ok('shape.wet', { id, op: 'add', name: 'Blood', color: '#6e0b10', opacity: 0.88 })).wetLayers.find((l) => l.name === 'Blood');
+    await ok('shape.wet', { id, op: 'activate', layer: water.id });
+    const pair = await ok('shape.drip', { id, op: 'set', drips: [d1.id, d2.id], length: 0.05, layer: blood2.id });
+    check('set several drips at once (size, liquid)', pair.drips.every((d) => Math.abs(d.length - 0.05) < 1e-4 && d.layer === blood2.id), JSON.stringify(pair.drips));
+    check('… a liquid that isn’t there is refused', !(await req('shape.drip', { id, op: 'set', drips: [d1.id], layer: 999 })).ok);
+    check('picked drips are marked (not an edit)', (await req('shape.drip', { id, op: 'mark', drips: [d1.id, d2.id] })).ok);
+    await ok('undo');
+    check('one undo for several', (await state()).drips.every((d) => d.layer === water.id && Math.abs(d.length - 0.05) > 1e-3), JSON.stringify((await state()).drips));
+    await ok('shape.wet', { id, op: 'delete', layer: blood2.id });
+    await ok('shape.wet', { id, op: 'activate', layer: water.id });
+    await ok('shape.drip', { id, op: 'mark', drips: [] });
+    await ok('shape.drip', { id, op: 'delete', drips: [d2.id] });
+    check('delete a list of drips', (await state()).drips.length === 1);
     // running down over time: from its start at its speed
     await ok('shape.drip', { id, op: 'flow', on: true });
     await ok('shape.drip', { id, op: 'set', drip: did, start: 0, speed: 0.03 });

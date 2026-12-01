@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using StudioEX.Bridge.Net;
 using UnityEngine;
@@ -245,10 +246,10 @@ namespace StudioEX.Bridge.Api
         private static readonly List<Vector3> _dp = new List<Vector3>(), _dn = new List<Vector3>(), _bp = new List<Vector3>(), _bn = new List<Vector3>();
         private static readonly List<int> _df = new List<int>();
 
-        // across a streak: where each of its five points sits (an angle round the top), and how much liquid is there —
-        // full in the middle, thin at the edges, so it's densest and darkest along its middle and fades out to the sides
+        // across a streak: where each of its five points sits (an angle round the top), and how far from the middle (the
+        // shader makes a coloured liquid thickest along the middle, a clear one see-through there with darker edges)
         private static readonly float[] SecAngle = { -1.35f, -0.7f, 0f, 0.7f, 1.35f };
-        private static readonly float[] SecWet = { 0.08f, 0.7f, 1f, 0.7f, 0.08f };
+        private static readonly float[] SecAcross = { 1f, 0.52f, 0f, 0.52f, 1f };
         private const int SecN = 5;
 
         /// <summary>A rounded section of a streak: five points round its top, lying on the surface at the edges.</summary>
@@ -261,7 +262,7 @@ namespace StudioEX.Bridge.Api
                 float sx = Mathf.Sin(th), cy = Mathf.Cos(th);
                 vs.Add(a + n * (lift + cy * r * 0.55f) + side * (sx * r));
                 ns.Add((side * sx + n * cy * 0.9f).normalized);
-                cs.Add(new Color(1, 1, 1, wet * SecWet[k]));
+                cs.Add(new Color(1, 1, SecAcross[k], wet));
             }
         }
 
@@ -525,10 +526,11 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>
-        /// {id, op, …}: add {path?, at:[x,y,z], from?:[x,y,z]} (where a ray hits; the picked liquid) · set {drip, length?,
-        /// width?, speed?, start?} · size {length?, width?} (the next drips' size) · delete {drip} · clear · run {amount, drag?} ·
-        /// flow {on} · restart (every drip starts again at the playhead) · path {drip} (tests: its points now). → the
-        /// state (path: the points). One undo step each (a slider drag: one).
+        /// {id, op, …}: add {path?, at:[x,y,z], from?:[x,y,z]} (where a ray hits; the picked liquid) · set {drip or drips:[…],
+        /// length?, width?, speed?, start?, layer?} · size {length?, width?} (the next drips' size) · delete {drip or drips} ·
+        /// clear · run {amount, drag?} · flow {on} · restart (every drip starts again at the playhead) · mark {drips} (shown
+        /// in Studio's view, not an edit) · path {drip} (tests: its points now). → the state (path: the points). One undo
+        /// step each (a slider drag: one).
         /// </summary>
         private static object DripCommand(Dictionary<string, object> a)
         {
@@ -536,6 +538,22 @@ namespace StudioEX.Bridge.Api
             var cs = ShapeOf(owner, true);
             string op = a.GetString("op") ?? "";
             Drip D0() => cs.Drips.FirstOrDefault(x => x.Id == a.GetInt("drip", -1)) ?? throw new BridgeException("No such drip");
+            // the drips asked about: {drips:[ids]} (those still there), or {drip}
+            List<Drip> Ds()
+            {
+                if (!a.Has("drips")) return new List<Drip> { D0() };
+                var want = new HashSet<int>(a.GetList("drips").Select(x => Convert.ToInt32(x, CultureInfo.InvariantCulture)));
+                var found = cs.Drips.Where(x => want.Contains(x.Id)).ToList();
+                if (found.Count == 0) throw new BridgeException("No such drip");
+                return found;
+            }
+            if (op == "mark")
+            {
+                var ids = a.Has("drips") ? new HashSet<int>(a.GetList("drips").Select(x => Convert.ToInt32(x, CultureInfo.InvariantCulture))) : new HashSet<int>();
+                if (ids.Count == 0) _dripMarks.Remove(owner);
+                else _dripMarks[owner] = ids;
+                return Instance.State(a);
+            }
             float now = TimelineApi.Available ? TimelineApi.PlaybackTime() : 0f;
             if (op == "path")
             {
@@ -585,12 +603,18 @@ namespace StudioEX.Bridge.Api
                     }
                 case "set":
                     {
-                        var d = D0();
-                        if (a.Has("length")) d.Length = Mathf.Clamp(a.GetFloat("length"), 0.005f, 1f);
-                        if (a.Has("width")) d.Width = Mathf.Clamp(a.GetFloat("width"), 0.001f, 0.03f);
-                        if (a.Has("speed")) d.Speed = Mathf.Clamp(a.GetFloat("speed"), 0.002f, 1f);
-                        if (a.Has("start")) d.Start = a.GetFloat("start");
-                        label = "Drip";
+                        var list = Ds();
+                        int layer = a.Has("layer") ? a.GetInt("layer", -1) : -1;
+                        if (layer >= 0 && !cs.WetLayers.Any(l => l.Id == layer)) throw new BridgeException("No such liquid");
+                        foreach (var d in list)
+                        {
+                            if (a.Has("length")) d.Length = Mathf.Clamp(a.GetFloat("length"), 0.005f, 1f);
+                            if (a.Has("width")) d.Width = Mathf.Clamp(a.GetFloat("width"), 0.001f, 0.03f);
+                            if (a.Has("speed")) d.Speed = Mathf.Clamp(a.GetFloat("speed"), 0.002f, 1f);
+                            if (a.Has("start")) d.Start = a.GetFloat("start");
+                            if (layer >= 0) d.Layer = layer;
+                        }
+                        label = list.Count > 1 ? "Drips" : "Drip";
                         break;
                     }
                 case "size":
@@ -599,9 +623,12 @@ namespace StudioEX.Bridge.Api
                     label = "Drip size";
                     break;
                 case "delete":
-                    cs.Drips.Remove(D0());
-                    label = "Delete a drip";
-                    break;
+                    {
+                        var list = Ds();
+                        foreach (var d in list) cs.Drips.Remove(d);
+                        label = list.Count > 1 ? "Delete drips" : "Delete a drip";
+                        break;
+                    }
                 case "clear":
                     cs.Drips.Clear();
                     label = "Clear the drips";
@@ -627,6 +654,79 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>Drips for the state: id, liquid, part (path), length, width, speed, start.</summary>
+        /// <summary>The drips picked in the list, per owner: shown in Studio's view (see DrawDripMarks).</summary>
+        private static readonly Dictionary<Component, HashSet<int>> _dripMarks = new Dictionary<Component, HashSet<int>>();
+
+        private static Material _markMat;
+
+        /// <summary>
+        /// The drips picked in the Wet page's list, outlined in Studio's own view (never a render or still): the whole way
+        /// each will run, and a ring where it starts that shows through whatever's in front, so it can be found.
+        /// </summary>
+        private static void DrawDripMarks(Camera cam)
+        {
+            if (_dripMarks.Count == 0) return;
+            foreach (var k in _dripMarks.Keys.Where(k => k == null).ToList()) _dripMarks.Remove(k);
+            if (_markMat == null)
+            {
+                _markMat = new Material(Shader.Find("Hidden/Internal-Colored")) { hideFlags = HideFlags.HideAndDontSave };
+                _markMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                _markMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                _markMat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+                _markMat.SetInt("_ZWrite", 0);
+                _markMat.SetInt("_ZTest", (int)UnityEngine.Rendering.CompareFunction.Always);
+            }
+            var eye = cam.transform.position;
+            var accent = new Color(1f, 0.62f, 0.2f, 1f);
+            foreach (var kv in _dripMarks)
+            {
+                var owner = kv.Key;
+                var cs = ShapeOf(owner, false);
+                if (cs == null) continue;
+                foreach (var d in cs.Drips)
+                {
+                    if (!kv.Value.Contains(d.Id)) continue;
+                    var r = Renderers(owner).FirstOrDefault(x => KeyOf(owner, x, Kind(owner, x.transform)) == d.Key);
+                    if (r == null || !Shown(r)) continue;
+                    Part p;
+                    try { p = PartOf(owner, r); } catch { continue; }
+                    Pose(p);
+                    DripPath(p, d, d.Length, _dp, _dn);
+                    if (_dp.Count < 1) continue;
+                    _markMat.SetPass(0);
+                    GL.PushMatrix();
+                    GL.MultMatrix(Matrix4x4.identity);
+                    // the way it runs: a line just off the surface
+                    GL.Begin(GL.LINES);
+                    for (int i = 1; i < _dp.Count; i++)
+                    {
+                        var a0 = _dp[i - 1] + _dn[i - 1] * 0.003f;
+                        var b0 = _dp[i] + _dn[i] * 0.003f;
+                        GL.Color(new Color(accent.r, accent.g, accent.b, 0.9f));
+                        GL.Vertex(a0);
+                        GL.Vertex(b0);
+                    }
+                    GL.End();
+                    // a ring where it starts, facing the camera
+                    var c = _dp[0];
+                    var f = (eye - c).normalized;
+                    var u = Vector3.Cross(f, Mathf.Abs(f.y) < 0.95f ? Vector3.up : Vector3.right).normalized;
+                    var v = Vector3.Cross(f, u);
+                    float rad = Mathf.Max(0.004f, d.Width * 1.4f) * Mathf.Max(1f, (eye - c).magnitude * 0.6f);
+                    GL.Begin(GL.LINES);
+                    GL.Color(accent);
+                    for (int k2 = 0; k2 < 24; k2++)
+                    {
+                        float t0 = k2 / 24f * Mathf.PI * 2f, t1 = (k2 + 1) / 24f * Mathf.PI * 2f;
+                        GL.Vertex(c + (u * Mathf.Cos(t0) + v * Mathf.Sin(t0)) * rad);
+                        GL.Vertex(c + (u * Mathf.Cos(t1) + v * Mathf.Sin(t1)) * rad);
+                    }
+                    GL.End();
+                    GL.PopMatrix();
+                }
+            }
+        }
+
         private static List<object> DripsOut(Component owner, CharaShape cs)
         {
             var paths = new Dictionary<string, string>();

@@ -610,8 +610,13 @@ export const TOPICS: Topic[] = [
             posed, around curves, until its length, a flat spot or an edge. <K>Shift</K>-click removes drips under the brush.
           </li>
           <li>
-            Each drip is a little different: its size and speed, the way it wanders and swells, the bead at its end and the droplets it
-            leaves behind. <b>New length</b> and <b>New width</b> set roughly how big new ones are; each can be changed after.
+            Each drip is a little different: its size and speed, the way it wanders and swells, the bead at its end and whether it splits.
+            <b>New length</b> and <b>New width</b> set roughly how big new ones are.
+          </li>
+          <li>
+            The list groups drips by the part they're on. Click a drip's number to pick it (<K>Ctrl</K> adds, <K>Shift</K> picks a run),
+            or a part's name to pick all of its drips: they're outlined in Studio, with a ring where each starts, and their length, width,
+            speed and liquid can be changed together, or they can be removed.
           </li>
           <li>
             With <b>Run down over time</b>, a drip starts at the playhead where it was placed and runs down at its own pace, in fits and

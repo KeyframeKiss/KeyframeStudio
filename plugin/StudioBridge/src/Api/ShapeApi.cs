@@ -1460,7 +1460,10 @@ namespace StudioEX.Bridge.Api
         private void PostRender(Camera cam)
         {
             bool select = Set.Mode == "select";
-            if (!_on || cam != Camera.main || cam.targetTexture != null || Time.captureFramerate > 0 || StillsApi.Capturing) return;
+            if (cam != Camera.main || cam.targetTexture != null || Time.captureFramerate > 0 || StillsApi.Capturing) return;
+            try { DrawDripMarks(cam); }
+            catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("drip marks: " + e.Message); }
+            if (!_on) return;
             try { if (Set.Tool != "wet") DrawMaskTint(cam); } // the wet tint is drawn with the wetness (see WetDraws)
             catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("sculpt mask tint: " + e.Message); }
             if (!Set.Wire && !select) return;

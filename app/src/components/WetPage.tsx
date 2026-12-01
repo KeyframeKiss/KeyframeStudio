@@ -3,7 +3,6 @@ import { bridge } from '../bridge/client';
 import { call, displayName, editTimeline, liveTime, toast, useStore } from '../state/store';
 import { ContextMenu } from './ContextMenu';
 import { ask } from './Dialogs';
-import { DragNumber } from './DragNumber';
 import { EmptyState, IconTile, NumRow, SwitchCard } from './EditorBits';
 import { Help } from './Help';
 import { Icon } from './Icon';
@@ -116,6 +115,11 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
   const [saved, setSaved] = useState<SavedLook[]>([]);
   const [lookMenu, setLookMenu] = useState<{ x: number; y: number; look: SavedLook } | null>(null);
   const drag = useRef<string | null>(null);
+  /** drips picked in the list (shown in Studio's view, edited together) */
+  const [pick, setPick] = useState<number[]>([]);
+  const anchor = useRef<number | null>(null);
+  /** which parts' drips are open in the list (unset: open while the list is short) */
+  const [openParts, setOpenParts] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (status === 'open') call<SavedLook[]>('store.list', { kind: 'liquids' }).then((r) => r && setSaved(r));
@@ -167,6 +171,15 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
     if (end) drag.current = null;
   };
 
+  // the picked drips that are still there, outlined in Studio's view
+  const dripIds = (st?.drips ?? []).map((d) => d.id).join(',');
+  const picked = pick.filter((x) => (st?.drips ?? []).some((d) => d.id === x));
+  const pickedKey = picked.join(',');
+  useEffect(() => {
+    if (status !== 'open') return;
+    bridge.request('shape.drip', { id, op: 'mark', drips: picked }).catch(() => {});
+  }, [pickedKey, dripIds, id, status]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (error) return <EmptyState title="Wetness isn't available">{error}</EmptyState>;
   if (!st) return <div className="empty">Reading the parts…</div>;
 
@@ -199,6 +212,42 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
     void wet({ op: 'clear', all: true });
   };
   const liquidOf = (lid: number) => liquids.find((l) => l.id === lid);
+  // the drips by the part they're on (in the parts' order), each numbered by when it was made
+  const numberOf = (did: number) => drips.findIndex((d) => d.id === did) + 1;
+  const dripGroups: { key: string; name: string; drips: Drip[] }[] = [];
+  for (const d of drips) {
+    const key = d.part ?? '';
+    let g = dripGroups.find((x) => x.key === key);
+    if (!g) dripGroups.push((g = { key, name: d.part ? names.get(d.part) ?? 'A part' : 'Parts not shown', drips: [] }));
+    g.drips.push(d);
+  }
+  const order = (k: string) => {
+    const i = all.findIndex((p) => p.path === k);
+    return i < 0 ? 1e9 : i;
+  };
+  dripGroups.sort((x, y) => order(x.key) - order(y.key));
+  const first = drips.find((d) => d.id === picked[0]);
+  const pickDrip = (did: number, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
+    if (e.shiftKey && anchor.current != null) {
+      // a run, in the list's order
+      const flat = dripGroups.flatMap((g) => g.drips.map((d) => d.id));
+      const i0 = flat.indexOf(anchor.current), i1 = flat.indexOf(did);
+      if (i0 >= 0 && i1 >= 0) {
+        const run = flat.slice(Math.min(i0, i1), Math.max(i0, i1) + 1);
+        setPick([...new Set([...(e.ctrlKey || e.metaKey ? picked : []), ...run])]);
+        return;
+      }
+    }
+    anchor.current = did;
+    if (e.ctrlKey || e.metaKey) setPick(picked.includes(did) ? picked.filter((x) => x !== did) : [...picked, did]);
+    else setPick(picked.length === 1 && picked[0] === did ? [] : [did]);
+  };
+  const pickGroup = (list: Drip[], add: boolean) => {
+    const ids = list.map((d) => d.id);
+    const allIn = ids.every((x) => picked.includes(x));
+    if (add) setPick(allIn ? picked.filter((x) => !ids.includes(x)) : [...new Set([...picked, ...ids])]);
+    else setPick(allIn && picked.length === ids.length ? [] : ids);
+  };
   const dot = (l: { color: string; opacity: number } | undefined) => (l && l.opacity >= 0.2 ? { cls: '', style: { background: l.color } } : { cls: 'clear', style: undefined });
 
   return (
@@ -422,7 +471,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
             <section className="pe-card sculpt-panel" aria-label="Drips">
               <div className="sculpt-panel-head">
                 <b>Drips</b>
-                <Help text="Pick the Drip brush and click on the character: a drip of the picked liquid starts there and runs down the surface as the character is posed, around curves, until its length, a flat spot or an edge. Each is a little different (size, speed, the way it wanders, droplets left behind). With Run down over time, drips start at the playhead where they were placed and run down at their own pace, in fits and starts." />
+                <Help text="Pick the Drip brush and click on the character: a drip of the picked liquid starts there and runs down the surface as the character is posed, around curves, until its length, a flat spot or an edge. Each is a little different (size, speed, the way it wanders, whether it splits). Click drips in the list to pick them: they're outlined in Studio and can be changed together. With Run down over time, drips start at the playhead where they were placed and run down at their own pace, in fits and starts." />
                 <span className="spacer" />
                 <button className="btn small solid" disabled={!drips.length} title="Every drip starts running again at the playhead" onClick={() => void drip({ op: 'restart' })}>
                   Start again here
@@ -459,31 +508,91 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
               </div>
               {drips.length ? (
                 <div className="wet-drips">
-                  <div className="wet-drip head" aria-hidden>
-                    <span />
-                    <span>Length cm</span>
-                    <span>Width mm</span>
-                    <span>Speed cm/s</span>
-                    <span />
-                  </div>
-                  {drips.map((d, i) => {
-                    const lq = liquidOf(d.layer);
+                  {dripGroups.map((g) => {
+                    const isOpen = openParts[g.key] ?? drips.length <= 30;
+                    const allOn = g.drips.every((d) => picked.includes(d.id));
+                    const lqs = [...new Set(g.drips.map((d) => d.layer))].map(liquidOf);
                     return (
-                      <div key={d.id} className="wet-drip">
-                        <span title={`${lq?.name ?? 'A liquid'} · ${d.part ? names.get(d.part) ?? d.part : 'its part isn’t shown'}`}>
-                          <i className={`sculpt-mask-dot ${dot(lq).cls}`} style={dot(lq).style} />
-                          {i + 1}
-                          <small> · {d.part ? names.get(d.part) ?? 'a part' : 'hidden'}</small>
-                        </span>
-                        <DragNumber title="Length (cm)" value={d.length * 100} step={0.5} digits={1} min={0.5} max={100} width={62} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, length: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, length: v / 100 }, true)} />
-                        <DragNumber title="Width (mm)" value={d.width * 1000} step={0.2} digits={1} min={1} max={30} width={62} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, width: v / 1000 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, width: v / 1000 }, true)} />
-                        <DragNumber title="Speed (cm a second, with Run down over time)" value={d.speed * 100} step={0.2} digits={1} min={0.2} max={100} width={62} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, speed: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, speed: v / 100 }, true)} />
-                        <button className="btn icon" title="Remove this drip" aria-label="Remove this drip" onClick={() => void drip({ op: 'delete', drip: d.id })}>
-                          <Icon name="close" size={11} />
-                        </button>
+                      <div key={g.key} className="wet-drip-group">
+                        <div className={`wet-drip-group-head ${allOn ? 'on' : ''}`}>
+                          <button className="btn icon" aria-expanded={isOpen} title={isOpen ? 'Fold' : 'Unfold'} aria-label={isOpen ? 'Fold' : 'Unfold'} onClick={() => setOpenParts({ ...openParts, [g.key]: !isOpen })}>
+                            <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={11} />
+                          </button>
+                          <button className="wet-drip-group-name" title="Pick all of these (Ctrl: add them)" onClick={(e) => pickGroup(g.drips, e.ctrlKey || e.metaKey || e.shiftKey)}>
+                            <span className="wet-drip-dots">
+                              {lqs.map((l, k) => (
+                                <i key={k} className={`sculpt-mask-dot ${dot(l).cls}`} style={dot(l).style} />
+                              ))}
+                            </span>
+                            <span className="wet-drip-group-title">{g.name}</span>
+                            <span className="count">{g.drips.length}</span>
+                          </button>
+                        </div>
+                        {isOpen && (
+                          <div className="wet-drip-chips" role="listbox" aria-multiselectable aria-label={`Drips on ${g.name}`}>
+                            {g.drips.map((d) => {
+                              const l = liquidOf(d.layer);
+                              const on = picked.includes(d.id);
+                              return (
+                                <button
+                                  key={d.id}
+                                  role="option"
+                                  aria-selected={on}
+                                  className={`wet-drip-chip ${on ? 'on' : ''}`}
+                                  title={`Drip ${numberOf(d.id)} · ${l?.name ?? 'a liquid'} · ${(d.length * 100).toFixed(1)} cm\nClick: pick it (shown in Studio) · Ctrl: add or take out · Shift: a run of them`}
+                                  onClick={(e) => pickDrip(d.id, e)}
+                                >
+                                  <i className={`sculpt-mask-dot ${dot(l).cls}`} style={dot(l).style} />
+                                  {numberOf(d.id)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
+                  {picked.length > 0 && first && (
+                    <div className="wet-drip-edit" aria-label="Picked drips">
+                      <div className="wet-drip-edit-head">
+                        <div className="ed-title">
+                          <b>{picked.length === 1 ? `Drip ${numberOf(first.id)}` : `${picked.length} drips`}</b>
+                          <span className="sub">
+                            {picked.length === 1
+                              ? `${liquidOf(first.layer)?.name ?? 'A liquid'} · ${first.part ? names.get(first.part) ?? 'a part' : 'its part isn’t shown'}`
+                              : 'A change here sets it on all of them'}
+                          </span>
+                        </div>
+                        <span className="spacer" />
+                        <button className="btn small solid" title="Take these drips away" onClick={() => void drip({ op: 'delete', drips: picked }).then(() => setPick([]))}>
+                          Remove
+                        </button>
+                        <button className="btn icon" title="Unpick" aria-label="Unpick" onClick={() => setPick([])}>
+                          <Icon name="close" size={11} />
+                        </button>
+                      </div>
+                      <NumRow label="Length" value={Math.round(first.length * 1000) / 10} min={0.5} max={100} step={0.5} digits={1} unit=" cm" limit={[1, 50]} onChange={(v) => dragged(drip, { op: 'set', drips: picked, length: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drips: picked, length: v / 100 }, true)} />
+                      <NumRow label="Width" value={Math.round(first.width * 10000) / 10} min={1} max={30} step={0.2} digits={1} unit=" mm" limit={[1, 20]} onChange={(v) => dragged(drip, { op: 'set', drips: picked, width: v / 1000 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drips: picked, width: v / 1000 }, true)} />
+                      <NumRow label="Speed" help="How fast it runs down, with Run down over time on." value={Math.round(first.speed * 1000) / 10} min={0.2} max={100} step={0.2} digits={1} unit=" cm/s" limit={[0.2, 20]} numWidth={78} onChange={(v) => dragged(drip, { op: 'set', drips: picked, speed: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drips: picked, speed: v / 100 }, true)} />
+                      {liquids.length > 1 && (
+                        <div className="fx-row">
+                          <label>Liquid</label>
+                          <span className="wet-presets">
+                            {liquids.map((l) => {
+                              const same = picked.every((x) => drips.find((d) => d.id === x)?.layer === l.id);
+                              return (
+                                <button key={l.id} className={`wet-preset ${same ? 'on' : ''}`} aria-pressed={same} title={`Make ${picked.length === 1 ? 'it' : 'them'} ${l.name}`} onClick={() => void drip({ op: 'set', drips: picked, layer: l.id })}>
+                                  <i className={`sculpt-mask-dot ${dot(l).cls}`} style={dot(l).style} />
+                                  {l.name}
+                                </button>
+                              );
+                            })}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {!picked.length && <p className="sculpt-empty wet-drips-hint">Click a drip to pick it: it’s outlined in Studio, and you can change or remove it here. Click a part’s name to pick all its drips.</p>}
                 </div>
               ) : (
                 <p className="sculpt-empty wet-drips-empty">No drips yet. Pick the Drip brush, turn on Painting and click on the character in Studio.</p>

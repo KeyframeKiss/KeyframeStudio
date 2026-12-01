@@ -145,6 +145,8 @@ export function RangeNumber(props: {
   onChange: (v: number) => void;
   onCommit?: (v: number) => void;
   onDoubleClick?: () => void;
+  /** the number box's width in px (64 by default) */
+  numWidth?: number;
 }) {
   const { value, min, max, step } = props;
   const digits = props.digits ?? digitsFor(step);
@@ -176,7 +178,7 @@ export function RangeNumber(props: {
         unit={props.unit}
         min={lo}
         max={hi}
-        width={64}
+        width={props.numWidth ?? 64}
         disabled={props.disabled}
         format={props.format}
         parse={props.parse}

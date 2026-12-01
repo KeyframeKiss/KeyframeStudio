@@ -71,7 +71,7 @@ export function StatusChip(props: { icon?: string; children: ReactNode; action?:
 }
 
 /** A labelled slider row (label with its "?", the slider and its number, room for tools on the right). */
-export function NumRow(props: { label: string; help?: string; value: number; min: number; max: number; step: number; digits?: number; unit?: string; limit?: [number, number]; tools?: ReactNode; onChange: (v: number) => void; onCommit?: (v: number) => void }) {
+export function NumRow(props: { label: string; help?: string; value: number; min: number; max: number; step: number; digits?: number; unit?: string; limit?: [number, number]; tools?: ReactNode; numWidth?: number; onChange: (v: number) => void; onCommit?: (v: number) => void }) {
   return (
     <div className="fx-row">
       <label>
@@ -79,7 +79,7 @@ export function NumRow(props: { label: string; help?: string; value: number; min
         {props.help && <Help text={props.help} />}
       </label>
       <span className="fx-slider">
-        <RangeNumber value={props.value} min={props.min} max={props.max} step={props.step} digits={props.digits} unit={props.unit} limit={props.limit} label={props.label} onChange={props.onChange} onCommit={props.onCommit} />
+        <RangeNumber value={props.value} min={props.min} max={props.max} step={props.step} digits={props.digits} unit={props.unit} limit={props.limit} label={props.label} numWidth={props.numWidth} onChange={props.onChange} onCommit={props.onCommit} />
       </span>
       {props.tools ?? <span className="fx-tools" />}
     </div>
