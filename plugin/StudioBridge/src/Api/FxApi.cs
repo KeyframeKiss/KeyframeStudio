@@ -595,12 +595,13 @@ namespace StudioEX.Bridge.Api
                     n++;
                     L.Count = n;
                     _wtLights = n;
-                    var draws = ShapeApi.WetDraws(surface, L);
+                    var draws = ShapeApi.WetDraws(surface, L, _cam);
                     if (Shaders.TryGetValue("Hidden/KeyframeStudio/WetRibbon", out var ribbon) && ribbon != null && ribbon.isSupported) ShapeApi.DripDraws(ribbon, L, draws);
                     if (draws.Count == 0) return;
-                    // darker first, then the liquid's colour, then the gloss — per draw, so a later liquid lies on top
+                    // darker first, then the liquid's colour, then the gloss — per draw, so a later liquid lies on top (and
+                    // while it's being painted, its tint)
                     foreach (var d in draws)
-                        for (int pass = 0; pass < 3; pass++)
+                        for (int pass = 0; pass < (d.Tint ? 4 : 3); pass++)
                         {
                             if (d.R != null) _wtCb.DrawRenderer(d.R, d.M, d.Sub, pass);
                             else if (d.Mesh != null) _wtCb.DrawMesh(d.Mesh, Matrix4x4.identity, d.M, d.Sub, pass);

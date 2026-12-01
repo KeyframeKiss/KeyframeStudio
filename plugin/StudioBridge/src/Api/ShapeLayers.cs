@@ -281,7 +281,7 @@ namespace StudioEX.Bridge.Api
                         { "shown", Shown(r) }, { "readable", Readable(m) }, { "edited", edited }, { "slot", SlotOf(cha, r.transform, kind) },
                         { "subdiv", d?.Subdiv ?? 0 }, { "smooth", d?.SubSmooth ?? true },
                         { "masked", d?.MaskedCount() ?? 0 },
-                        { "wet", d?.WetCount() ?? 0 },
+                        { "wet", WetShareOf(cha, r, d) },
                         { "layers", edited ? d.Delta.Keys.Concat(d.Follow.Keys).Distinct().Where(k => NonZero(d.Delta.TryGetValue(k, out var x) ? x : null) || NonZero(d.Follow.TryGetValue(k, out var y) ? y : null)).Select(k => (object)k).ToList() : new List<object>() },
                     });
                 }
@@ -385,7 +385,7 @@ namespace StudioEX.Bridge.Api
                 PaintWet(aim.Part, aim.Point, radius, brush == "dry" ? -Mathf.Abs(amount) : Mathf.Abs(amount), brush == "soften", a.Has("mirror") ? a.GetBool("mirror") : Set.Mirror);
                 Push(cha, before, "Wetness", a.GetString("drag"));
                 Changed(cha);
-                return new Dictionary<string, object> { { "hit", true }, { "path", PathOf(cha, aim.Part.Renderer) }, { "kind", aim.Part.Kind }, { "wet", aim.Part.Data?.WetCount() ?? 0 } };
+                return new Dictionary<string, object> { { "hit", true }, { "path", PathOf(cha, aim.Part.Renderer) }, { "kind", aim.Part.Kind }, { "wet", WetShare(aim.Part, aim.Part.Data) } };
             }
             if (brush == "mask")
             {

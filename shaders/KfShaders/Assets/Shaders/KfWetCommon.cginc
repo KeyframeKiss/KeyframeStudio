@@ -1,13 +1,18 @@
 // Wetness, drawn during the camera's own render (after the solid things, against the real depth: whatever is in front
 // hides it): three passes over each wet part — darker (multiplied), the liquid's own colour (blended in by how opaque it
-// is, lit by the lights), then the gloss and the mirrored sky (added). Wetness comes per vertex (KF_WET_BUFFER: a buffer
-// by vertex number; else the vertex colour's alpha, for drip streaks).
+// is, lit by the lights), then the gloss and the mirrored sky (added); while it's being painted, a tint. Painted wetness
+// (KF_WET_TEX) comes from a texture with a small square per triangle: which triangle is being drawn, and where on it the
+// point is (from the part's points at rest), give the place in it. Drip streaks have it in the vertex colour's alpha.
 #ifndef KF_WET_COMMON
 #define KF_WET_COMMON
 #include "UnityCG.cginc"
 
-#ifdef KF_WET_BUFFER
-StructuredBuffer<float> _KfWet;
+#ifdef KF_WET_TEX
+sampler2D _KfWetTex;
+float4 _KfWetTexSize;            // xy 1 / its size, z this sub-mesh's first triangle
+StructuredBuffer<float3> _KfRest; // each point at rest
+StructuredBuffer<float4> _KfTri;  // per triangle: two rows giving where on it a point at rest is, then its square (x, y, size)
+float4 _KfWetTint;
 #endif
 float _KfWetAmount;
 float4 _KfWetColor;   // rgb the liquid's colour, a how opaque (0 clear like water … 1 thick like paint)
@@ -30,9 +35,10 @@ struct v2f
     float3 wp : TEXCOORD1;
     float wet : TEXCOORD2;
     float shade : TEXCOORD3; // a drip's soft shadow on the surface around it (only darkens)
+    float3 rest : TEXCOORD4; // painted: the point at rest
 };
 
-#ifdef KF_WET_BUFFER
+#ifdef KF_WET_TEX
 v2f vert(appdata v, uint id : SV_VertexID)
 #else
 v2f vert(appdata v)
@@ -41,23 +47,39 @@ v2f vert(appdata v)
     v2f o;
     o.n = UnityObjectToWorldNormal(v.normal);
     o.wp = mul(unity_ObjectToWorld, v.vertex).xyz;
-#ifdef KF_WET_BUFFER
+#ifdef KF_WET_TEX
     o.pos = UnityObjectToClipPos(v.vertex);
+    o.rest = _KfRest[id];
+    o.wet = _KfWetAmount;
+    o.shade = 0;
 #else
     // a drip lies on a curved surface: drawn a few millimetres nearer along the line of sight (the same place on
     // screen), so the surface under it never cuts it, while anything really in front still hides it
     float3 toEye = _WorldSpaceCameraPos - o.wp;
     o.pos = mul(UNITY_MATRIX_VP, float4(o.wp + normalize(toEye) * min(0.004, length(toEye) * 0.002), 1));
-#endif
-#ifdef KF_WET_BUFFER
-    o.wet = _KfWet[id] * _KfWetAmount;
-    o.shade = 0;
-#else
+    o.rest = 0;
     o.wet = v.color.a * _KfWetAmount;
     o.shade = 1 - v.color.r;
 #endif
     return o;
 }
+
+#ifdef KF_WET_TEX
+// as painted (0..1): the triangle's square, at where on the triangle this is
+float WetRaw(v2f i, uint pid)
+{
+    uint t = ((uint)_KfWetTexSize.z + pid) * 3;
+    float4 r0 = _KfTri[t], r1 = _KfTri[t + 1], c = _KfTri[t + 2];
+    float u = saturate(dot(r0.xyz, i.rest) + r0.w), v = saturate(dot(r1.xyz, i.rest) + r1.w);
+    float2 tc = (c.xy + 0.5 + float2(u, v) * (c.z - 1)) * _KfWetTexSize.xy;
+    return tex2Dlod(_KfWetTex, float4(tc, 0, 0)).a;
+}
+#define KF_FRAG_ARGS v2f i, uint pid : SV_PrimitiveID, fixed facing : VFACE
+#define KF_WET saturate(smoothstep(0, 1, WetRaw(i, pid)) * i.wet)
+#else
+#define KF_FRAG_ARGS v2f i, fixed facing : VFACE
+#define KF_WET saturate(i.wet)
+#endif
 
 // the light from each of the lights, at a point facing n (wrap: a little light past the edge, like skin)
 float3 Lit(float3 n, float3 wp, out float3 spec, float3 V, float e)
@@ -98,9 +120,9 @@ void Surface(v2f i, fixed facing, out float3 n, out float3 V)
 }
 
 // pass 0: darker, where the liquid is clear (multiplied into the picture)
-float4 fragDarken(v2f i, fixed facing : VFACE) : SV_Target
+float4 fragDarken(KF_FRAG_ARGS) : SV_Target
 {
-    float wet = saturate(i.wet);
+    float wet = KF_WET;
     if (wet < 0.004) discard;
     if (i.shade > 0.5) { float s = 1 - 0.18 * wet; return float4(s, s, s, 1); }
     float f = 1 - _KfWetLook.y * wet * 0.7 * (1 - _KfWetColor.a);
@@ -108,9 +130,9 @@ float4 fragDarken(v2f i, fixed facing : VFACE) : SV_Target
 }
 
 // pass 1: the liquid's own colour, lit, as opaque as it is (blended over the picture)
-float4 fragColor(v2f i, fixed facing : VFACE) : SV_Target
+float4 fragColor(KF_FRAG_ARGS) : SV_Target
 {
-    float wet = saturate(i.wet);
+    float wet = KF_WET;
     float a = wet * _KfWetColor.a;
     if (a < 0.004 || i.shade > 0.5) discard;
     float3 n, V;
@@ -121,9 +143,9 @@ float4 fragColor(v2f i, fixed facing : VFACE) : SV_Target
 }
 
 // pass 2: the gloss — a tight highlight from each light, and the sky mirrored, more at grazing angles (added)
-float4 fragGloss(v2f i, fixed facing : VFACE) : SV_Target
+float4 fragGloss(KF_FRAG_ARGS) : SV_Target
 {
-    float wet = saturate(i.wet);
+    float wet = KF_WET;
     if (wet < 0.004 || i.shade > 0.5) discard;
     float3 n, V;
     Surface(i, facing, n, V);
@@ -137,4 +159,14 @@ float4 fragGloss(v2f i, fixed facing : VFACE) : SV_Target
     float3 env = float3(0.92, 0.95, 1.0) * pow(sky, lerp(1.5, 12, gloss)) * fres;
     return float4((spec + env * 0.75) * gloss * wet, 1);
 }
+
+#ifdef KF_WET_TEX
+// pass 3, while it's being painted: the wet areas tinted (blended over the picture)
+float4 fragTint(KF_FRAG_ARGS) : SV_Target
+{
+    float a = smoothstep(0, 1, WetRaw(i, pid)) * _KfWetTint.a;
+    if (a < 0.004) discard;
+    return float4(_KfWetTint.rgb, a);
+}
+#endif
 #endif

@@ -92,7 +92,10 @@ namespace StudioEX.Bridge.Api
             public int Subdiv;            // levels of subdivision (0: the game's own points)
             public Dictionary<int, float[]> Masks = new Dictionary<int, float[]>(); // per mask: how protected each point is (1: not touched)
             public bool SubSmooth = true; // new points follow the surface's curve
-            public Dictionary<int, float[]> Wets = new Dictionary<int, float[]>(); // per liquid: how wet each point is (0..1)
+            public Dictionary<int, WetMap> Wets = new Dictionary<int, WetMap>(); // per liquid: how wet, a texture over the part
+            public Dictionary<int, float[]> WetsOld = new Dictionary<int, float[]>(); // loaded from before textures: per point, made a texture when the part is read
+            [NonSerialized] public long WetKey = -1;
+            [NonSerialized] public double WetPct;
             // worked out from Masks (see MaskOf / TintOf), not saved
             [NonSerialized] public float[] Mask;
             [NonSerialized] public float[] TintA;
@@ -108,13 +111,14 @@ namespace StudioEX.Bridge.Api
                 o.Subdiv = Subdiv;
                 o.SubSmooth = SubSmooth;
                 foreach (var kv in Masks) o.Masks[kv.Key] = (float[])kv.Value.Clone();
-                foreach (var kv in Wets) o.Wets[kv.Key] = (float[])kv.Value.Clone();
+                // the textures are shared until either side changes one (see WetMapOf)
+                foreach (var kv in Wets) { if (kv.Value == null) continue; kv.Value.Frozen = true; o.Wets[kv.Key] = kv.Value; }
+                foreach (var kv in WetsOld) o.WetsOld[kv.Key] = (float[])kv.Value.Clone();
                 return o;
             }
             public bool Any() => Delta.Values.Any(NonZero) || Follow.Values.Any(NonZero) || Hidden.Count > 0 || Subdiv > 0;
             public bool AnyMask() => Masks.Values.Any(m => m != null && m.Any(x => x > 0f));
-            public bool AnyWet() => Wets.Values.Any(w => w != null && w.Any(x => x > 0f));
-            public int WetCount() => Wets.Count == 0 ? 0 : Enumerable.Range(0, Vertices).Count(i => Wets.Values.Any(w => w != null && i < w.Length && w[i] > 0.01f));
+            public bool AnyWet() => Wets.Values.Any(w => w != null && w.Any()) || WetsOld.Values.Any(w => w != null && w.Any(x => x > 0f));
             /// <summary>Points masked by any mask (more than a trace).</summary>
             public int MaskedCount() => Masks.Count == 0 ? 0 : Enumerable.Range(0, Vertices).Count(i => Masks.Values.Any(m => m != null && i < m.Length && m[i] > 0.01f));
         }
@@ -1457,7 +1461,7 @@ namespace StudioEX.Bridge.Api
         {
             bool select = Set.Mode == "select";
             if (!_on || cam != Camera.main || cam.targetTexture != null || Time.captureFramerate > 0 || StillsApi.Capturing) return;
-            try { if (Set.Tool == "wet") DrawWetTint(cam); else DrawMaskTint(cam); }
+            try { if (Set.Tool != "wet") DrawMaskTint(cam); } // the wet tint is drawn with the wetness (see WetDraws)
             catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("sculpt mask tint: " + e.Message); }
             if (!Set.Wire && !select) return;
             var p = select && _selPart != null && _selPart.Renderer != null ? _selPart : _stroke?.Part ?? _hover?.Part;

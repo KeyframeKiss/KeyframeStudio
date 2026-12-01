@@ -570,7 +570,7 @@ export default async function (t) {
     check('an unknown tool or wet brush is refused', !(await req('shape.brush', { tool: 'paint' })).ok && !(await req('shape.brush', { wetBrush: 'soak' })).ok);
     const w = await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'wet', radius: 0.05, strength: 1, mirror: false });
     const n1 = await wetOf();
-    check('the wet brush makes points wet (and moves nothing)', w.hit && n1 > 5 && !(await state()).parts.find((q) => q.path === body.path).edited, String(n1));
+    check('the wet brush wets some of the part (and moves nothing)', w.hit && n1 > 0 && n1 < 50 && !(await state()).parts.find((q) => q.path === body.path).edited, String(n1));
     const water = await active();
     check('the first stroke makes a liquid: clear water', water?.name === 'Water' && water.opacity === 0, JSON.stringify(water));
     await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'wet', radius: 0.05, strength: 1, mirror: true });
@@ -582,7 +582,7 @@ export default async function (t) {
     for (let k = 0; k < 4; k++) await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'dry', radius: 0.1, strength: 1, mirror: false });
     check('the dry brush takes it off', (await wetOf()) < n1, String(await wetOf()));
     const fill = await ok('shape.wet', { id, op: 'fill', path: body.path });
-    check('cover a whole part', fill.parts.find((q) => q.path === body.path).wet >= body.vertices * 0.99);
+    check('cover a whole part', fill.parts.find((q) => q.path === body.path).wet >= 99, String(fill.parts.find((q) => q.path === body.path).wet));
     check('fill needs a part', !(await req('shape.wet', { id, op: 'fill' })).ok);
     // drawn during the camera's own render
     await t.sleep(600);
@@ -617,7 +617,18 @@ export default async function (t) {
     await ok('shape.wet', { id, op: 'clear', path: body.path, all: true });
     check('… or every liquid', (await wetOf()) === 0);
     await ok('undo');
-    check('undo brings it back', (await wetOf()) > 0);
+    const back = await wetOf();
+    check('undo brings it back', back > 0);
+    // more points on the part: the wetness stays where it was (moved to the new triangles), and back again
+    await ok('shape.subdivide', { id, path: body.path, level: 1, smooth: true });
+    const sub = await wetOf();
+    check('subdivided: still as wet', Math.abs(sub - back) < back * 0.15, `${back} → ${sub}`);
+    await ok('shape.subdivide', { id, path: body.path, level: 0 });
+    const down = await wetOf();
+    check('… and back down', Math.abs(down - back) < back * 0.15 && (await state()).parts.find((q) => q.path === body.path).subdiv === 0, `${back} → ${down}`);
+    await ok('undo');
+    await ok('undo');
+    check('undo: the subdivision and its wetness', Math.abs((await wetOf()) - back) < 1e-6, String(await wetOf()));
     // a liquid's amount on the timeline
     await ok('timeline.seek', { t: 0 });
     await ok('shape.wet', { id, op: 'set', layer: water.id, amount: 0.5 });

@@ -21,7 +21,7 @@ namespace StudioEX.Bridge.Api
     internal sealed partial class ShapeApi
     {
         private const string DataKey = StudioBridgePlugin.GUID + ".sculpt";
-        private const int Version = 9;
+        private const int Version = 10;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void RegisterSaving()
@@ -312,12 +312,24 @@ namespace StudioEX.Bridge.Api
                         w.Write(mk.Count(v => v > 0f));
                         for (int i = 0; i < mk.Length; i++) if (mk[i] > 0f) { w.Write(i); w.Write(mk[i]); }
                     }
-                    // version 9: wetness, per liquid
-                    var wets = prefix == null ? kv.Value.Wets.Where(x => x.Value != null && liquids.Any(l => l.Id == x.Key) && x.Value.Any(v => v > 0f)).ToList() : new List<KeyValuePair<int, float[]>>();
-                    w.Write(wets.Count);
+                    // version 10: wetness, per liquid — a texture over the part (packed), or per point (from before, not yet read)
+                    var wets = prefix == null ? kv.Value.Wets.Where(x => x.Value != null && liquids.Any(l => l.Id == x.Key) && x.Value.Any()).ToList() : new List<KeyValuePair<int, WetMap>>();
+                    var olds = prefix == null ? kv.Value.WetsOld.Where(x => x.Value != null && !kv.Value.Wets.ContainsKey(x.Key) && liquids.Any(l => l.Id == x.Key) && x.Value.Any(v => v > 0f)).ToList() : new List<KeyValuePair<int, float[]>>();
+                    w.Write(wets.Count + olds.Count);
                     foreach (var x in wets)
                     {
                         w.Write(x.Key);
+                        w.Write((byte)1);
+                        w.Write(x.Value.W);
+                        w.Write(x.Value.H);
+                        var packed = PackBytes(x.Value.Data);
+                        w.Write(packed.Length);
+                        w.Write(packed);
+                    }
+                    foreach (var x in olds)
+                    {
+                        w.Write(x.Key);
+                        w.Write((byte)0);
                         w.Write(x.Value.Count(v => v > 0f));
                         for (int i = 0; i < x.Value.Length; i++) if (x.Value[i] > 0f) { w.Write(i); w.Write(x.Value[i]); }
                     }
@@ -479,10 +491,21 @@ namespace StudioEX.Bridge.Api
                         for (int k3 = 0; k3 < nwl; k3++)
                         {
                             int lid = r.ReadInt32();
+                            bool tex = version >= 10 && r.ReadByte() == 1;
+                            bool keep = cs.WetLayers.Any(l => l.Id == lid);
+                            if (tex)
+                            {
+                                int tw = r.ReadInt32(), th = r.ReadInt32();
+                                int len = r.ReadInt32();
+                                var packed = r.ReadBytes(len);
+                                if (tw < 1 || th < 1 || tw > 8192 || th > 8192) throw new Exception("a wetness texture of an odd size");
+                                if (keep) d.Wets[lid] = new WetMap(tw, th, Unpack(packed, tw * th));
+                                continue;
+                            }
                             int nw = r.ReadInt32();
                             var wt = new float[d.Vertices];
                             for (int k2 = 0; k2 < nw; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) wt[i] = v; }
-                            if (cs.WetLayers.Any(l => l.Id == lid)) d.Wets[lid] = wt;
+                            if (keep) d.WetsOld[lid] = wt;
                         }
                     }
                     else if (version >= 7)
@@ -490,7 +513,7 @@ namespace StudioEX.Bridge.Api
                         int nw = r.ReadInt32();
                         var wt = new float[d.Vertices];
                         for (int k2 = 0; k2 < nw; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) wt[i] = v; }
-                        if (nw > 0 && legacyWater >= 0) d.Wets[legacyWater] = wt;
+                        if (nw > 0 && legacyWater >= 0) d.WetsOld[legacyWater] = wt;
                     }
                     cs.Data[key] = d;
                 }

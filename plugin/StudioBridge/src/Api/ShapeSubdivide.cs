@@ -217,6 +217,7 @@ namespace StudioEX.Bridge.Api
             if (level == fromLevel && (level == 0 || smooth == fromSmooth)) return new Dictionary<string, object> { { "points", p.Base.Length } };
             if (level > 0 && PointsAt(game, level) > MaxPoints * 1.05f) throw new BridgeException("Too many points for one level more: Koikatsu's Unity holds at most 65,000 in a mesh");
             var before = Snap(owner);
+            int wetFrom = -1;
             var chainTo = level > 0 ? SubdividedOf(game, level, smooth) : null;
             if (d != null)
             {
@@ -249,22 +250,10 @@ namespace StudioEX.Bridge.Api
                     d.Masks[mid] = mk;
                 }
                 d.MaskStamp = d.TintStamp = -1;
-                foreach (var lid in d.Wets.Keys.ToList())
-                {
-                    // wetness the same way
-                    var wt = d.Wets[lid];
-                    if (wt == null) { d.Wets.Remove(lid); continue; }
-                    if (wt.Length > baseCount) Array.Resize(ref wt, baseCount);
-                    for (int s = down; s < level; s++)
-                    {
-                        var par = chainTo.Parents[s];
-                        var o = new float[wt.Length + par.Length];
-                        Array.Copy(wt, o, wt.Length);
-                        for (int k2 = 0; k2 < par.Length; k2++) o[wt.Length + k2] = (wt[par[k2][0]] + wt[par[k2][1]]) * 0.5f;
-                        wt = o;
-                    }
-                    d.Wets[lid] = wt;
-                }
+                // wetness: per point from before, made a texture first (moved to the new layout once the part is read again)
+                if (p.Data == d) UpgradeOldWet(p, d);
+                else { d.WetsOld.Clear(); d.Wets.Clear(); }
+                wetFrom = down;
                 var hidden = new HashSet<int>();
                 foreach (int h in d.Hidden)
                 {
@@ -286,8 +275,9 @@ namespace StudioEX.Bridge.Api
             Parts.Remove(r);
             Followers.Clear();
             var q = PartOf(owner, r);
+            if (wetFrom >= 0) ResampleWet(p, q, d, fromLevel, level, wetFrom);
             Build(q);
-            if (level == 0 && !d.Any()) cs.Data.Remove(key);
+            if (level == 0 && !d.Any() && !d.AnyMask() && !d.AnyWet()) cs.Data.Remove(key);
             Push(owner, before, level > fromLevel ? "Subdivide a part" : "Fewer points");
             Changed(owner);
             return new Dictionary<string, object> { { "points", q.Base.Length } };

@@ -45,7 +45,7 @@ interface Drip {
 interface State {
   on: boolean;
   settings: Settings;
-  parts?: (PartInfo & { wet: number })[];
+  parts?: (PartInfo & { wet: number /* share of its surface, 0..100 */ })[];
   wetLayers?: Liquid[];
   wetActive?: number;
   drips?: Drip[];
@@ -497,7 +497,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                   <div className="sculpt-panel-head">
                     <div className="ed-title">
                       <b>{names.get(only.path)}</b>
-                      <span className="sub">{only.wet ? `${only.wet.toLocaleString()} of ${only.vertices.toLocaleString()} points wet` : 'Dry'}</span>
+                      <span className="sub">{only.wet ? `${only.wet < 1 ? '<1' : Math.round(only.wet)}% wet` : 'Dry'}</span>
                     </div>
                     <span className="spacer" />
                     <button className="btn icon solid" title="Studio’s camera to this part" aria-label="Camera to this part" onClick={() => bridge.request('shape.focus', { id, path: only.path }).catch(fail)}>

@@ -1,4 +1,4 @@
-// Wetness on a painted part (wetness per vertex from a buffer, by vertex number). See KfWetCommon.cginc.
+// Wetness on a painted part (wetness from a texture with a square per triangle). See KfWetCommon.cginc.
 Shader "Hidden/KeyframeStudio/WetSurface"
 {
     Properties
@@ -6,6 +6,8 @@ Shader "Hidden/KeyframeStudio/WetSurface"
         _KfWetAmount ("", Float) = 1
         _KfWetColor ("", Color) = (1, 1, 1, 0)
         _KfWetLook ("", Vector) = (0.6, 0.35, 0, 0)
+        _KfWetTex ("", 2D) = "black" {}
+        _KfWetTint ("", Color) = (0.3, 0.75, 1, 0.45)
     }
     SubShader
     {
@@ -18,7 +20,7 @@ Shader "Hidden/KeyframeStudio/WetSurface"
             #pragma vertex vert
             #pragma fragment fragDarken
             #pragma target 4.5
-            #define KF_WET_BUFFER
+            #define KF_WET_TEX
             #include "KfWetCommon.cginc"
             ENDCG
         }
@@ -29,7 +31,7 @@ Shader "Hidden/KeyframeStudio/WetSurface"
             #pragma vertex vert
             #pragma fragment fragColor
             #pragma target 4.5
-            #define KF_WET_BUFFER
+            #define KF_WET_TEX
             #include "KfWetCommon.cginc"
             ENDCG
         }
@@ -40,7 +42,18 @@ Shader "Hidden/KeyframeStudio/WetSurface"
             #pragma vertex vert
             #pragma fragment fragGloss
             #pragma target 4.5
-            #define KF_WET_BUFFER
+            #define KF_WET_TEX
+            #include "KfWetCommon.cginc"
+            ENDCG
+        }
+        Pass
+        {
+            Blend SrcAlpha OneMinusSrcAlpha
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment fragTint
+            #pragma target 4.5
+            #define KF_WET_TEX
             #include "KfWetCommon.cginc"
             ENDCG
         }
