@@ -7,23 +7,52 @@ using UnityEngine;
 namespace StudioEX.Bridge.Api
 {
     /// <summary>
-    /// Character › Wet: wetness painted on a character's (or item's) parts with the sculpt brush in its "wet" tool —
-    /// how wet each point is, per part, saved with the sculpting — and the look it gets (amount, gloss, darkening).
+    /// Character › Wet: liquids painted on a character's (or item's) parts with the sculpt brush in its "wet" tool. Each
+    /// liquid is a layer — its colour, how see-through, gloss, darkening, and an amount that can be keyed — and each part
+    /// keeps how wet each point is, per layer, saved with the sculpting.
     /// </summary>
     internal sealed partial class ShapeApi
     {
-        /// <summary>How the wet areas look: one per character, the amount keyable.</summary>
-        internal sealed class WetLook
+        /// <summary>A liquid: what it looks like, and how much of it shows (keyable).</summary>
+        internal sealed class WetLayer
         {
-            public float Amount = 1f;   // all of it, fading the whole thing in or out (keyable)
-            public float Gloss = 0.6f;  // how shiny
-            public float Darken = 0.35f; // how much darker wet things get
-            public WetLook Clone() => (WetLook)MemberwiseClone();
-            public Dictionary<string, object> Out() => new Dictionary<string, object> { { "amount", (double)Amount }, { "gloss", (double)Gloss }, { "darken", (double)Darken } };
+            public int Id;
+            public string Name;
+            public Color32 Color = new Color32(255, 255, 255, 255);
+            public float Opacity;        // 0 clear like water … 1 thick like paint: its own colour shows this much
+            public float Gloss = 0.6f;   // how shiny
+            public float Darken = 0.35f; // how much darker what's under it gets (clear liquids)
+            public float Amount = 1f;    // all of it, fading in or out (keyable)
+            public bool Shown = true;
+            public WetLayer Clone() => (WetLayer)MemberwiseClone();
+            public Dictionary<string, object> Out(int parts) => new Dictionary<string, object>
+            {
+                { "id", Id }, { "name", Name }, { "color", Hex(Color) }, { "opacity", (double)Opacity }, { "gloss", (double)Gloss },
+                { "darken", (double)Darken }, { "amount", (double)Amount }, { "shown", Shown }, { "parts", parts },
+            };
         }
 
-        /// <summary>A part's wetness (made when first painted).</summary>
-        private static float[] WetOf(Part p, bool make)
+        /// <summary>The liquid being painted (made — water — and picked when there's none).</summary>
+        private static WetLayer ActiveWet(CharaShape cs, bool make)
+        {
+            var l = cs.WetLayers.FirstOrDefault(x => x.Id == cs.WetActive);
+            if (l != null || !make) return l;
+            l = cs.WetLayers.FirstOrDefault() ?? NewWet(cs, "Water");
+            cs.WetActive = l.Id;
+            return l;
+        }
+
+        private static WetLayer NewWet(CharaShape cs, string name)
+        {
+            name = (name ?? "").Trim();
+            if (name.Length == 0) { int k = cs.WetLayers.Count + 1; while (cs.WetLayers.Any(x => x.Name == "Liquid " + k)) k++; name = "Liquid " + k; }
+            var l = new WetLayer { Id = cs.NextWet++, Name = name };
+            cs.WetLayers.Add(l);
+            return l;
+        }
+
+        /// <summary>A part's wetness for a liquid (made when first painted).</summary>
+        private static float[] WetOf(Part p, int layer, bool make)
         {
             var d = p.Data;
             if (d == null)
@@ -32,22 +61,20 @@ namespace StudioEX.Bridge.Api
                 var cs = ShapeOf(p.Cha, true);
                 if (!cs.Data.TryGetValue(p.Key, out d) || d.Vertices != p.Base.Length) cs.Data[p.Key] = d = new PartData { Vertices = p.Base.Length };
             }
-            if (d.Wet == null || d.Wet.Length != d.Vertices)
-            {
-                if (!make) return null;
-                d.Wet = new float[d.Vertices];
-            }
-            return d.Wet;
+            if (d.Wets.TryGetValue(layer, out var w) && w != null && w.Length == d.Vertices) return w;
+            if (!make) return null;
+            return d.Wets[layer] = new float[d.Vertices];
         }
 
         /// <summary>
-        /// The wet brush: wetness on (amount below 0: off), or evened out with its neighbours (soften), mirrored when
-        /// Mirror is on. Welded points (a texture seam) stay the same.
+        /// The wet brush, into the picked liquid: on (amount below 0: off), or evened out with its neighbours (soften),
+        /// mirrored when Mirror is on. Welded points (a texture seam) stay the same.
         /// </summary>
         private static void PaintWet(Part p, Vector3 hit, float radius, float amount, bool soften, bool mirror)
         {
             Pose(p);
-            var w = WetOf(p, true);
+            var layer = ActiveWet(ShapeOf(p.Cha, true), true);
+            var w = WetOf(p, layer.Id, true);
             float r2 = radius * radius;
             var changed = new List<int>();
             if (soften) Topology(p);
@@ -85,8 +112,10 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>
-        /// {id, op, path?, …}: clear (a part, or every part) · fill (a part) · soften {steps?} (a part, or every wet part) ·
-        /// look {amount?, gloss?, darken?, drag?}. → the state. One undo step each (a slider drag: one).
+        /// {id, op, …} → the state. The liquids: add {name?, color?, opacity?, gloss?, darken?} · activate {layer} ·
+        /// rename {layer, name} · set {layer?, color?, opacity?, gloss?, darken?, amount?, shown?, drag?} · delete {layer}.
+        /// Painted wetness (the picked liquid, or {layer}; {all: true} every liquid): clear (a part, or every part) ·
+        /// fill (a part) · soften {steps?}. look {…}: set on the picked liquid. One undo step each (a slider drag: one).
         /// </summary>
         private static object WetCommand(Dictionary<string, object> a)
         {
@@ -94,15 +123,53 @@ namespace StudioEX.Bridge.Api
             var cs = ShapeOf(owner, true);
             string op = a.GetString("op") ?? "";
             var before = cs.CloneState();
+            WetLayer L0() => (a.Has("layer") ? cs.WetLayers.FirstOrDefault(x => x.Id == a.GetInt("layer", -1)) : ActiveWet(cs, true)) ?? throw new BridgeException("No such liquid");
+            void Look(WetLayer l)
+            {
+                if (a.Has("color")) l.Color = ParseHex(a.GetString("color"));
+                if (a.Has("opacity")) l.Opacity = Mathf.Clamp01(a.GetFloat("opacity"));
+                if (a.Has("gloss")) l.Gloss = Mathf.Clamp01(a.GetFloat("gloss"));
+                if (a.Has("darken")) l.Darken = Mathf.Clamp01(a.GetFloat("darken"));
+                if (a.Has("amount")) l.Amount = Mathf.Clamp01(a.GetFloat("amount"));
+                if (a.Has("shown")) l.Shown = a.GetBool("shown");
+            }
             string label;
             switch (op)
             {
-                case "look":
+                case "add":
                     {
-                        if (a.Has("amount")) cs.Wet.Amount = Mathf.Clamp01(a.GetFloat("amount"));
-                        if (a.Has("gloss")) cs.Wet.Gloss = Mathf.Clamp01(a.GetFloat("gloss"));
-                        if (a.Has("darken")) cs.Wet.Darken = Mathf.Clamp01(a.GetFloat("darken"));
-                        label = "Wet look";
+                        var l = NewWet(cs, a.GetString("name"));
+                        Look(l);
+                        cs.WetActive = l.Id;
+                        label = "New liquid";
+                        break;
+                    }
+                case "activate":
+                    cs.WetActive = L0().Id;
+                    StudioBridgePlugin.Instance?.Broadcast("shape.changed", new Dictionary<string, object> { { "id", a.GetInt("id") } });
+                    return Instance.State(a); // not an edit
+                case "rename":
+                    {
+                        string name = (a.GetString("name") ?? "").Trim();
+                        if (name.Length == 0) throw new BridgeException("Name the liquid");
+                        L0().Name = name;
+                        label = "Rename a liquid";
+                        break;
+                    }
+                case "set":
+                case "look":
+                    Look(L0());
+                    label = a.Has("amount") ? "Liquid amount" : "Liquid look";
+                    break;
+                case "delete":
+                    {
+                        var l = L0();
+                        foreach (var d in cs.Data.Values) d.Wets.Remove(l.Id);
+                        cs.Drips.RemoveAll(x => x.Layer == l.Id);
+                        int at = cs.WetLayers.IndexOf(l);
+                        cs.WetLayers.Remove(l);
+                        if (cs.WetActive == l.Id) cs.WetActive = cs.WetLayers.Count > 0 ? cs.WetLayers[Mathf.Clamp(at - 1, 0, cs.WetLayers.Count - 1)].Id : -1;
+                        label = "Delete a liquid";
                         break;
                     }
                 case "clear":
@@ -110,60 +177,77 @@ namespace StudioEX.Bridge.Api
                 case "soften":
                     {
                         string path = a.GetString("path");
+                        bool all = a.GetBool("all");
+                        var layer = all ? null : L0();
+                        bool WetHere(PartData d) => all ? d.AnyWet() : d.Wets.TryGetValue(layer.Id, out var w) && w != null && w.Any(x => x > 0f);
                         var parts = new List<Part>();
                         foreach (var r in Renderers(owner))
                         {
                             string kind = Kind(owner, r.transform);
                             if (!Sculptable(r, kind)) continue;
-                            if (path != null ? PathOf(owner, r) != path : !(cs.Data.TryGetValue(KeyOf(owner, r, kind), out var d) && d.AnyWet())) continue;
+                            if (path != null ? PathOf(owner, r) != path : !(cs.Data.TryGetValue(KeyOf(owner, r, kind), out var d) && WetHere(d))) continue;
                             try { parts.Add(PartOf(owner, r)); }
                             catch { /* unreadable: left alone */ }
                         }
                         if (path != null && parts.Count == 0) throw new BridgeException("No such part");
-                        if (op == "fill" && path == null) throw new BridgeException("Pick a part first: Fill makes that part all wet");
+                        if (op == "fill" && (path == null || all)) throw new BridgeException("Pick a part first: Fill covers that part with the picked liquid");
                         int steps = Mathf.Clamp(a.GetInt("steps", 1), 1, 20);
                         foreach (var p in parts)
                         {
-                            if (op == "clear") { if (p.Data != null) p.Data.Wet = null; continue; }
-                            var w = WetOf(p, true);
-                            if (op == "fill") { for (int i = 0; i < w.Length; i++) w[i] = 1f; continue; }
-                            Topology(p);
-                            for (int s = 0; s < steps; s++)
+                            if (op == "clear")
                             {
-                                var b = (float[])w.Clone();
-                                for (int i = 0; i < w.Length; i++)
+                                if (p.Data == null) continue;
+                                if (all) p.Data.Wets.Clear();
+                                else p.Data.Wets.Remove(layer.Id);
+                                continue;
+                            }
+                            foreach (var lid in all ? p.Data.Wets.Keys.ToList() : new List<int> { layer.Id })
+                            {
+                                var w = WetOf(p, lid, true);
+                                if (op == "fill") { for (int i = 0; i < w.Length; i++) w[i] = 1f; continue; }
+                                Topology(p);
+                                for (int s = 0; s < steps; s++)
                                 {
-                                    var near = p.Near[i];
-                                    if (near.Count == 0) continue;
-                                    float sum = b[i];
-                                    foreach (int j in near) sum += b[j];
-                                    w[i] = sum / (near.Count + 1);
+                                    var b = (float[])w.Clone();
+                                    for (int i = 0; i < w.Length; i++)
+                                    {
+                                        var near = p.Near[i];
+                                        if (near.Count == 0) continue;
+                                        float sum = b[i];
+                                        foreach (int j in near) sum += b[j];
+                                        w[i] = sum / (near.Count + 1);
+                                    }
                                 }
                             }
                         }
-                        label = op == "clear" ? "Dry off" : op == "fill" ? "Wet all over" : "Soften wetness";
+                        label = op == "clear" ? "Dry off" : op == "fill" ? "Cover with liquid" : "Soften wetness";
                         break;
                     }
                 default: throw new BridgeException("Unknown wetness action");
             }
-            Push(owner, before, label, op == "look" ? a.GetString("drag") : null);
+            Push(owner, before, label, op == "set" || op == "look" ? a.GetString("drag") : null);
             Changed(owner);
             WetChanged();
             return Instance.State(a);
         }
 
-        // ------------------------------------------------------------------ the wet look, drawn by the picture effects
+        /// <summary>The liquids for the state, each with how many parts it's on.</summary>
+        private static List<object> WetLayersOut(CharaShape cs) =>
+            cs.WetLayers.Select(l => (object)l.Out(cs.Data.Values.Count(d => d.Wets.TryGetValue(l.Id, out var w) && w != null && w.Any(x => x > 0.01f)))).ToList();
 
-        /// <summary>One wet part's draw for the picture effects: its renderer, our material (with its wetness), a sub-mesh.</summary>
+        // ------------------------------------------------------------------ the wet look, drawn in the camera's own render
+
+        /// <summary>One wet draw: a part's renderer (or a drip streak mesh), our material (its wetness and liquid), a sub-mesh.</summary>
         internal struct WetDraw { public Renderer R; public Mesh Mesh; public Material M; public int Sub; }
 
-        /// <summary>A wet part's wetness on the graphics card, and our material per sub-mesh.</summary>
+        /// <summary>A part's wetness for one liquid on the graphics card, and our material per sub-mesh.</summary>
         private sealed class WetGpu
         {
             public ComputeBuffer Buf;
             public float[] Src;
             public int Ver = -1;
             public Material[] Mats = new Material[0];
+            public bool Used;
             public void Release()
             {
                 Buf?.Release();
@@ -173,7 +257,7 @@ namespace StudioEX.Bridge.Api
             }
         }
 
-        private static readonly Dictionary<Renderer, WetGpu> _wetGpu = new Dictionary<Renderer, WetGpu>();
+        private static readonly Dictionary<KeyValuePair<Renderer, int>, WetGpu> _wetGpu = new Dictionary<KeyValuePair<Renderer, int>, WetGpu>();
         private static readonly List<Part> _wetParts = new List<Part>();
         private static int _wetVer, _wetListVer = -1, _wetListFrame = -1000, _wantFrame = -1;
         private static bool _want;
@@ -193,12 +277,32 @@ namespace StudioEX.Bridge.Api
             _wantFrame = Time.frameCount;
             _want = false;
             foreach (var kv in Shapes)
-                if (kv.Key != null && kv.Value.Wet.Amount > 0.001f && (kv.Value.Drips.Count > 0 || kv.Value.Data.Values.Any(d => d.Wet != null))) { _want = true; break; }
+                if (kv.Key != null && kv.Value.WetLayers.Any(l => l.Shown && l.Amount > 0.001f) && (kv.Value.Drips.Count > 0 || kv.Value.Data.Values.Any(d => d.Wets.Count > 0))) { _want = true; break; }
             return _want;
         }
 
-        /// <summary>Every shown wet part, ready to draw with the wet geometry shader (its wetness uploaded when it changed).</summary>
-        internal static List<WetDraw> WetDraws(Shader geo)
+        /// <summary>The lights the liquids are lit by (set on each material).</summary>
+        internal struct WetLights { public Vector4[] Pos, Dir, Col; public int Count; }
+
+        private static void SetLights(Material m, WetLights l)
+        {
+            m.SetVectorArray("_KfWLPos", l.Pos);
+            m.SetVectorArray("_KfWLDir", l.Dir);
+            m.SetVectorArray("_KfWLCol", l.Col);
+            m.SetFloat("_KfWLCount", l.Count);
+        }
+
+        private static void SetLiquid(Material m, WetLayer l)
+        {
+            m.SetFloat("_KfWetAmount", Mathf.Clamp01(l.Amount));
+            Color c = l.Color;
+            var lin = QualitySettings.activeColorSpace == ColorSpace.Linear ? c.linear : c;
+            m.SetColor("_KfWetColor", new Color(lin.r, lin.g, lin.b, Mathf.Clamp01(l.Opacity)));
+            m.SetVector("_KfWetLook", new Vector4(l.Gloss, l.Darken, 0, 0));
+        }
+
+        /// <summary>Every shown wet part, once per liquid on it, ready to draw with the wet surface shader.</summary>
+        internal static List<WetDraw> WetDraws(Shader surface, WetLights lights)
         {
             var draws = new List<WetDraw>();
             if (Time.frameCount - _wetListFrame > 30 || _wetListVer != _wetVer)
@@ -210,48 +314,56 @@ namespace StudioEX.Bridge.Api
                 foreach (var kv in Shapes.ToList())
                 {
                     var owner = kv.Key;
-                    if (owner == null || !kv.Value.Data.Values.Any(d => d.Wet != null)) continue;
+                    if (owner == null || !kv.Value.Data.Values.Any(d => d.Wets.Count > 0)) continue;
                     foreach (var r in Renderers(owner))
                     {
                         string kind = Kind(owner, r.transform);
-                        if (!Sculptable(r, kind) || !kv.Value.Data.TryGetValue(KeyOf(owner, r, kind), out var d) || d.Wet == null) continue;
+                        if (!Sculptable(r, kind) || !kv.Value.Data.TryGetValue(KeyOf(owner, r, kind), out var d) || d.Wets.Count == 0) continue;
                         try { var p = PartOf(owner, r); if (p.Data == d) _wetParts.Add(p); }
                         catch { /* unreadable */ }
                     }
                 }
             }
+            foreach (var g in _wetGpu.Values) g.Used = false;
             foreach (var p in _wetParts)
             {
                 if (p.Renderer == null || !Shown(p.Renderer)) continue;
                 var cs = p.Shape;
                 var d = p.Data;
-                if (cs == null || d?.Wet == null || cs.Wet.Amount <= 0.001f) continue;
+                if (cs == null || d == null) continue;
                 var mesh = MeshOf(p.Renderer);
-                if (mesh == null || mesh.vertexCount != d.Wet.Length) continue;
-                if (!_wetGpu.TryGetValue(p.Renderer, out var g)) _wetGpu[p.Renderer] = g = new WetGpu();
-                if (g.Buf == null || g.Buf.count != d.Wet.Length) { g.Buf?.Release(); g.Buf = new ComputeBuffer(d.Wet.Length, 4); g.Ver = -1; }
-                if (g.Src != d.Wet || g.Ver != _wetVer) { g.Buf.SetData(d.Wet); g.Src = d.Wet; g.Ver = _wetVer; }
-                int subs = mesh.subMeshCount;
-                if (g.Mats.Length != subs)
+                if (mesh == null || mesh.vertexCount != d.Vertices) continue;
+                // in the liquids' order: the later one lies on top
+                foreach (var l in cs.WetLayers)
                 {
-                    foreach (var m in g.Mats) if (m != null) Destroy(m);
-                    g.Mats = new Material[subs];
-                }
-                for (int s = 0; s < subs; s++)
-                {
-                    var m = g.Mats[s];
-                    if (m == null || m.shader != geo) g.Mats[s] = m = new Material(geo) { hideFlags = HideFlags.HideAndDontSave };
-                    m.SetBuffer("_KfWet", g.Buf);
-                    m.SetFloat("_KfWetAmount", Mathf.Clamp01(cs.Wet.Amount));
-                    m.SetVector("_KfWetLook", new Vector4(cs.Wet.Gloss, cs.Wet.Darken, 0, 0));
-                    draws.Add(new WetDraw { R = p.Renderer, M = m, Sub = s });
+                    if (!l.Shown || l.Amount <= 0.001f || !d.Wets.TryGetValue(l.Id, out var w) || w == null || w.Length != d.Vertices) continue;
+                    var key = new KeyValuePair<Renderer, int>(p.Renderer, l.Id);
+                    if (!_wetGpu.TryGetValue(key, out var g)) _wetGpu[key] = g = new WetGpu();
+                    g.Used = true;
+                    if (g.Buf == null || g.Buf.count != w.Length) { g.Buf?.Release(); g.Buf = new ComputeBuffer(w.Length, 4); g.Ver = -1; }
+                    if (g.Src != w || g.Ver != _wetVer) { g.Buf.SetData(w); g.Src = w; g.Ver = _wetVer; }
+                    int subs = mesh.subMeshCount;
+                    if (g.Mats.Length != subs)
+                    {
+                        foreach (var m in g.Mats) if (m != null) Destroy(m);
+                        g.Mats = new Material[subs];
+                    }
+                    for (int s = 0; s < subs; s++)
+                    {
+                        var m = g.Mats[s];
+                        if (m == null || m.shader != surface) g.Mats[s] = m = new Material(surface) { hideFlags = HideFlags.HideAndDontSave };
+                        m.SetBuffer("_KfWet", g.Buf);
+                        SetLiquid(m, l);
+                        SetLights(m, lights);
+                        draws.Add(new WetDraw { R = p.Renderer, M = m, Sub = s });
+                    }
                 }
             }
-            // what's gone (a character reloaded, an outfit changed)
-            foreach (var r in _wetGpu.Keys.Where(r => r == null || !_wetParts.Any(p => p.Renderer == r)).ToList())
+            // what's gone (a character reloaded, an outfit changed, a liquid deleted or dried off)
+            foreach (var k in _wetGpu.Keys.Where(k => k.Key == null || !_wetGpu[k].Used).ToList())
             {
-                _wetGpu[r].Release();
-                _wetGpu.Remove(r);
+                _wetGpu[k].Release();
+                _wetGpu.Remove(k);
             }
             return draws;
         }
@@ -266,40 +378,45 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>
-        /// While the Wet page has the brush: the wet areas tinted in Studio's view (water blue, by how wet), on every
-        /// part of the one being painted. Never in renders or stills.
+        /// While the Wet page has the brush: the wet areas tinted in Studio's view (in each liquid's colour — clear ones
+        /// water blue — by how wet), on every part of the one being painted. Never in renders or stills.
         /// </summary>
         private void DrawWetTint(Camera cam)
         {
             if (_cha == null) return;
             var eye = cam.transform.position;
             const float lift = 0.0012f;
-            var col = new Color(0.3f, 0.75f, 1f, 1f);
             float alpha = Mathf.Clamp01(Set.MaskAlpha + 0.1f);
             bool begun = false;
             foreach (var p in Parts.Values)
             {
                 if (p.Renderer == null || p.Cha != _cha && !_targets.Contains(p.Cha) || !Shown(p.Renderer)) continue;
-                var w = p.Data?.Wet;
-                if (w == null || w.Length != p.Base.Length) continue;
+                var d = p.Data;
+                var cs = p.Shape;
+                if (d == null || cs == null || d.Wets.Count == 0) continue;
                 Pose(p);
                 var P = p.Posed;
                 var T = p.Tris;
-                if (!begun)
+                foreach (var l in cs.WetLayers)
                 {
-                    WireMat.SetPass(0);
-                    GL.PushMatrix();
-                    GL.MultMatrix(Matrix4x4.identity);
-                    GL.Begin(GL.TRIANGLES);
-                    begun = true;
-                }
-                for (int t = 0; t + 2 < T.Length; t += 3)
-                {
-                    int i0 = T[t], i1 = T[t + 1], i2 = T[t + 2];
-                    if (w[i0] < 0.01f && w[i1] < 0.01f && w[i2] < 0.01f) continue;
-                    col.a = w[i0] * alpha; GL.Color(col); GL.Vertex(P[i0] + (eye - P[i0]).normalized * lift);
-                    col.a = w[i1] * alpha; GL.Color(col); GL.Vertex(P[i1] + (eye - P[i1]).normalized * lift);
-                    col.a = w[i2] * alpha; GL.Color(col); GL.Vertex(P[i2] + (eye - P[i2]).normalized * lift);
+                    if (!l.Shown || !d.Wets.TryGetValue(l.Id, out var w) || w == null || w.Length != p.Base.Length) continue;
+                    Color col = l.Opacity >= 0.2f ? (Color)l.Color : new Color(0.3f, 0.75f, 1f, 1f);
+                    if (!begun)
+                    {
+                        WireMat.SetPass(0);
+                        GL.PushMatrix();
+                        GL.MultMatrix(Matrix4x4.identity);
+                        GL.Begin(GL.TRIANGLES);
+                        begun = true;
+                    }
+                    for (int t = 0; t + 2 < T.Length; t += 3)
+                    {
+                        int i0 = T[t], i1 = T[t + 1], i2 = T[t + 2];
+                        if (w[i0] < 0.01f && w[i1] < 0.01f && w[i2] < 0.01f) continue;
+                        col.a = w[i0] * alpha; GL.Color(col); GL.Vertex(P[i0] + (eye - P[i0]).normalized * lift);
+                        col.a = w[i1] * alpha; GL.Color(col); GL.Vertex(P[i1] + (eye - P[i1]).normalized * lift);
+                        col.a = w[i2] * alpha; GL.Color(col); GL.Vertex(P[i2] + (eye - P[i2]).normalized * lift);
+                    }
                 }
             }
             if (begun)

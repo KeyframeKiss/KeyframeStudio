@@ -574,37 +574,56 @@ export const TOPICS: Topic[] = [
   {
     id: 'wet',
     group: 'Character',
-    title: 'Wetness and drips',
-    summary: 'Paint where a character is wet, drips that run down the surface, and the game’s own liquid.',
+    title: 'Liquids, wetness and drips',
+    summary: 'Paint liquids in any colour, drips that run down the surface, and the game’s own liquid.',
     where: { label: 'Character › Wet', ws: 'pose', tab: 'wet' },
     body: (
       <>
         <p>
-          Turn on <b>Painting</b> at the top of the Wet page and brush over the character in Studio's window. Wet areas show as a blue tint
-          while you paint; the wet look itself is drawn on top of any shader, in Studio's view, renders and stills.
+          Turn on <b>Painting</b> at the top of the Wet page and brush over the character in Studio's window. Wet areas show tinted while you
+          paint; the look itself is drawn into Studio's own picture (anything in front hides it), in the view, renders and stills.
         </p>
+        <h4>Liquids</h4>
+        <ul>
+          <li>
+            Each liquid has its own <b>colour</b>, how <b>opaque</b> it is (0% clear like water, which only darkens and shines; 100% thick like
+            paint), <b>gloss</b> and <b>darken</b>. Start from <b>Water</b>, <b>Sweat</b>, <b>Tears</b>, <b>Blood</b>, <b>Wine</b>,{' '}
+            <b>Milky</b>, <b>Oil</b>, <b>Honey</b> or <b>Mud</b>, then adjust.
+          </li>
+          <li>The brush paints the picked liquid. Where liquids overlap, the one lower in the list lies on top; the eye hides one.</li>
+          <li>
+            <b>Amount</b> fades a liquid in or out; ◆ keys it, so a character can get wet or dry off over time.
+          </li>
+        </ul>
+        <h4>Brushes</h4>
         <ul>
           <li>
             <b>Wet</b> paints it on, <b>Dry</b> takes it off, <b>Soften</b> blends the edges (<K>Shift</K>: the opposite, <K>Ctrl</K>:
             soften). <K>[</K> <K>]</K> change the size, <K>Z</K> and <K>Y</K> undo and redo.
           </li>
+          <li>Pick a part on the left to paint it alone, <b>Cover</b> one part, or <b>Dry off all</b>.</li>
+        </ul>
+        <h4>Drips</h4>
+        <ul>
           <li>
-            <b>Look</b>: <b>Amount</b> fades all of it in or out (◆ keys it, so a character can get wet or dry off over time),{' '}
-            <b>Gloss</b> is how shiny, <b>Darken</b> how much darker wet things get.
+            Pick the <b>Drip</b> brush and click where one should start: a drip of the picked liquid runs down the surface as the character is
+            posed, around curves, until its length, a flat spot or an edge. <K>Shift</K>-click removes drips under the brush.
           </li>
           <li>
-            <b>Drips</b>: pick the <b>Drip</b> brush and click where one should start. It runs down the surface as the character is posed,
-            around curves, until its length, a flat spot or an edge; <K>Shift</K>-click removes drips under the brush. <b>Run</b> sets how far
-            they've got (◆ keys it), and each drip has its own length and width.
+            Each drip is a little different: its size and speed, the way it wanders and swells, the bead at its end and the droplets it
+            leaves behind. <b>New length</b> and <b>New width</b> set roughly how big new ones are; each can be changed after.
           </li>
-          <li>Pick a part on the left to paint it alone, <b>Wet all over</b> one part, or <b>Dry off all</b>.</li>
+          <li>
+            With <b>Run down over time</b>, a drip starts at the playhead where it was placed and runs down at its own pace, in fits and
+            starts. <b>Start again here</b> restarts them all at the playhead. <b>Run</b> (◆ keys it) scales how far they've got.
+          </li>
         </ul>
         <h4>The game's own liquid</h4>
         <p>
-          The Character panel on the right has a <b>Liquid</b> section: the game's liquid on the face, chest, stomach, back and buttocks, at
-          none, some or lots. The ◆ beside each keys it at the playhead (it switches at the key).
+          Also on the Wet page (for characters): Koikatsu's built-in liquid on the face, chest, stomach, back and buttocks, at none, some or
+          lots. It's a fixed picture per area, so it can look blocky up close; the ◆ beside each keys it (it switches at the key).
         </p>
-        <p>Wetness and drips are saved with the character, in the scene and on a character card saved from it.</p>
+        <p>Liquids and drips are saved with the character, in the scene and on a character card saved from it.</p>
       </>
     ),
   },

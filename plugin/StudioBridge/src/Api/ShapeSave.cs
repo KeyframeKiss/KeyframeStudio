@@ -21,7 +21,7 @@ namespace StudioEX.Bridge.Api
     internal sealed partial class ShapeApi
     {
         private const string DataKey = StudioBridgePlugin.GUID + ".sculpt";
-        private const int Version = 8;
+        private const int Version = 9;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void RegisterSaving()
@@ -106,7 +106,7 @@ namespace StudioEX.Bridge.Api
             protected override void OnCardBeingSaved(GameMode currentGameMode)
             {
                 var cs = ShapeOf(ChaControl, false);
-                if (cs == null || cs.Layers.Count == 0 && cs.Masks.Count == 0 && cs.Drips.Count == 0 && !cs.Data.Values.Any(d => d.AnyWet())) { SetExtendedData(null); return; }
+                if (cs == null || cs.Layers.Count == 0 && cs.Masks.Count == 0 && cs.WetLayers.Count == 0 && cs.Drips.Count == 0 && !cs.Data.Values.Any(d => d.AnyWet())) { SetExtendedData(null); return; }
                 SetExtendedData(new PluginData { version = Version, data = new Dictionary<string, object> { { "sculpt", Write(cs, null) } } });
             }
 
@@ -256,23 +256,40 @@ namespace StudioEX.Bridge.Api
                     w.Write(m.On);
                     w.Write(m.Shown);
                 }
-                // version 7: the wet look (amount, gloss, darken)
-                w.Write(cs.Wet.Amount);
-                w.Write(cs.Wet.Gloss);
-                w.Write(cs.Wet.Darken);
-                // version 8: drips (the character's own, so not on outfit cards)
+                // version 9: the liquids and drips (the character's own, so not on outfit cards)
+                var liquids = prefix == null ? cs.WetLayers : new List<WetLayer>();
+                w.Write(cs.WetActive);
+                w.Write(cs.NextWet);
+                w.Write(liquids.Count);
+                foreach (var l in liquids)
+                {
+                    w.Write(l.Id);
+                    w.Write(l.Name ?? "");
+                    w.Write(l.Color.r); w.Write(l.Color.g); w.Write(l.Color.b);
+                    w.Write(l.Opacity);
+                    w.Write(l.Gloss);
+                    w.Write(l.Darken);
+                    w.Write(l.Amount);
+                    w.Write(l.Shown);
+                }
                 var drips = prefix == null ? cs.Drips : new List<Drip>();
                 w.Write(cs.DripRun);
+                w.Write(cs.DripFlow);
+                w.Write(cs.DripLength);
+                w.Write(cs.DripWidth);
                 w.Write(cs.NextDrip);
                 w.Write(drips.Count);
                 foreach (var d in drips)
                 {
                     w.Write(d.Id);
+                    w.Write(d.Layer);
                     w.Write(d.Key ?? "");
                     w.Write(d.Face);
                     w.Write(d.Bary.x); w.Write(d.Bary.y); w.Write(d.Bary.z);
                     w.Write(d.Length);
                     w.Write(d.Width);
+                    w.Write(d.Speed);
+                    w.Write(d.Start);
                     w.Write(d.Seed);
                 }
                 w.Write(data.Count);
@@ -295,10 +312,15 @@ namespace StudioEX.Bridge.Api
                         w.Write(mk.Count(v => v > 0f));
                         for (int i = 0; i < mk.Length; i++) if (mk[i] > 0f) { w.Write(i); w.Write(mk[i]); }
                     }
-                    // version 7: wetness (the character's own state, so not on outfit cards)
-                    var wt = prefix == null ? kv.Value.Wet : null;
-                    w.Write(wt == null ? 0 : wt.Count(v => v > 0f));
-                    if (wt != null) for (int i = 0; i < wt.Length; i++) if (wt[i] > 0f) { w.Write(i); w.Write(wt[i]); }
+                    // version 9: wetness, per liquid
+                    var wets = prefix == null ? kv.Value.Wets.Where(x => x.Value != null && liquids.Any(l => l.Id == x.Key) && x.Value.Any(v => v > 0f)).ToList() : new List<KeyValuePair<int, float[]>>();
+                    w.Write(wets.Count);
+                    foreach (var x in wets)
+                    {
+                        w.Write(x.Key);
+                        w.Write(x.Value.Count(v => v > 0f));
+                        for (int i = 0; i < x.Value.Length; i++) if (x.Value[i] > 0f) { w.Write(i); w.Write(x.Value[i]); }
+                    }
                 }
                 return ms.ToArray();
             }
@@ -360,21 +382,63 @@ namespace StudioEX.Bridge.Api
                         cs.NextMask = Math.Max(cs.NextMask, m.Id + 1);
                     }
                 }
-                if (version >= 7) cs.Wet = new WetLook { Amount = r.ReadSingle(), Gloss = r.ReadSingle(), Darken = r.ReadSingle() };
-                if (version >= 8)
+                int legacyWater = -1; // versions 7 and 8 had one wetness: it becomes a liquid called Water
+                if (version >= 9)
                 {
+                    cs.WetActive = r.ReadInt32();
+                    cs.NextWet = r.ReadInt32();
+                    int nwl = r.ReadInt32();
+                    for (int k = 0; k < nwl; k++)
+                    {
+                        var l = new WetLayer { Id = r.ReadInt32(), Name = r.ReadString() };
+                        l.Color = new Color32(r.ReadByte(), r.ReadByte(), r.ReadByte(), 255);
+                        l.Opacity = r.ReadSingle();
+                        l.Gloss = r.ReadSingle();
+                        l.Darken = r.ReadSingle();
+                        l.Amount = r.ReadSingle();
+                        l.Shown = r.ReadBoolean();
+                        cs.WetLayers.Add(l);
+                        cs.NextWet = Math.Max(cs.NextWet, l.Id + 1);
+                    }
                     cs.DripRun = r.ReadSingle();
+                    cs.DripFlow = r.ReadBoolean();
+                    cs.DripLength = r.ReadSingle();
+                    cs.DripWidth = r.ReadSingle();
                     cs.NextDrip = r.ReadInt32();
                     int nd = r.ReadInt32();
                     for (int k = 0; k < nd; k++)
                     {
-                        var d = new Drip { Id = r.ReadInt32(), Key = r.ReadString(), Face = r.ReadInt32() };
+                        var d = new Drip { Id = r.ReadInt32(), Layer = r.ReadInt32(), Key = r.ReadString(), Face = r.ReadInt32() };
                         d.Bary = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                         d.Length = r.ReadSingle();
                         d.Width = r.ReadSingle();
+                        d.Speed = r.ReadSingle();
+                        d.Start = r.ReadSingle();
                         d.Seed = r.ReadInt32();
                         cs.Drips.Add(d);
                         cs.NextDrip = Math.Max(cs.NextDrip, d.Id + 1);
+                    }
+                }
+                else if (version >= 7)
+                {
+                    var water = new WetLayer { Id = cs.NextWet++, Name = "Water", Amount = r.ReadSingle(), Gloss = r.ReadSingle(), Darken = r.ReadSingle() };
+                    cs.WetLayers.Add(water);
+                    cs.WetActive = legacyWater = water.Id;
+                    if (version >= 8)
+                    {
+                        cs.DripRun = r.ReadSingle();
+                        cs.NextDrip = r.ReadInt32();
+                        int nd = r.ReadInt32();
+                        for (int k = 0; k < nd; k++)
+                        {
+                            var d = new Drip { Id = r.ReadInt32(), Layer = water.Id, Key = r.ReadString(), Face = r.ReadInt32() };
+                            d.Bary = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                            d.Length = r.ReadSingle();
+                            d.Width = r.ReadSingle();
+                            d.Seed = r.ReadInt32();
+                            cs.Drips.Add(d);
+                            cs.NextDrip = Math.Max(cs.NextDrip, d.Id + 1);
+                        }
                     }
                 }
                 int np = r.ReadInt32();
@@ -409,11 +473,24 @@ namespace StudioEX.Bridge.Api
                             for (int k2 = 0; k2 < nm; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) mk[i] = v; }
                         }
                     }
-                    if (version >= 7)
+                    if (version >= 9)
+                    {
+                        int nwl = r.ReadInt32();
+                        for (int k3 = 0; k3 < nwl; k3++)
+                        {
+                            int lid = r.ReadInt32();
+                            int nw = r.ReadInt32();
+                            var wt = new float[d.Vertices];
+                            for (int k2 = 0; k2 < nw; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) wt[i] = v; }
+                            if (cs.WetLayers.Any(l => l.Id == lid)) d.Wets[lid] = wt;
+                        }
+                    }
+                    else if (version >= 7)
                     {
                         int nw = r.ReadInt32();
-                        if (nw > 0) d.Wet = new float[d.Vertices];
-                        for (int k2 = 0; k2 < nw; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) d.Wet[i] = v; }
+                        var wt = new float[d.Vertices];
+                        for (int k2 = 0; k2 < nw; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) wt[i] = v; }
+                        if (nw > 0 && legacyWater >= 0) d.Wets[legacyWater] = wt;
                     }
                     cs.Data[key] = d;
                 }

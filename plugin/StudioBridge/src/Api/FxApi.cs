@@ -265,8 +265,6 @@ namespace StudioEX.Bridge.Api
                 _ao = M("Ao");
                 _accum = M("Accum");
                 _charaLight = M("CharaLight");
-                // wetness (Character › Wet): optional — a card without it keeps every other effect
-                try { _wet = M("Wet"); } catch (Exception we) { _wet = null; StudioBridgePlugin.Logger.LogWarning("Wetness won't be drawn: " + we.Message); }
                 return true;
             }
             catch (Exception e)
@@ -278,7 +276,6 @@ namespace StudioEX.Bridge.Api
         }
 
         private static bool AnyOn => RtShade.Active != null || _fx.Values.Any(v => (bool)v["on"]) || ShapeApi.WetWanted();
-        private static Material _wet;
 
         /// <summary>Tests: the wet buffer as last drawn (see KfEffects.WetDebug).</summary>
         internal static object WetDebugNow()
@@ -550,28 +547,30 @@ namespace StudioEX.Bridge.Api
             }
 
             // ---- wetness: the wet parts' surface direction, distance and wetness, and their look, before the camera renders
-            private RenderTexture _wtGeo, _wtLook;
-            private int _wtCount;
-            private readonly Vector4[] _wtPos = new Vector4[4], _wtDir = new Vector4[4], _wtCol = new Vector4[4];
+            // ---- wetness: the wet parts drawn again during the camera's own render, right after the solid things, against
+            // its real depth (so whatever is in front hides them), with the liquids' look
             private static UnityEngine.Rendering.CommandBuffer _wtCb;
+            private Camera _wtOn;
+            private int _wtDraws, _wtLights;
 
             private void ReleaseWet()
             {
-                if (_wtGeo != null) RenderTexture.ReleaseTemporary(_wtGeo);
-                if (_wtLook != null) RenderTexture.ReleaseTemporary(_wtLook);
-                _wtGeo = _wtLook = null;
+                if (_wtOn != null && _wtCb != null) _wtOn.RemoveCommandBuffer(UnityEngine.Rendering.CameraEvent.AfterForwardOpaque, _wtCb);
+                _wtOn = null;
+                _wtDraws = 0;
             }
 
             private void RenderWet()
             {
-                ReleaseWet();
-                if (_wet == null || !Shaders.TryGetValue("Hidden/KeyframeStudio/WetGeo", out var geo) || geo == null || !geo.isSupported || !ShapeApi.WetWanted()) return;
+                if (_wtCb == null) _wtCb = new UnityEngine.Rendering.CommandBuffer { name = "Keyframe Studio wetness" };
+                _wtCb.Clear();
+                _wtDraws = 0;
+                if (!ShapeApi.WetWanted() || !Shaders.TryGetValue("Hidden/KeyframeStudio/WetSurface", out var surface) || surface == null || !surface.isSupported) return;
                 try
                 {
-                    var draws = ShapeApi.WetDraws(geo);
-                    if (Shaders.TryGetValue("Hidden/KeyframeStudio/WetRibbon", out var ribbon) && ribbon != null && ribbon.isSupported) ShapeApi.DripDraws(ribbon, draws);
-                    if (draws.Count == 0) return;
-                    // the lights the gloss shows: Studio's character light, then the lights switched to light characters
+                    // the lights the liquids are lit by: Studio's character light, the lights switched to light
+                    // characters, and a soft one beside the camera that rounded drips and curves catch, as in photos
+                    var L = new ShapeApi.WetLights { Pos = new Vector4[4], Dir = new Vector4[4], Col = new Vector4[4] };
                     int n = 0;
                     var sc = StudioCharaLight();
                     var lights = new List<Light>();
@@ -579,86 +578,50 @@ namespace StudioEX.Bridge.Api
                     lights.AddRange(LightsApi.CharaLightsNow().Where(l => l != sc));
                     foreach (var l in lights)
                     {
-                        if (n >= 4) break;
+                        if (n >= 3) break;
                         var t = l.transform;
-                        _wtPos[n] = new Vector4(t.position.x, t.position.y, t.position.z, l.type == LightType.Directional ? 2 : l.type == LightType.Spot ? 1 : 0);
+                        L.Pos[n] = new Vector4(t.position.x, t.position.y, t.position.z, l.type == LightType.Directional ? 2 : l.type == LightType.Spot ? 1 : 0);
                         var fwd = l == sc ? -t.forward : t.forward;
-                        _wtDir[n] = new Vector4(fwd.x, fwd.y, fwd.z, Mathf.Cos(l.spotAngle * 0.5f * Mathf.Deg2Rad));
+                        L.Dir[n] = new Vector4(fwd.x, fwd.y, fwd.z, Mathf.Cos(l.spotAngle * 0.5f * Mathf.Deg2Rad));
                         var c = (QualitySettings.activeColorSpace == ColorSpace.Linear ? l.color.linear : l.color) * l.intensity;
-                        _wtCol[n] = new Vector4(c.r, c.g, c.b, Mathf.Max(0.01f, l.range));
+                        L.Col[n] = new Vector4(c.r, c.g, c.b, Mathf.Max(0.01f, l.range));
                         n++;
                     }
-                    // and a soft light just above and beside the camera, for the gloss only: rounded drips and curves
-                    // catch a line of light the way they do in photos, whatever the scene's lights are doing
-                    if (n < 4)
-                    {
-                        var ct = _cam.transform;
-                        var toLight = (-ct.forward + ct.up * 0.45f - ct.right * 0.25f).normalized;
-                        _wtPos[n] = new Vector4(0, 0, 0, 2);
-                        _wtDir[n] = new Vector4(-toLight.x, -toLight.y, -toLight.z, 0);
-                        _wtCol[n] = new Vector4(0.6f, 0.62f, 0.65f, 1f);
-                        n++;
-                    }
-                    _wtCount = n;
-                    int w = Mathf.Max(1, _cam.pixelWidth), h = Mathf.Max(1, _cam.pixelHeight);
-                    _wtGeo = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGBHalf);
-                    _wtLook = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
-                    if (_wtCb == null) _wtCb = new UnityEngine.Rendering.CommandBuffer { name = "Keyframe Studio wetness" };
-                    var cb = _wtCb;
-                    cb.Clear();
-                    cb.SetViewProjectionMatrices(_cam.worldToCameraMatrix, _cam.projectionMatrix);
-                    for (int pass = 0; pass < 2; pass++)
-                    {
-                        cb.SetRenderTarget(pass == 0 ? _wtGeo : _wtLook);
-                        cb.ClearRenderTarget(true, true, new Color(0, 0, 0, 0));
-                        foreach (var d in draws)
+                    var ct = _cam.transform;
+                    var toLight = (-ct.forward + ct.up * 0.45f - ct.right * 0.25f).normalized;
+                    L.Pos[n] = new Vector4(0, 0, 0, 2);
+                    L.Dir[n] = new Vector4(-toLight.x, -toLight.y, -toLight.z, 0);
+                    L.Col[n] = new Vector4(0.6f, 0.62f, 0.65f, 1f);
+                    n++;
+                    L.Count = n;
+                    _wtLights = n;
+                    var draws = ShapeApi.WetDraws(surface, L);
+                    if (Shaders.TryGetValue("Hidden/KeyframeStudio/WetRibbon", out var ribbon) && ribbon != null && ribbon.isSupported) ShapeApi.DripDraws(ribbon, L, draws);
+                    if (draws.Count == 0) return;
+                    // darker first, then the liquid's colour, then the gloss — per draw, so a later liquid lies on top
+                    foreach (var d in draws)
+                        for (int pass = 0; pass < 3; pass++)
                         {
-                            if (d.R != null) cb.DrawRenderer(d.R, d.M, d.Sub, pass);
-                            else if (d.Mesh != null) cb.DrawMesh(d.Mesh, Matrix4x4.identity, d.M, d.Sub, pass);
+                            if (d.R != null) _wtCb.DrawRenderer(d.R, d.M, d.Sub, pass);
+                            else if (d.Mesh != null) _wtCb.DrawMesh(d.Mesh, Matrix4x4.identity, d.M, d.Sub, pass);
                         }
+                    _wtDraws = draws.Count;
+                    if (_wtOn != _cam)
+                    {
+                        ReleaseWet();
+                        _cam.AddCommandBuffer(UnityEngine.Rendering.CameraEvent.AfterForwardOpaque, _wtCb);
+                        _wtOn = _cam;
                     }
-                    Graphics.ExecuteCommandBuffer(cb);
                 }
                 catch (Exception e)
                 {
                     StudioBridgePlugin.Logger.LogDebug("Wetness: " + e.Message);
-                    ReleaseWet();
+                    _wtCb.Clear();
                 }
             }
 
-            /// <summary>Tests: how much of the view the wet parts cover, and how much of that is wet.</summary>
-            internal object WetDebug()
-            {
-                if (_wtGeo == null) return new Dictionary<string, object> { { "ready", false }, { "lights", _wtCount } };
-                int w = 160, h = Mathf.Max(1, 160 * _wtGeo.height / Mathf.Max(1, _wtGeo.width));
-                var tmp = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGBHalf);
-                Graphics.Blit(_wtGeo, tmp);
-                var prev = RenderTexture.active;
-                RenderTexture.active = tmp;
-                var tex = new Texture2D(w, h, TextureFormat.RGBAFloat, false);
-                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
-                tex.Apply();
-                RenderTexture.active = prev;
-                RenderTexture.ReleaseTemporary(tmp);
-                int drawn = 0, wet = 0;
-                foreach (var c in tex.GetPixels()) { if (c.b > 0.0001f) { drawn++; if (c.a > 0.004f) wet++; } }
-                Destroy(tex);
-                float all = w * h;
-                return new Dictionary<string, object> { { "ready", true }, { "lights", _wtCount }, { "drawn", drawn / all }, { "wet", wet / all } };
-            }
-
-            private void WetPass(RenderTexture src, RenderTexture dst)
-            {
-                _wet.SetTexture("_KfWetGeo", _wtGeo);
-                _wet.SetTexture("_KfWetLookTex", _wtLook);
-                _wet.SetMatrix("_KfInvProj", _cam.projectionMatrix.inverse);
-                _wet.SetMatrix("_KfCamToWorld", _cam.worldToCameraMatrix.inverse);
-                _wet.SetVectorArray("_KfWLPos", _wtPos);
-                _wet.SetVectorArray("_KfWLDir", _wtDir);
-                _wet.SetVectorArray("_KfWLCol", _wtCol);
-                _wet.SetFloat("_KfWLCount", _wtCount);
-                Graphics.Blit(src, dst, _wet);
-            }
+            /// <summary>Tests: how many wet draws this frame, and the lights.</summary>
+            internal object WetDebug() => new Dictionary<string, object> { { "ready", _wtDraws > 0 }, { "draws", _wtDraws }, { "lights", _wtLights } };
 
             private void RenderChara()
             {
@@ -888,7 +851,6 @@ namespace StudioEX.Bridge.Api
                 try
                 {
                     if (_cgReady && _cgGeo != null && _charaLight != null) passes.Add((Action<RenderTexture, RenderTexture>)CharaLightPass);
-                    if (_wtGeo != null && _wtLook != null && _wet != null) passes.Add((Action<RenderTexture, RenderTexture>)WetPass);
                     if (RtShade.Active != null && _ao != null && _accum != null) passes.Add((Action<RenderTexture, RenderTexture>)RtAo);
                     else if (B("ao", "on") && _ao != null) passes.Add((Action<RenderTexture, RenderTexture>)Ao);
                     if (B("fog", "on"))

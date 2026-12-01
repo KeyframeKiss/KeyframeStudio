@@ -249,10 +249,11 @@ namespace StudioEX.Bridge.Api
                     d.Masks[mid] = mk;
                 }
                 d.MaskStamp = d.TintStamp = -1;
-                if (d.Wet != null)
+                foreach (var lid in d.Wets.Keys.ToList())
                 {
                     // wetness the same way
-                    var wt = d.Wet;
+                    var wt = d.Wets[lid];
+                    if (wt == null) { d.Wets.Remove(lid); continue; }
                     if (wt.Length > baseCount) Array.Resize(ref wt, baseCount);
                     for (int s = down; s < level; s++)
                     {
@@ -262,7 +263,7 @@ namespace StudioEX.Bridge.Api
                         for (int k2 = 0; k2 < par.Length; k2++) o[wt.Length + k2] = (wt[par[k2][0]] + wt[par[k2][1]]) * 0.5f;
                         wt = o;
                     }
-                    d.Wet = wt;
+                    d.Wets[lid] = wt;
                 }
                 var hidden = new HashSet<int>();
                 foreach (int h in d.Hidden)

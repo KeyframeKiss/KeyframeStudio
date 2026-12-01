@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bridge } from '../bridge/client';
 import { displayName, editTimeline, liveTime, toast, useStore } from '../state/store';
+import { ContextMenu } from './ContextMenu';
 import { ask } from './Dialogs';
 import { DragNumber } from './DragNumber';
 import { EmptyState, IconTile, NumRow, SwitchCard } from './EditorBits';
 import { Help } from './Help';
 import { Icon } from './Icon';
+import { PromptDialog, type PromptState } from './PromptDialog';
 import { labels, type PartInfo } from './SculptPage';
 
 type WetBrush = 'wet' | 'dry' | 'soften' | 'drip';
@@ -20,31 +22,43 @@ interface Settings {
   maskAlpha: number;
   part: string | null;
 }
-interface WetLook {
-  amount: number;
+interface Liquid {
+  id: number;
+  name: string;
+  color: string;
+  opacity: number;
   gloss: number;
   darken: number;
+  amount: number;
+  shown: boolean;
+  parts: number;
 }
 interface Drip {
   id: number;
+  layer: number;
   part: string | null;
   length: number;
   width: number;
+  speed: number;
+  start: number;
 }
 interface State {
   on: boolean;
   settings: Settings;
   parts?: (PartInfo & { wet: number })[];
-  wetLook?: WetLook;
+  wetLayers?: Liquid[];
+  wetActive?: number;
   drips?: Drip[];
   dripRun?: number;
+  dripFlow?: boolean;
+  dripSize?: { length: number; width: number };
 }
 
 const BRUSHES: { id: WetBrush; label: string; hint: string }[] = [
-  { id: 'wet', label: 'Wet', hint: 'Paint wetness on (Shift: take it off)' },
-  { id: 'dry', label: 'Dry', hint: 'Take wetness off (Shift: paint it on)' },
+  { id: 'wet', label: 'Wet', hint: 'Paint the picked liquid on (Shift: take it off)' },
+  { id: 'dry', label: 'Dry', hint: 'Take the picked liquid off (Shift: paint it on)' },
   { id: 'soften', label: 'Soften', hint: 'Blend wet and dry edges together (also: hold Ctrl with any brush)' },
-  { id: 'drip', label: 'Drip', hint: 'Click to start a drip that runs down the surface (Shift-click: remove the drips under the brush)' },
+  { id: 'drip', label: 'Drip', hint: 'Click to start a drip of the picked liquid (Shift-click: remove the drips under the brush)' },
 ];
 const FALLOFFS: { id: Falloff; label: string }[] = [
   { id: 'smooth', label: 'Smooth' },
@@ -53,21 +67,39 @@ const FALLOFFS: { id: Falloff; label: string }[] = [
   { id: 'sharp', label: 'Sharp' },
   { id: 'constant', label: 'Constant' },
 ];
+/** Liquids to start from: colour, how opaque, gloss, how much darker clear ones make what's under them. */
+const PRESETS: { name: string; color: string; opacity: number; gloss: number; darken: number }[] = [
+  { name: 'Water', color: '#ffffff', opacity: 0, gloss: 0.6, darken: 0.35 },
+  { name: 'Sweat', color: '#f3e3b8', opacity: 0.06, gloss: 0.7, darken: 0.12 },
+  { name: 'Tears', color: '#e8f2ff', opacity: 0.04, gloss: 0.8, darken: 0.1 },
+  { name: 'Blood', color: '#6e0b10', opacity: 0.88, gloss: 0.55, darken: 0.2 },
+  { name: 'Wine', color: '#5c0f2c', opacity: 0.55, gloss: 0.7, darken: 0.3 },
+  { name: 'Milky', color: '#f4f1e8', opacity: 0.72, gloss: 0.7, darken: 0 },
+  { name: 'Oil', color: '#c99f5a', opacity: 0.14, gloss: 0.95, darken: 0.25 },
+  { name: 'Honey', color: '#d38b1c', opacity: 0.62, gloss: 0.9, darken: 0.1 },
+  { name: 'Mud', color: '#4b3a29', opacity: 0.9, gloss: 0.25, darken: 0.2 },
+];
+const GAME_AREAS = ['Face', 'Chest', 'Stomach', 'Back', 'Buttocks'];
+const GAME_LEVELS = ['None', 'Some', 'Lots'];
+
 const KEYS_HELP =
-  'Turn it on to paint right in Studio’s window: the brush follows your mouse there; drag off the character to move the camera as usual. Wet areas show as a blue tint while you paint.\n\n' +
+  'Turn it on to paint right in Studio’s window: the brush follows your mouse there; drag off the character to move the camera as usual. Wet areas show tinted while you paint.\n\n' +
   'Drag to paint · Shift: the opposite · Ctrl: soften · [ ] size · Shift+[ ] strength · Esc: take back the stroke · Z and Y: undo and redo.\n\n' +
   'Drip: click to start a drip there; it runs down the surface as the character is posed. Shift-click takes away the drips under the brush.';
 
 /**
- * Character › Wet: paint where a character (or an item) is wet, in Studio's view, with the same brush as Sculpt; then
- * how it looks: how much of it shows (keyable), how glossy, how much darker. Saved with the character.
+ * Character › Wet: liquids painted where a character (or an item) is wet, in Studio's view, with the same brush as
+ * Sculpt — each liquid with its own colour and look — drips that run down the surface, and the game's own liquid.
  */
 export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
   const status = useStore((s) => s.status);
   const owner = useStore((s) => s.nodes[id]);
+  const isChar = owner?.type === 'Char';
   const [st, setSt] = useState<State | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wetOnly, setWetOnly] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [prompt, setPrompt] = useState<PromptState | null>(null);
   const drag = useRef<string | null>(null);
 
   const load = useCallback(() => {
@@ -106,8 +138,15 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
     );
   };
   const fail = (e: unknown) => toast(String((e as Error)?.message ?? e), 'error');
-  const wet = (args: Record<string, unknown>) => bridge.request<State>('shape.wet', { id, ...args }).then((s) => setSt((cur) => ({ ...s, parts: s.parts ?? cur?.parts })), fail);
-  const drip = (args: Record<string, unknown>) => bridge.request<State>('shape.drip', { id, ...args }).then((s) => setSt((cur) => ({ ...s, parts: s.parts ?? cur?.parts })), fail);
+  const keep = (s: State) => setSt((cur) => ({ ...s, parts: s.parts ?? cur?.parts }));
+  const wet = (args: Record<string, unknown>) => bridge.request<State>('shape.wet', { id, ...args }).then(keep, fail);
+  const drip = (args: Record<string, unknown>) => bridge.request<State>('shape.drip', { id, ...args }).then(keep, fail);
+  /** a slider: every change while dragging is one undo step */
+  const dragged = (fn: (a: Record<string, unknown>) => unknown, args: Record<string, unknown>, end: boolean) => {
+    if (!drag.current) drag.current = `wet-${Date.now()}`;
+    void fn({ ...args, drag: drag.current });
+    if (end) drag.current = null;
+  };
 
   if (error) return <EmptyState title="Wetness isn't available">{error}</EmptyState>;
   if (!st) return <div className="empty">Reading the parts…</div>;
@@ -118,7 +157,10 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
   const s = st.settings;
   const only = s.part ? all.find((p) => p.path === s.part) : undefined;
   const wetParts = all.filter((p) => p.wet > 0);
-  const look = st.wetLook ?? { amount: 1, gloss: 0.6, darken: 0.35 };
+  const liquids = st.wetLayers ?? [];
+  const cur = liquids.find((l) => l.id === st.wetActive) ?? null;
+  const drips = st.drips ?? [];
+  const size = st.dripSize ?? { length: 0.08, width: 0.005 };
   const who = id === -2 ? 'The map' : owner ? displayName(owner) : 'This one';
   const groups: { title: string; kind: PartInfo['kind'] }[] = [
     { title: 'Body', kind: 'body' },
@@ -128,31 +170,17 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
     { title: 'Parts', kind: 'item' },
     { title: 'The map', kind: 'map' },
   ];
-  const lookSet = (patch: Partial<WetLook>, end = false) => {
-    if (!drag.current) drag.current = `wet-${Date.now()}`;
-    void wet({ op: 'look', ...patch, drag: drag.current });
-    if (end) drag.current = null;
-  };
-  const drips = st.drips ?? [];
-  const dripDrag = (args: Record<string, unknown>, end: boolean) => {
-    if (!drag.current) drag.current = `drip-${Date.now()}`;
-    void drip({ ...args, drag: drag.current });
-    if (end) drag.current = null;
-  };
-  const keyRun = async () => {
+  const keyTrack = async (model: string, param: string, what: string) => {
     const t = liveTime();
-    const r = await editTimeline<number>('timeline.addTrack', { owner: 'Keyframe Studio', model: 'shape.drips', oci: id, param: 'run', keyAt: t });
-    if (r != null) toast(`Keyed the drips at ${t.toFixed(2)} s`, 'done');
-  };
-  const keyAmount = async () => {
-    const t = liveTime();
-    const r = await editTimeline<number>('timeline.addTrack', { owner: 'Keyframe Studio', model: 'shape.wet', oci: id, param: 'amount', keyAt: t });
-    if (r != null) toast(`Keyed wetness at ${t.toFixed(2)} s`, 'done');
+    const r = await editTimeline<number>('timeline.addTrack', { owner: 'Keyframe Studio', model, oci: id, param, keyAt: t });
+    if (r != null) toast(`Keyed ${what} at ${t.toFixed(2)} s`, 'done');
   };
   const clearAll = async () => {
-    if (!(await ask(`Dry off ${who}?\n\nEvery part loses its wetness. Ctrl+Z undoes this.`, { ok: 'Dry off' }))) return;
-    void wet({ op: 'clear' });
+    if (!(await ask(`Dry off ${who}?\n\nEvery part loses every liquid. Ctrl+Z undoes this.`, { ok: 'Dry off' }))) return;
+    void wet({ op: 'clear', all: true });
   };
+  const liquidOf = (lid: number) => liquids.find((l) => l.id === lid);
+  const dot = (l: { color: string; opacity: number } | undefined) => (l && l.opacity >= 0.2 ? { cls: '', style: { background: l.color } } : { cls: 'clear', style: undefined });
 
   return (
     <div className="sculpt">
@@ -178,7 +206,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                   key={p.path}
                   className={`pe-joint sculpt-part ${s.part === p.path ? 'on' : ''} ${p.shown ? '' : 'hidden'}`}
                   aria-pressed={s.part === p.path}
-                  title={`Click: paint this part only · double-click: Studio’s camera to it`}
+                  title="Click: paint this part only · double-click: Studio’s camera to it"
                   onClick={() => set({ part: s.part === p.path ? null : p.path })}
                   onDoubleClick={() => bridge.request('shape.focus', { id, path: p.path }).catch(fail)}
                 >
@@ -199,7 +227,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
             <b>Wet</b>
             <span className="sub">
               {who}
-              {ids.length > 1 ? ` and ${ids.length - 1} more` : ''} · {only ? names.get(only.path) : 'any part'}
+              {ids.length > 1 ? ` and ${ids.length - 1} more` : ''} · {only ? names.get(only.path) : 'any part'} · {cur ? cur.name : 'Water'}
             </span>
           </div>
           <span className="spacer" />
@@ -212,7 +240,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
             <div className="sculpt-group">
               <h4>
                 Brush
-                <Help text="Every stroke is one undo step. Size is in the scene's units, the same at any zoom." />
+                <Help text="Paints the picked liquid. Every stroke is one undo step. Size is in the scene's units, the same at any zoom." />
               </h4>
               <div className="seg sculpt-wet-brushes four" role="group" aria-label="Brush">
                 {BRUSHES.map((b) => (
@@ -242,64 +270,160 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
               <div className="ed-options">
                 <SwitchCard on={s.mirror} label="Mirror" help="The other side gets the same, mirrored." onChange={(v) => set({ mirror: v })} />
               </div>
-              <NumRow label="Tint" help="How strongly the wet areas are tinted blue in Studio's view while you paint. Never in renders." value={Math.round((s.maskAlpha ?? 0.35) * 100)} min={5} max={100} step={1} digits={0} unit="%" onChange={(v) => set({ maskAlpha: v / 100 } as Partial<Settings>)} />
+              <NumRow label="Tint" help="How strongly wet areas are tinted in Studio's view while you paint. Never in renders." value={Math.round((s.maskAlpha ?? 0.35) * 100)} min={5} max={100} step={1} digits={0} unit="%" onChange={(v) => set({ maskAlpha: v / 100 } as Partial<Settings>)} />
             </div>
+
+            {/* ---- the game's own liquid */}
+            {isChar && <GameLiquid id={id} />}
           </section>
 
           <div className="sculpt-stack">
-            {/* ---- the look */}
-            <section className="pe-card sculpt-panel" aria-label="Look">
+            {/* ---- liquids */}
+            <section className="pe-card sculpt-panel" aria-label="Liquids">
               <div className="sculpt-panel-head">
-                <b>Look</b>
-                <Help text="How the painted areas look: Amount fades all of it in or out (key it to make a character get wet or dry off), Gloss is how shiny, Darken how much darker wet things get." />
+                <b>Liquids</b>
+                <Help text="Each liquid has its own colour and look; the brush and new drips use the picked one. Where liquids overlap, the one lower in the list lies on top. The eye hides one; its amount can be keyed so it can come and go over time." />
                 <span className="spacer" />
-                <button className="btn icon solid" title="Key the amount at the playhead (a timeline track)" aria-label="Key the amount" onClick={() => void keyAmount()}>
-                  <Icon name="key" size={11} />
+                <button className="btn small solid" onClick={() => void wet({ op: 'add', name: 'Water', color: PRESETS[0].color, opacity: PRESETS[0].opacity, gloss: PRESETS[0].gloss, darken: PRESETS[0].darken })}>
+                  <Icon name="plus" size={11} /> New liquid
                 </button>
               </div>
-              <div className="sculpt-group">
-                <NumRow label="Amount" value={Math.round(look.amount * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => lookSet({ amount: v / 100 })} onCommit={(v) => lookSet({ amount: v / 100 }, true)} />
-                <NumRow label="Gloss" value={Math.round(look.gloss * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => lookSet({ gloss: v / 100 })} onCommit={(v) => lookSet({ gloss: v / 100 }, true)} />
-                <NumRow label="Darken" value={Math.round(look.darken * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => lookSet({ darken: v / 100 })} onCommit={(v) => lookSet({ darken: v / 100 }, true)} />
-              </div>
+              {liquids.length === 0 ? (
+                <p className="sculpt-empty">No liquids yet: the first stroke paints water.</p>
+              ) : (
+                <div className="sculpt-layer-list" role="listbox" aria-label="Liquids">
+                  {liquids.map((l) => (
+                    <div key={l.id} className={`sculpt-layer sculpt-mask ${l.id === st.wetActive ? 'on' : ''}`} role="option" aria-selected={l.id === st.wetActive} onClick={() => l.id !== st.wetActive && void wet({ op: 'activate', layer: l.id })}>
+                      <span className={`sculpt-mask-dot ${dot(l).cls}`} style={dot(l).style} aria-hidden />
+                      <span className="sculpt-layer-name">
+                        {l.name}
+                        <small> · {l.parts ? `${l.parts} part${l.parts === 1 ? '' : 's'}` : 'not painted'}</small>
+                      </span>
+                      {l.amount < 1 && <span className="sculpt-layer-live">{Math.round(l.amount * 100)}%</span>}
+                      <button
+                        className={`btn icon ${l.shown ? 'on' : ''}`}
+                        title={l.shown ? 'Shown: click to hide' : 'Hidden: click to show'}
+                        aria-label={l.shown ? 'Hide the liquid' : 'Show the liquid'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void wet({ op: 'set', layer: l.id, shown: !l.shown });
+                        }}
+                      >
+                        <Icon name={l.shown ? 'eye' : 'eyeOff'} size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {cur && (
+                <div className="sculpt-layer-editor">
+                  <div className="sculpt-layer-head">
+                    <b>{cur.name}</b>
+                    <span className="spacer" />
+                    <button className="btn icon solid" title="Key its amount at the playhead (a timeline track)" aria-label="Key the amount" onClick={() => void keyTrack('shape.wet', String(cur.id), cur.name.toLowerCase())}>
+                      <Icon name="key" size={11} />
+                    </button>
+                    <button
+                      className="btn icon solid"
+                      title="Rename, delete"
+                      aria-label="More for this liquid"
+                      onClick={(e) => {
+                        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                        setMenu({ x: r.left, y: r.bottom + 4 });
+                      }}
+                    >
+                      <Icon name="more" size={12} />
+                    </button>
+                  </div>
+                  <div className="wet-presets" role="group" aria-label="Look like">
+                    {PRESETS.map((p) => (
+                      <button key={p.name} className="wet-preset" title={`Look like ${p.name.toLowerCase()} (keeps the name)`} onClick={() => void wet({ op: 'set', layer: cur.id, color: p.color, opacity: p.opacity, gloss: p.gloss, darken: p.darken })}>
+                        <span className={`sculpt-mask-dot ${dot(p).cls}`} style={dot(p).style} />
+                        {p.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="fx-row">
+                    <label>Colour</label>
+                    <span className="sculpt-swatches">
+                      <label className="color-input" title={cur.color}>
+                        <span style={{ background: cur.color }} />
+                        <code>{cur.color}</code>
+                        <input type="color" value={cur.color} aria-label="Colour" onChange={(e) => void wet({ op: 'set', layer: cur.id, color: e.target.value })} />
+                      </label>
+                    </span>
+                    <span className="fx-tools" />
+                  </div>
+                  <NumRow label="Opaque" help="How much the liquid's own colour covers what's under it: 0% clear like water (it only darkens and shines), 100% thick like paint." value={Math.round(cur.opacity * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => dragged(wet, { op: 'set', layer: cur.id, opacity: v / 100 }, false)} onCommit={(v) => dragged(wet, { op: 'set', layer: cur.id, opacity: v / 100 }, true)} />
+                  <NumRow label="Gloss" help="How shiny: soft sheen at low values, sharp wet highlights at high." value={Math.round(cur.gloss * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => dragged(wet, { op: 'set', layer: cur.id, gloss: v / 100 }, false)} onCommit={(v) => dragged(wet, { op: 'set', layer: cur.id, gloss: v / 100 }, true)} />
+                  <NumRow label="Darken" help="How much darker what's under a clear liquid gets (wet cloth and skin look darker)." value={Math.round(cur.darken * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => dragged(wet, { op: 'set', layer: cur.id, darken: v / 100 }, false)} onCommit={(v) => dragged(wet, { op: 'set', layer: cur.id, darken: v / 100 }, true)} />
+                  <NumRow label="Amount" help="All of this liquid, faded in or out. Key it (◆) to make it come or go." value={Math.round(cur.amount * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => dragged(wet, { op: 'set', layer: cur.id, amount: v / 100 }, false)} onCommit={(v) => dragged(wet, { op: 'set', layer: cur.id, amount: v / 100 }, true)} />
+                </div>
+              )}
             </section>
 
             {/* ---- drips */}
             <section className="pe-card sculpt-panel" aria-label="Drips">
               <div className="sculpt-panel-head">
                 <b>Drips</b>
-                <Help text="Pick the Drip brush and click on the character to start one: it runs down the surface as the character is posed now, around curves, until its length, a flat spot or an edge. Run sets how far they've got (key it to make them run). Drawn with the wet look, in renders too." />
+                <Help text="Pick the Drip brush and click on the character: a drip of the picked liquid starts there and runs down the surface as the character is posed, around curves, until its length, a flat spot or an edge. Each is a little different (size, speed, the way it wanders, droplets left behind). With Run down over time, drips start at the playhead where they were placed and run down at their own pace, in fits and starts." />
                 <span className="spacer" />
+                <button className="btn small solid" disabled={!drips.length} title="Every drip starts running again at the playhead" onClick={() => void drip({ op: 'restart' })}>
+                  Start again here
+                </button>
                 <button className="btn small solid" disabled={!drips.length} onClick={() => void drip({ op: 'clear' })}>
                   Clear
                 </button>
-                <button className="btn icon solid" disabled={!drips.length} title="Key how far the drips have run, at the playhead" aria-label="Key the drips" onClick={() => void keyRun()}>
-                  <Icon name="key" size={11} />
-                </button>
+              </div>
+              <div className="sculpt-group">
+                <div className="ed-options">
+                  <SwitchCard on={st.dripFlow !== false} label="Run down over time" help="On: each drip runs down from the moment it was placed (on the timeline) at its own speed. Off: they're all there, as far as Run says." onChange={(v) => void drip({ op: 'flow', on: v })} />
+                </div>
+                <NumRow
+                  label="Run"
+                  help="How far every drip has got (on top of running over time). Key it (◆) to control it yourself."
+                  value={Math.round((st.dripRun ?? 1) * 100)}
+                  min={0}
+                  max={100}
+                  step={1}
+                  digits={0}
+                  unit="%"
+                  tools={
+                    <span className="fx-tools">
+                      <button className="btn icon solid" disabled={!drips.length} title="Key Run at the playhead" aria-label="Key Run" onClick={() => void keyTrack('shape.drips', 'run', 'the drips')}>
+                        <Icon name="key" size={11} />
+                      </button>
+                    </span>
+                  }
+                  onChange={(v) => dragged(drip, { op: 'run', amount: v / 100 }, false)}
+                  onCommit={(v) => dragged(drip, { op: 'run', amount: v / 100 }, true)}
+                />
+                <NumRow label="New length" help="About how long new drips run (each a little different)." value={Math.round(size.length * 1000) / 10} min={1} max={50} step={0.5} digits={1} unit=" cm" onChange={(v) => dragged(drip, { op: 'size', length: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'size', length: v / 100 }, true)} />
+                <NumRow label="New width" help="About how wide new drips are (each a little different)." value={Math.round(size.width * 10000) / 10} min={1} max={20} step={0.5} digits={1} unit=" mm" onChange={(v) => dragged(drip, { op: 'size', width: v / 1000 }, false)} onCommit={(v) => dragged(drip, { op: 'size', width: v / 1000 }, true)} />
               </div>
               {drips.length ? (
-                <>
-                  <div className="sculpt-group">
-                    <NumRow label="Run" help="How far every drip has run: 0 just starting, 100% its full length." value={Math.round((st.dripRun ?? 1) * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => dripDrag({ op: 'run', amount: v / 100 }, false)} onCommit={(v) => dripDrag({ op: 'run', amount: v / 100 }, true)} />
-                  </div>
-                  <div className="wet-drips">
-                    {drips.map((d, i) => (
+                <div className="wet-drips">
+                  {drips.map((d, i) => {
+                    const lq = liquidOf(d.layer);
+                    return (
                       <div key={d.id} className="wet-drip">
-                        <span title={d.part ? names.get(d.part) ?? d.part : 'Its part isn’t shown'}>
-                          Drip {i + 1}
+                        <span title={`${lq?.name ?? 'A liquid'} · ${d.part ? names.get(d.part) ?? d.part : 'its part isn’t shown'}`}>
+                          <i className={`sculpt-mask-dot ${dot(lq).cls}`} style={dot(lq).style} />
+                          {i + 1}
                           <small> · {d.part ? names.get(d.part) ?? 'a part' : 'hidden'}</small>
                         </span>
-                        <DragNumber label="L" title="Length (cm)" value={d.length * 100} step={0.5} digits={1} min={0.5} max={100} unit=" cm" width={74} onPreview={(v) => dripDrag({ op: 'set', drip: d.id, length: v / 100 }, false)} onCommit={(v) => dripDrag({ op: 'set', drip: d.id, length: v / 100 }, true)} />
-                        <DragNumber label="W" title="Width (mm)" value={d.width * 1000} step={0.2} digits={1} min={1} max={30} unit=" mm" width={70} onPreview={(v) => dripDrag({ op: 'set', drip: d.id, width: v / 1000 }, false)} onCommit={(v) => dripDrag({ op: 'set', drip: d.id, width: v / 1000 }, true)} />
+                        <DragNumber label="L" title="Length (cm)" value={d.length * 100} step={0.5} digits={1} min={0.5} max={100} unit=" cm" width={70} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, length: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, length: v / 100 }, true)} />
+                        <DragNumber label="W" title="Width (mm)" value={d.width * 1000} step={0.2} digits={1} min={1} max={30} unit=" mm" width={64} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, width: v / 1000 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, width: v / 1000 }, true)} />
+                        <DragNumber label="S" title="Speed (cm a second, with Run down over time)" value={d.speed * 100} step={0.2} digits={1} min={0.2} max={100} unit=" cm/s" width={78} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, speed: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, speed: v / 100 }, true)} />
                         <button className="btn icon" title="Remove this drip" aria-label="Remove this drip" onClick={() => void drip({ op: 'delete', drip: d.id })}>
                           <Icon name="close" size={11} />
                         </button>
                       </div>
-                    ))}
-                  </div>
-                </>
+                    );
+                  })}
+                </div>
               ) : (
-                <p className="sculpt-empty">No drips yet. Pick the Drip brush, turn on Painting and click on the character in Studio.</p>
+                <p className="sculpt-empty wet-drips-empty">No drips yet. Pick the Drip brush, turn on Painting and click on the character in Studio.</p>
               )}
             </section>
 
@@ -319,13 +443,13 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                   </div>
                   <div className="sculpt-group">
                     <div className="sculpt-switches">
-                      <button className="btn small solid" title="The whole part wet" onClick={() => void wet({ op: 'fill', path: only.path })}>
-                        Wet all over
+                      <button className="btn small solid" title={`The whole part covered with ${cur?.name.toLowerCase() ?? 'water'}`} onClick={() => void wet({ op: 'fill', path: only.path })}>
+                        Cover with {cur?.name ?? 'Water'}
                       </button>
                       <button className="btn small solid" disabled={!only.wet} title="Blend wet and dry edges across the whole part" onClick={() => void wet({ op: 'soften', path: only.path, steps: 2 })}>
                         Soften
                       </button>
-                      <button className="btn small solid" disabled={!only.wet} onClick={() => void wet({ op: 'clear', path: only.path })}>
+                      <button className="btn small solid" disabled={!only.wet} title="Every liquid off this part" onClick={() => void wet({ op: 'clear', path: only.path, all: true })}>
                         Dry off
                       </button>
                     </div>
@@ -335,7 +459,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                 <>
                   <div className="sculpt-panel-head">
                     <b>Wet parts</b>
-                    <Help text="Every part that's wet. Click one to paint it only. Saved with the character (in the scene and on a character card saved from it); items and the map with the scene." />
+                    <Help text="Every part that's wet, with any liquid. Click one to paint it only. Saved with the character (in the scene and on a character card saved from it); items and the map with the scene." />
                     <span className="spacer" />
                     <button className="btn small solid" disabled={!wetParts.length} onClick={() => void clearAll()}>
                       Dry off all
@@ -349,7 +473,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                             <b>{names.get(p.path)}</b>
                             <span className="sub">{p.wet.toLocaleString()} points</span>
                           </button>
-                          <button className="btn small solid" onClick={() => void wet({ op: 'clear', path: p.path })}>
+                          <button className="btn small solid" onClick={() => void wet({ op: 'clear', path: p.path, all: true })}>
                             Dry off
                           </button>
                         </div>
@@ -363,6 +487,84 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
             </section>
           </div>
         </div>
+      </div>
+
+      {menu && cur && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { header: true, label: cur.name },
+            { label: 'Rename…', action: () => setPrompt({ title: 'Rename the liquid', value: cur.name, placeholder: 'Rain', ok: (v) => v.trim() && void wet({ op: 'rename', layer: cur.id, name: v.trim() }) }) },
+            { sep: true },
+            {
+              label: 'Delete',
+              danger: true,
+              action: async () => {
+                if (await ask(`Delete the liquid “${cur.name}”?\n\nWhat's painted with it, and its drips, go too. Ctrl+Z undoes this.`)) void wet({ op: 'delete', layer: cur.id });
+              },
+            },
+          ]}
+        />
+      )}
+      {prompt && <PromptDialog p={prompt} onClose={() => setPrompt(null)} />}
+    </div>
+  );
+}
+
+/** The game's own liquid on the body (its five areas, none / some / lots), keyable on Timeline's juice tracks. */
+function GameLiquid({ id }: { id: number }) {
+  const [lv, setLv] = useState<number[] | null>(null);
+  const status = useStore((s) => s.status);
+  useEffect(() => {
+    if (status !== 'open') return;
+    bridge.request<{ liquid?: number[] }>('chara.get', { id }).then((c) => setLv(c.liquid ?? null), () => setLv(null));
+  }, [id, status]);
+  if (!lv) return null;
+  const setOne = (part: number, level: number) => {
+    setLv(lv.map((x, j) => (j === part ? level : x)));
+    bridge.request('chara.set', { ids: [id], liquid: { part, level } }).catch((e) => toast(String(e?.message ?? e), 'error'));
+  };
+  const clear = () => {
+    setLv(lv.map(() => 0));
+    bridge.request('chara.set', { ids: [id], liquidAll: 0 }).catch((e) => toast(String(e?.message ?? e), 'error'));
+  };
+  const key = async (areas: number[]) => {
+    const t = liveTime();
+    let n = 0;
+    for (const part of areas) if ((await editTimeline<number>('timeline.addTrack', { owner: 'Timeline', model: 'juice', oci: id, param: String(part), keyAt: t })) != null) n++;
+    if (n) toast(`Keyed ${areas.length === 1 ? GAME_AREAS[areas[0]].toLowerCase() : 'the game’s liquid'} at ${t.toFixed(2)} s`, 'done');
+  };
+  return (
+    <div className="sculpt-group">
+      <h4>
+        The game's own liquid
+        <Help text="Koikatsu's built-in liquid on the body: a fixed picture per area at three levels, which can look blocky up close. Saved with the scene; keys switch at the key. For smooth liquid in any colour, paint it with the brush above instead." />
+        <span className="spacer" />
+        <button className="btn small solid" disabled={!lv.some((v) => v > 0)} onClick={clear}>
+          Clear
+        </button>
+        <button className="btn icon solid" title="Key every area at the playhead" aria-label="Key every area" onClick={() => void key(GAME_AREAS.map((_, i) => i))}>
+          <Icon name="key" size={11} />
+        </button>
+      </h4>
+      <div className="cp-liquid">
+        {GAME_AREAS.map((area, i) => (
+          <div key={area} className="cp-liquid-row">
+            <span>{area}</span>
+            <div className="seg" style={{ padding: 1 }}>
+              {GAME_LEVELS.map((o, k) => (
+                <button key={o} className={lv[i] === k ? 'on' : ''} style={{ padding: '1px 6px', fontSize: 10 }} onClick={() => setOne(i, k)}>
+                  {o}
+                </button>
+              ))}
+            </div>
+            <button className="btn icon" title={`Key ${area.toLowerCase()} at the playhead`} aria-label={`Key ${area.toLowerCase()}`} onClick={() => void key([i])}>
+              <Icon name="key" size={11} />
+            </button>
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -317,7 +317,7 @@ function PoseInspector() {
       <SelectionHeader empty="Select a character in the Scene list or in Studio. With several selected, changes apply to all of them." />
       {isChar && (
         <Group ws="pose" id="character" icon="pose" title="Character">
-          <CharacterPanel bare sections={['anim', 'pose', 'liquid']} />
+          <CharacterPanel bare sections={['anim', 'pose']} />
         </Group>
       )}
       {item !== null && <Group ws="pose" id="attachment" icon="target" title="Attachment">

@@ -56,7 +56,7 @@ export type CharaSection = 'anim' | 'pose' | 'face' | 'outfit' | 'liquid' | 'abm
  * picks which (Pose's side panel: animation, posing, body; Pose › Outfit: clothes). `bare`: the name row is
  * shown by the panel around it.
  */
-export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outfit', 'liquid', 'abmx'] }: { bare?: boolean; sections?: CharaSection[] } = {}) {
+export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outfit', 'abmx'] }: { bare?: boolean; sections?: CharaSection[] } = {}) {
   const has = (x: CharaSection) => sections.includes(x);
   const selection = useStore((s) => s.studioSelection);
   const nodes = useStore((s) => s.nodes);

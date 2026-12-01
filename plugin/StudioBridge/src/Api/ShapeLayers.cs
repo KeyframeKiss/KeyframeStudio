@@ -300,7 +300,10 @@ namespace StudioEX.Bridge.Api
                     { "parts", maskParts.TryGetValue(m.Id, out var mp) ? mp : new List<object>() },
                 }).ToList();
                 o["maskActive"] = cs?.MaskActive ?? -1;
-                o["wetLook"] = (cs?.Wet ?? new WetLook()).Out();
+                o["wetLayers"] = cs == null ? new List<object>() : WetLayersOut(cs);
+                o["wetActive"] = cs?.WetActive ?? -1;
+                o["dripFlow"] = cs?.DripFlow ?? true;
+                o["dripSize"] = new Dictionary<string, object> { { "length", (double)(cs?.DripLength ?? 0.08f) }, { "width", (double)(cs?.DripWidth ?? 0.005f) } };
                 o["drips"] = cs == null ? new List<object>() : DripsOut(cha, cs);
                 o["dripRun"] = (double)(cs?.DripRun ?? 1f);
             }
@@ -725,19 +728,25 @@ namespace StudioEX.Bridge.Api
                 null, true,
                 (name, oci, p) => "Sculpt: " + (LayerFor(oci, p)?.Name ?? "layer " + p)));
             // Character › Wet: how much of the painted wetness shows
-            WetLook WetFor(ObjectCtrlInfo oci) => oci is OCIChar c ? ShapeOf(c.charInfo, false)?.Wet : null;
-            TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.wet", "Wetness",
-                (oci, p, l, r, f) => { var x = WetFor(oci); if (x != null) x.Amount = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
+            // a liquid by its id (older tracks said "amount": the first liquid)
+            WetLayer WetFor(ObjectCtrlInfo oci, object p)
+            {
+                var cs = oci is OCIChar c ? ShapeOf(c.charInfo, false) : null;
+                if (cs == null) return null;
+                return int.TryParse(p as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) ? cs.WetLayers.FirstOrDefault(l => l.Id == id) : cs.WetLayers.FirstOrDefault();
+            }
+            TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.wet", "Liquid amount",
+                (oci, p, l, r, f) => { var x = WetFor(oci, p); if (x != null) x.Amount = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
                 null,
-                oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.Data.Values.Any(d => d.AnyWet()) == true,
-                (oci, p) => WetFor(oci)?.Amount ?? 0f,
+                oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.WetLayers.Count > 0,
+                (oci, p) => WetFor(oci, p)?.Amount ?? 0f,
                 (p, node) => float.Parse(node.Attributes["value"].Value, CultureInfo.InvariantCulture),
                 (p, w, o) => w.WriteAttributeString("value", ((float)o).ToString("R", CultureInfo.InvariantCulture)),
-                oci => "amount",
+                oci => (oci is OCIChar c ? ShapeOf(c.charInfo, false)?.WetActive ?? -1 : -1).ToString(CultureInfo.InvariantCulture),
                 (oci, node) => node.Attributes["parameter"]?.Value ?? "amount",
                 (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
                 null, true,
-                (name, oci, p) => "Wetness"));
+                (name, oci, p) => "Liquid: " + (WetFor(oci, p)?.Name ?? "liquid")));
             // … and how far the drips have run
             TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.drips", "Drips run",
                 (oci, p, l, r, f) => { var x = oci is OCIChar c ? ShapeOf(c.charInfo, false) : null; if (x != null) x.DripRun = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },

@@ -92,7 +92,7 @@ namespace StudioEX.Bridge.Api
             public int Subdiv;            // levels of subdivision (0: the game's own points)
             public Dictionary<int, float[]> Masks = new Dictionary<int, float[]>(); // per mask: how protected each point is (1: not touched)
             public bool SubSmooth = true; // new points follow the surface's curve
-            public float[] Wet;           // how wet each point is (0..1); null: dry
+            public Dictionary<int, float[]> Wets = new Dictionary<int, float[]>(); // per liquid: how wet each point is (0..1)
             // worked out from Masks (see MaskOf / TintOf), not saved
             [NonSerialized] public float[] Mask;
             [NonSerialized] public float[] TintA;
@@ -108,13 +108,13 @@ namespace StudioEX.Bridge.Api
                 o.Subdiv = Subdiv;
                 o.SubSmooth = SubSmooth;
                 foreach (var kv in Masks) o.Masks[kv.Key] = (float[])kv.Value.Clone();
-                o.Wet = Wet != null ? (float[])Wet.Clone() : null;
+                foreach (var kv in Wets) o.Wets[kv.Key] = (float[])kv.Value.Clone();
                 return o;
             }
             public bool Any() => Delta.Values.Any(NonZero) || Follow.Values.Any(NonZero) || Hidden.Count > 0 || Subdiv > 0;
             public bool AnyMask() => Masks.Values.Any(m => m != null && m.Any(x => x > 0f));
-            public bool AnyWet() => Wet != null && Wet.Any(x => x > 0f);
-            public int WetCount() => Wet == null ? 0 : Wet.Count(x => x > 0.01f);
+            public bool AnyWet() => Wets.Values.Any(w => w != null && w.Any(x => x > 0f));
+            public int WetCount() => Wets.Count == 0 ? 0 : Enumerable.Range(0, Vertices).Count(i => Wets.Values.Any(w => w != null && i < w.Length && w[i] > 0.01f));
             /// <summary>Points masked by any mask (more than a trace).</summary>
             public int MaskedCount() => Masks.Count == 0 ? 0 : Enumerable.Range(0, Vertices).Count(i => Masks.Values.Any(m => m != null && i < m.Length && m[i] > 0.01f));
         }
@@ -129,10 +129,13 @@ namespace StudioEX.Bridge.Api
             public int Active = -1, NextId = 1;
             public List<MaskLayer> Masks = new List<MaskLayer>();
             public int MaskActive = -1, NextMask = 1;
-            public WetLook Wet = new WetLook();
+            public List<WetLayer> WetLayers = new List<WetLayer>();
+            public int WetActive = -1, NextWet = 1;
             public List<Drip> Drips = new List<Drip>();
             public int NextDrip = 1;
-            public float DripRun = 1f; // how far the drips have run (keyable)
+            public float DripRun = 1f;      // how far the drips have run (keyable)
+            public bool DripFlow = true;    // each drip runs down over the timeline from when it was placed
+            public float DripLength = 0.08f, DripWidth = 0.005f; // the next drips' size (each varied a little)
             public int MaskStamp = NewMaskStamp(); // changes whenever a mask does (its worked-out sums go stale)
             public Dictionary<string, PartData> Data = new Dictionary<string, PartData>();
             public bool Bind = true; // offsets waiting to go on the meshes (loaded, or a mesh was replaced)
@@ -142,7 +145,8 @@ namespace StudioEX.Bridge.Api
             public void MasksChanged() => MaskStamp = NewMaskStamp();
             public CharaShape CloneState()
             {
-                var o = new CharaShape { Cha = Cha, Active = Active, NextId = NextId, MaskActive = MaskActive, NextMask = NextMask, Wet = Wet.Clone(), NextDrip = NextDrip, DripRun = DripRun };
+                var o = new CharaShape { Cha = Cha, Active = Active, NextId = NextId, MaskActive = MaskActive, NextMask = NextMask, WetActive = WetActive, NextWet = NextWet, NextDrip = NextDrip, DripRun = DripRun, DripFlow = DripFlow, DripLength = DripLength, DripWidth = DripWidth };
+                o.WetLayers = WetLayers.Select(l => l.Clone()).ToList();
                 o.Drips = Drips.Select(d => d.Clone()).ToList();
                 o.Masks = Masks.Select(m => m.Clone()).ToList();
                 o.Layers = Layers.Select(l => l.Clone()).ToList();
