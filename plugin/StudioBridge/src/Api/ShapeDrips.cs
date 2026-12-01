@@ -374,12 +374,15 @@ namespace StudioEX.Bridge.Api
             var lastN = N[body - 1].normalized;
             var tail = (last - P[body - 2]).normalized;
             var lastSide = Vector3.Cross(lastN, tail).normalized;
-            int endRow = baseV + (body - 1) * SecN;
+            // (its rows come after the shadow's points: joined by where they really are)
+            int prevRow = baseV + (body - 1) * SecN;
             for (int k = 1; k <= 4; k++)
             {
                 float x = k / 4f;
+                int row = vs.Count;
                 Section(vs, ns, cols, last + tail * bead * 1.1f * x, lastN, lastSide, bead * Mathf.Sqrt(Mathf.Max(0f, 1f - x * x)) + 1e-5f, 1f);
-                Join(ts, endRow + (k - 1) * SecN, endRow + k * SecN);
+                Join(ts, prevRow, row);
+                prevRow = row;
             }
         }
 
@@ -542,6 +545,29 @@ namespace StudioEX.Bridge.Api
                 Pose(p);
                 DripPath(p, d, d.Length * DripShown(cs, d, now), _dp, _dn);
                 return _dp.Select(v => (object)L(v)).ToList();
+            }
+            if (op == "mesh")
+            {
+                // tests: every drip's streak built now — its size, and its longest triangle edge (a streak's triangles
+                // are never much longer than its width and spacing)
+                var items = new List<KeyValuePair<Part, Drip>>();
+                foreach (var d in cs.Drips)
+                {
+                    var r = Renderers(owner).FirstOrDefault(x => KeyOf(owner, x, Kind(owner, x.transform)) == d.Key);
+                    if (r != null) items.Add(new KeyValuePair<Part, Drip>(PartOf(owner, r), d));
+                }
+                var m = new Mesh();
+                try
+                {
+                    BuildDrips(items, cs, now, m);
+                    var v = m.vertices;
+                    var t = m.triangles;
+                    float longest = 0f;
+                    for (int i = 0; i + 2 < t.Length; i += 3)
+                        longest = Mathf.Max(longest, Mathf.Max((v[t[i]] - v[t[i + 1]]).magnitude, Mathf.Max((v[t[i + 1]] - v[t[i + 2]]).magnitude, (v[t[i + 2]] - v[t[i]]).magnitude)));
+                    return new Dictionary<string, object> { { "vertices", v.Length }, { "triangles", t.Length / 3 }, { "longest", (double)longest } };
+                }
+                finally { Destroy(m); }
             }
             var before = cs.CloneState();
             string label;

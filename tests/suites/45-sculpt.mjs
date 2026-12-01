@@ -668,6 +668,12 @@ export default async function (t) {
     await t.sleep(600);
     const dd = await ok('shape.wetDebug');
     check('drips are drawn', dd.ready && dd.draws > 0, JSON.stringify(dd));
+    // the streak's mesh hangs together: no triangle much longer than a drip is wide and its points are apart
+    for (const w of [0.004, 0.012]) {
+      await ok('shape.drip', { id, op: 'set', drip: did, width: w });
+      const mesh = await ok('shape.drip', { id, op: 'mesh' });
+      check(`a drip ${w * 1000} mm wide is one tidy streak`, mesh.triangles > 10 && mesh.longest < Math.max(0.0015, w * 0.6) * 2 + w * 1.6, JSON.stringify(mesh));
+    }
     await ok('shape.drip', { id, op: 'delete', drip: did });
     check('delete', (await state()).drips.length === 0);
     await ok('undo');
