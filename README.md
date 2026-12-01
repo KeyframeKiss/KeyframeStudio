@@ -33,6 +33,7 @@ editor beside it — ideal on a second monitor:
 - **Longer motions from Studio's own.** The Motion builder strings animations, poses and your clips together, blended, with feet that stay planted.
 - **Pose where you look.** A pose editor with a 3D stand-in of the character (its own camera) and joints named the way a body moves — Bend, Raise, Twist, finger curls and grips; or click a joint in Studio's view and turn it on its rings; drag IK targets, props, lights, cameras and accessories.
 - **Light like a 3D program.** Scene lights that really reach characters, rigs around a character, and a lighting maker where you drag lights and watch Studio follow.
+- **Sculpt in Studio's view.** Reshape a body, hair, clothes, props or the map with brushes, in layers that can come in as a joint bends, with masks to keep what's finished safe.
 - **Everything else in one place.** Faces and lip-sync, looks, grading and effects, cameras and shots, audio, videos and quality stills with several versions at once.
 - **Nothing locked in.** Animations are stored by the existing **Timeline** plugin, so scenes stay compatible with vanilla Timeline and other people's setups.
 
@@ -127,6 +128,25 @@ each one's place in degrees and metres, and save the rig to fit any character. *
 lights reach characters like in any 3D program, whatever shader they use, and **Built-in light** turns down the anime
 shaders' always-lit look until only your lights light them.
 
+### Sculpt bodies, clothes, props and the map
+
+<p align="center"><img src="docs/images/app-sculpt.png" alt="Character › Sculpt: the brushes and options, three sculpt layers with one following the right elbow as it bends, and two masks in their own colours" width="860"></p>
+
+<table>
+  <tr>
+    <td width="52%"><img src="docs/images/viewport-sculpt.jpg" alt="Sculpting in Studio's view: the sleeve under the brush as a wireframe, the brush's ring with the points it will move lit up, and a masked cuff tinted in its mask's colour"></td>
+    <td>
+      <b>Character › Sculpt</b> turns Studio's view into a sculpting tool: inflate, smooth, flatten, pinch, crease or grab
+      the body, hair, clothes and accessories (or a studio item, or the map), with mirror, falloffs and a wireframe of the
+      part under the brush. Clothes over a sculpted spot follow it, so the body doesn't poke through.
+      <br><br>
+      Each fix goes in its own <b>layer</b>, with a weight you can key, or one that comes in as a joint bends, a piece of
+      clothing comes off or the mouth opens. <b>Masks</b>, each in its own colour, keep finished areas safe. Pick points or
+      faces to move them by numbers, add finer detail, and save it all with the character card or as a preset.
+    </td>
+  </tr>
+</table>
+
 ## Get started
 
 **You need:** Koikatsu (or Koikatsu Party) with CharaStudio, BepInEx 5.4 and KKAPI — any HF Patch or BetterRepack
@@ -143,8 +163,8 @@ features that need a missing one say so.
 Windows may warn about an unknown publisher the first time (the app isn't code-signed yet): choose
 **More info → Run anyway**. The app tells you when a new version is out (a notice in the top bar; it only asks
 GitHub for the newest release, and you can turn it off). Updating: replace the folder, then **Settings › About &
-diagnostics › Update the bridge**, and restart CharaStudio. **Settings › Help & guide** (`F1`) covers getting
-started, good habits and common fixes.
+diagnostics › Update the bridge**, and restart CharaStudio. **Settings › Help & guide** (`F1`) has a searchable topic for every page,
+plus good habits and common fixes.
 Your presets live in `Koikatsu\UserData\StudioEX` and app settings in `%APPDATA%\studio-ex`, so updates keep them.
 **Moving to another PC or sharing a scene:** Library › Scenes › **Move or share** packs the open scene with the audio, poses and
 motion clips it uses into one zip (and imports one), and backs up your library (looks, rigs, clips, faces, outfits, templates,
@@ -167,7 +187,7 @@ Missed a popup? Everything that popped up is kept in **Messages** in the status 
 | Workspace | What's there |
 | --- | --- |
 | **Animate** (`Ctrl+1`) | Timeline (dope sheet / graph) · Motion builder (with its motion clip shelf) · Face · Cleanup — the transport bar underneath; keyframe or track details on the right |
-| **Character** (`Ctrl+2`) | Poses · Posing · Animations · Face shape · Outfit · Body — the selected character's animation, FK/IK, hands, attachments, transform on the right |
+| **Character** (`Ctrl+2`) | Poses · Posing · Animations · Face shape · Outfit · Body · Sculpt — the selected character's animation, FK/IK, hands, attachments, transform on the right |
 | **Look** (`Ctrl+3`) | Presets · Picture (colour, lens, atmosphere, toon — Studio's settings and Keyframe Studio's effects together) · Lighting (Studio's lights, lights on characters, every light, rig and projector in the scene, each with one editor) · Materials — the selected object on the right |
 | **Shoot** (`Ctrl+4`) | Shots & camera · Audio · Output (a video or pictures) — the selected object on the right |
 | **Library** (`Ctrl+5`) | Scenes · Characters · Objects (every item with pictures) · Templates |
@@ -176,7 +196,8 @@ Missed a popup? Everything that popped up is kept in **Messages** in the status 
 The ⚙ menu also has keep-on-top, compact mode, **mini mode** (`Ctrl+Shift+M` — just the timeline in a small
 window kept on top of Studio) and saved layouts. The scene menu (the scene's name, top left) saves: **Ctrl+S** saves
 over the open scene and keeps the version it replaces in `UserData/StudioEX/scene-backups` (the last 10 of each
-scene); **Ctrl+Shift+S** makes a new file, like Studio's Save.
+scene); **Ctrl+Shift+S** makes a new file, like Studio's Save. While a scene has unsaved changes it's backed up every
+10 minutes, and if Studio closes unexpectedly the app offers the backup the next time it connects.
 
 <details>
 <summary><b>Every feature</b></summary>
@@ -204,6 +225,7 @@ scene); **Ctrl+Shift+S** makes a new file, like Studio's Save.
 | **Face shape** (Character) | KKPE face parts and shapes on a close-up: one **Size** slider per part, move, turn and shape folded until you need them; shapes in groups that say how many are in use; saved faces and expressions with tags, before/after |
 | **Outfit** (Character) | **Outfits as Koikatsu's own outfit cards** (UserData/coordinate, so the character maker opens them too): the newest ones as pictures to click, a picture grid of every card with search, and **Save this outfit** — the clothes and accessories with what mods keep on them, plus which accessories are hidden and what's half off (put back with the card). Putting one on dresses every selected character, one undo. Accessories by body area with Solo, clipping checks |
 | **Body** (Character) | ABMX body sliders: click a region on a small figure, pick a part from a short list (each line says its size and whether it's moved or turned), change it in one editor. **Size** keeps the part's proportions; shape, length, move and turn are below. **Both sides together** mirrors left and right the way cards store them; when they differ it says so and copies one side over. Changed only, search adds a bone, reset a region; click a joint in Studio's view and its slider is picked (or offered to add); every change (both sides, a whole region) is one undo step |
+| **Sculpt** (Character) | Worked in Studio's view on a character's body, hair, clothes and accessories, a studio item or the map (several selected at once). **Brushes**: inflate, deflate, grab, smooth, relax, flatten, pinch, crease, mask; size, strength, five falloffs, mirror, `[` `]` size and Shift for strength, Esc takes back a stroke, a wireframe of the part under the brush with the points it will move lit up; experimental pen pressure. Edits hold in every pose, and clothes over a sculpted spot of the body follow it, keeping their gap. **Select**: pick points or faces (click, box, grow / shrink) with soft selection, then move with handles or move / turn / scale by numbers; hide faces. **Layers**: weight (keyable), hide, solo, rename, mirror, merge; a layer can come in with a joint turning or moving, a piece of clothing's state, or the mouth or eyes opening. **Masks**: several, each with its colour (tinted in Studio's view), strength and on switch; grow, shrink, smooth, sharpen, fill, invert, from the pick or from where a layer moved things. **Subdivision** for finer detail. Saved on the character card (and in scenes), clothes on outfit cards, items and the map with the scene; preset files; copy to another character; one undo step per stroke |
 | **Prop attachments** (Character) | Right-click an item → **Attach to…** a scene object or a character joint; adjust grip, pause, resume, detach. Requires NodesConstraints |
 | **Transform / Object** | Transform for any object (multi-select edits only the axis you touch), item colors/alpha/glow/FK/anim speed, light color/intensity/range/spot/shadows, folder & camera names, view-through-camera |
 | **Look** | **Picture**: one list of effects (colour grade, bloom, depth of field, SSAO, vignette, fog, sun shafts, toon shading, and Keyframe Studio's own), grouped into colour, lens, atmosphere and characters, each with a switch and its main value; pick one to edit it. Where Studio and Keyframe Studio both have an effect, both are under one name. **Look presets**: 19 built-in looks (times of day, weather, mood lighting, film styles, Noir, Neon Night, Underwater…), each a colour gradient until its first use; save your own, apply all or some groups at any strength. Keyframe Studio's effects: two-tone fog, colour correction (white balance in kelvin), **Grading** (tone curves, colour by colour, split toning, bleach bypass, density), **LUT files** (.cube / PNG, two slots, light-only or colour-only), bloom, ambient occlusion (radius in metres, shade colour), sharpening, vignette with a lens's natural falloff, lens distortion, spectral fringes, grain, bokeh depth of field (and xukmi FX when installed); all keyable and in videos. **Scopes**: histogram, waveform, RGB parade, vectorscope. **Studio effects off** in one click. **Materials** through KK_MaterialEditor: one material at a time, values grouped by what they do (colours, shadow, shine, rim light, outline…) with a Changed only filter, or one value across every material of a shader. **Lighting**: one list like Picture — Studio's character and map lights, lights on characters, and every light, rig and projector in the scene with its switch — and one editor for the picked one (a light's colour, strength, reach, cone, shadows, whether it lights characters, what it aims at); add rigs around a character (each drawn from above and from the side) and projectors (window light, blinds, leaf shadows); selecting a light in Studio picks it. **Lighting maker**: start a rig of your own or open any rig in the scene — its lights from above and by height and distance; drag them and they move in Studio as you drag (one undo per drag), drop in spot, point or sun lights, set each one's place in degrees and metres, kind, colour, strength, reach, cone and shadows, and save it as a rig that fits any character. **Lights on characters**: scene lights reach characters like in any 3D program — Keyframe Studio draws them onto characters itself (any shader, soft or with a toon edge, keyable strength; **Built-in light** turns down the anime shaders' always-lit look until only lights — Studio's character light included — light the character), or one click puts a character on Az Standard shaders, which take the lights the usual way (one undo, Back to original) |
@@ -214,7 +236,10 @@ scene); **Ctrl+Shift+S** makes a new file, like Studio's Save.
 | **Pictures** (Shoot › Output) | Supersampled pictures, PNG/JPG, transparent background, one per saved view or shot, several versions in one press. **Quality**: 16-256 renders averaged in one frame (smooth edges and effects), **real lens blur** at an f-stop (focus on the eyes, the view centre or a distance; a second sharp distance — focus stacking; a tilted focus plane), **ray-traced shade** from the scene's real shapes, **16-bit PNG**, sizes up to what the graphics card holds |
 | **Templates** (Library) | A scene's staging without its characters — timeline, shots and cameras, look, lighting rigs, render settings, audio — applied to another scene |
 | **Library** | Scene browser (`Ctrl+O`), character cards (add / swap), **Objects** (every item and mod with rendered pictures, big preview from any side, add with one click), templates. Quick actions (record and replay steps) from `Ctrl+K` |
-| **Undo everywhere** | One history for timeline, viewport handles, character panel, ABMX, transform, light, item and look edits; a slider or handle drag is one undo step |
+| **Scene list** | The scene's objects as a tree with search, a type filter and Studio's selection followed. Click, Ctrl / Shift-click or **drag across rows** to select; the right-click menu works on the whole selection (hide, rename numbered, delete, change animation, copy names). **Drag a row by its grip** to reorder it or drop it into a folder or item; Alt+↑ / ↓ move the selection. The order is saved with the scene; undoable |
+| **Undo everywhere** | One history for timeline, viewport handles, character panel, ABMX, sculpting, transform, light, item, look and scene-list edits; a slider or handle drag is one undo step |
+| **Saving & recovery** | Ctrl+S over the open scene with the replaced version kept (last 10 per scene) or as a new file. While a scene has unsaved changes it's backed up every 10 minutes (Mod settings › Recovery); after Studio closes unexpectedly the app offers the backup, which opens in place of the scene it came from |
+| **Help & guide** (Settings, `F1`) | A topic for every page by workspace, searchable, each with a button to the page it's about |
 | **Appearance** (Settings) | Dark or light theme (or follow Windows) and an accent colour: orange, pink, blue, green or violet |
 | **Studio window** (Settings) | Hide Studio's menus and other plugins' panels so it's just the picture (HideAllUI when installed) |
 | **Mod settings** (Settings) | Every BepInEx plugin setting (100+ plugins) searchable in one window, plugins grouped by area with the ones changed from default first, typed editors, changed-only filter, reset to default |
