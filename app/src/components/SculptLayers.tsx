@@ -1,0 +1,409 @@
+import { useRef, useState } from 'react';
+import { bridge } from '../bridge/client';
+import { displayName, editTimeline, liveTime, toast, useStore } from '../state/store';
+import { JOINTS, JOINT_BY_NAME, REGIONS, restOf } from '../lib/poseJoints';
+import { ask } from './Dialogs';
+import { NumRow } from './EditorBits';
+import { Help } from './Help';
+import { Icon } from './Icon';
+import { PromptDialog, type PromptState } from './PromptDialog';
+
+export type DriverKind = 'turn' | 'move' | 'clothes' | 'mouth' | 'eyes';
+export interface LayerDriver {
+  kind: DriverKind;
+  slot: number;
+  states: number;
+  outfitOnly: number;
+  joint: string;
+  axis: number;
+  sign: number;
+  rest: number;
+  from: number;
+  to: number;
+  smooth: boolean;
+}
+export interface SculptLayer {
+  id: number;
+  name: string;
+  weight: number;
+  mute: boolean;
+  solo: boolean;
+  driver: LayerDriver | null;
+  /** what it shows at now (weight × its joint, mute / solo) */
+  live: number;
+  /** its joint's reading now */
+  reading: number | null;
+  parts: number;
+}
+
+/** A joint in words: "Right elbow". */
+function jointWords(name: string): string {
+  const d = JOINT_BY_NAME[name];
+  if (!d) return name.replace(/^c[fm]_[jJ]_/, '').replace(/_/g, ' ');
+  return d.side ? `${d.side === 'R' ? 'Right' : 'Left'} ${d.label[0].toLowerCase()}${d.label.slice(1)}` : d.label;
+}
+
+const KINDS: { id: DriverKind; label: string }[] = [
+  { id: 'turn', label: 'A joint turning' },
+  { id: 'move', label: 'A joint moving' },
+  { id: 'clothes', label: 'A piece of clothing' },
+  { id: 'mouth', label: 'The mouth opening' },
+  { id: 'eyes', label: 'The eyes opening' },
+];
+const CLOTHES = ['Top', 'Bottom', 'Bra', 'Underwear', 'Gloves', 'Pantyhose', 'Socks', 'Indoor shoes', 'Outdoor shoes'];
+const STATES = ['On', 'Half off', 'Half off (2)', 'Off'];
+const OUTFITS = ['School uniform', 'Going home', 'PE', 'Swimsuit', 'Club', 'Casual', 'Sleeping'];
+
+/** The joints a layer can follow (no fingers or toes: the body's big joints). */
+const DRIVER_JOINTS = JOINTS.filter((j) => !/thumb|index|middle|ring|little|toes/.test(j.name));
+
+/**
+ * Character › Sculpt › Layers: each fix its own layer. Strokes go into the picked layer; each has a weight, mute and
+ * solo, can follow a joint (it comes in as the joint bends) and can be keyed on the timeline.
+ */
+export function SculptLayers({ id, layers, active, onState, isChara = true }: { id: number; layers: SculptLayer[]; active: number; onState: (s: unknown) => void; isChara?: boolean }) {
+  const [prompt, setPrompt] = useState<PromptState | null>(null);
+  const nodes = useStore((s) => s.nodes);
+  const others = Object.values(nodes).filter((n) => n.type === 'Char' && n.id !== id);
+  const dragKey = useRef<string | null>(null);
+
+  const op = async (args: Record<string, unknown>) => {
+    try {
+      onState(await bridge.request('shape.layer', { id, ...args }));
+    } catch (e) {
+      toast(String((e as Error)?.message ?? e), 'error');
+    }
+  };
+  const cur = layers.find((l) => l.id === active) ?? null;
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+  const keyWeight = async (l: SculptLayer) => {
+    const t = liveTime();
+    const r = await editTimeline<number>('timeline.addTrack', { owner: 'Keyframe Studio', model: 'shape.weight', oci: id, param: String(l.id), keyAt: t });
+    if (r != null) toast(`Keyed “${l.name}” at ${t.toFixed(2)} s`, 'done');
+  };
+
+  const driver = cur?.driver ?? null;
+  const dj = driver ? JOINT_BY_NAME[driver.joint] : undefined;
+  const setDriver = (patch: Partial<LayerDriver> | null, extra?: Record<string, unknown>) => {
+    if (!cur) return;
+    if (patch === null) return void op({ op: 'driver', layer: cur.id, driver: null });
+    void op({ op: 'driver', layer: cur.id, driver: patch, ...extra });
+  };
+  const pickJoint = (name: string, kind: DriverKind = driver?.kind === 'move' ? 'move' : 'turn') => {
+    const d = JOINT_BY_NAME[name];
+    const a = d?.axes[0];
+    if (!d || !a) return;
+    if (kind === 'move') setDriver({ kind, joint: name, axis: 1, sign: 1, rest: 0, smooth: true });
+    else setDriver({ kind, joint: name, axis: a.axis, sign: a.sign, rest: restOf(name)[a.axis] ?? 0, from: 0, to: 90, smooth: true });
+  };
+  // the From / To fields for each kind: degrees, a distance, or a percentage
+  const range =
+    driver?.kind === 'move'
+      ? { min: -1, max: 1, step: 0.005, digits: 3, unit: '' }
+      : driver?.kind === 'mouth' || driver?.kind === 'eyes'
+        ? { min: 0, max: 100, step: 1, digits: 0, unit: '%' }
+        : { min: -180, max: 180, step: 1, digits: 0, unit: '°' };
+  const what = driver?.kind === 'mouth' ? 'Mouth' : driver?.kind === 'eyes' ? 'Eyes' : driver ? jointWords(driver.joint) : '';
+
+  return (
+    <div className="pe-card sculpt-layers">
+      <div className="pe-card-head">
+        <b>Layers</b>
+        <Help text="Each fix in its own layer: strokes go into the picked one. A layer's weight fades it in or out; the eye hides it, S shows it alone. A layer can follow a joint, so it comes in only as that joint bends, and its weight can be keyed on the timeline." />
+        <span className="spacer" />
+        <button className="btn small solid" onClick={() => void op({ op: 'add' })}>
+          <Icon name="plus" size={11} /> New layer
+        </button>
+      </div>
+      {layers.length === 0 ? (
+        <p className="sculpt-how">No layers yet: the first stroke makes one, or make one here.</p>
+      ) : (
+        <div className="sculpt-layer-list" role="listbox" aria-label="Layers">
+          {layers.map((l) => (
+            <div key={l.id} className={`sculpt-layer ${l.id === active ? 'on' : ''}`} role="option" aria-selected={l.id === active} onClick={() => l.id !== active && void op({ op: 'activate', layer: l.id })}>
+              <button
+                className={`btn icon ${l.mute ? '' : 'on'}`}
+                title={l.mute ? 'Hidden: click to show' : 'Shown: click to hide'}
+                aria-label={l.mute ? 'Show the layer' : 'Hide the layer'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void op({ op: 'set', layer: l.id, mute: !l.mute });
+                }}
+              >
+                <Icon name={l.mute ? 'eyeOff' : 'eye'} size={12} />
+              </button>
+              <span className="sculpt-layer-name">
+                {l.name}
+                {l.driver && <small> · {l.driver.kind === 'clothes' ? CLOTHES[l.driver.slot] : l.driver.kind === 'mouth' ? 'Mouth' : l.driver.kind === 'eyes' ? 'Eyes' : jointWords(l.driver.joint)}</small>}
+              </span>
+              <span className="sculpt-layer-live" title="What it shows at now">
+                {pct(l.live)}
+              </span>
+              <button
+                className={`btn icon sculpt-solo ${l.solo ? 'on' : ''}`}
+                title={l.solo ? 'Shown alone: click for all layers' : 'Show this layer alone'}
+                aria-label="Solo"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void op({ op: 'set', layer: l.id, solo: !l.solo });
+                }}
+              >
+                S
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {cur && (
+        <div className="sculpt-layer-editor">
+          <NumRow
+            label="Weight"
+            value={Math.round(cur.weight * 100)}
+            min={0}
+            max={100}
+            step={1}
+            digits={0}
+            unit="%"
+            tools={
+              <span className="fx-tools">
+                <button className="btn icon solid" title="Key this layer's weight at the playhead" aria-label="Key the weight" onClick={() => void keyWeight(cur)}>
+                  <Icon name="key" size={11} />
+                </button>
+              </span>
+            }
+            onChange={(v) => {
+              if (!dragKey.current) dragKey.current = `sw-${Date.now()}`;
+              void op({ op: 'set', layer: cur.id, weight: v / 100, drag: dragKey.current });
+            }}
+            onCommit={() => (dragKey.current = null)}
+          />
+          <div className="sculpt-switches">
+            <button
+              className="btn small solid"
+              onClick={() =>
+                setPrompt({ title: 'Rename the layer', value: cur.name, placeholder: 'Shoulder fix', ok: (v) => v.trim() && void op({ op: 'rename', layer: cur.id, name: v.trim() }) })
+              }
+            >
+              Rename
+            </button>
+            <button className="btn small solid" title="Copy the left side of this layer onto the right, mirrored" onClick={() => void op({ op: 'mirror', layer: cur.id, from: 'left' })}>
+              Left → right
+            </button>
+            <button className="btn small solid" title="Copy the right side of this layer onto the left, mirrored" onClick={() => void op({ op: 'mirror', layer: cur.id, from: 'right' })}>
+              Right → left
+            </button>
+            {layers.length > 1 && (
+              <select
+                className="input sculpt-merge"
+                value=""
+                aria-label="Merge into another layer"
+                onChange={(e) => e.target.value && void op({ op: 'merge', layer: cur.id, into: Number(e.target.value) })}
+              >
+                <option value="">Merge into…</option>
+                {layers
+                  .filter((l) => l.id !== cur.id)
+                  .map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+            <button
+              className="btn small solid"
+              onClick={async () => {
+                if (await ask(`Delete the layer “${cur.name}”?\n\nIts sculpting goes with it. Ctrl+Z undoes this.`)) void op({ op: 'delete', layer: cur.id });
+              }}
+            >
+              Delete
+            </button>
+          </div>
+
+          {/* ---- following a joint (characters only) */}
+          {isChara && (
+          <div className="sculpt-driver">
+            <div className="pe-card-head">
+              <b>Comes in with</b>
+              <Help text="Instead of a fixed weight, the layer can follow something: a joint turning or moving (none of it at From, all of it at To; pose it and press Now to take the value), a piece of clothing (shown while it's in the states you pick: a stockings squeeze that goes when they come off), or the mouth or eyes opening (%). Sculpt a fix for a bent elbow with the elbow bent: it shows only when it's needed." />
+              <span className="spacer" />
+              <select
+                className="input sculpt-kind"
+                aria-label="What the layer follows"
+                value={driver?.kind ?? ''}
+                onChange={(e) => {
+                  const k = e.target.value as DriverKind | '';
+                  if (!k) return setDriver(null);
+                  if ((k === 'turn' || k === 'move') && !driver?.joint) return pickJoint('cf_j_forearm01_R', k);
+                  setDriver({ kind: k, ...(k === 'clothes' ? { slot: driver?.slot ?? 5, states: driver?.states ?? 1, smooth: false } : {}) });
+                }}
+              >
+                <option value="">Nothing (its weight)</option>
+                {KINDS.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {driver && driver.kind === 'clothes' && (
+              <>
+                <div className="fx-row">
+                  <label>Piece</label>
+                  <select className="input" value={driver.slot} onChange={(e) => setDriver({ slot: Number(e.target.value) })} aria-label="Piece of clothing">
+                    {CLOTHES.map((c, i) => (
+                      <option key={c} value={i}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="fx-tools" />
+                </div>
+                <div className="fx-row">
+                  <label>Shown while</label>
+                  <span className="sculpt-states">
+                    {STATES.map((name, i) => (
+                      <button key={name} className={`btn small solid ${driver.states & (1 << i) ? 'on' : ''}`} aria-pressed={!!(driver.states & (1 << i))} onClick={() => setDriver({ states: driver.states ^ (1 << i) })}>
+                        {name}
+                      </button>
+                    ))}
+                  </span>
+                  <span className="fx-tools" />
+                </div>
+                <div className="fx-row">
+                  <label>Outfit</label>
+                  <select className="input" value={driver.outfitOnly} onChange={(e) => setDriver({ outfitOnly: Number(e.target.value) })} aria-label="Only in this outfit">
+                    <option value={-1}>Any outfit</option>
+                    {OUTFITS.map((o, i) => (
+                      <option key={o} value={i}>
+                        Only in {o}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="fx-tools" />
+                </div>
+                <span className="sculpt-reading">Layer at {pct(cur.live)} now</span>
+              </>
+            )}
+            {driver && driver.kind !== 'clothes' && (
+              <>
+                {(driver.kind === 'turn' || driver.kind === 'move') && (
+                <div className="fx-row">
+                  <label>Joint</label>
+                  <select className="input" value={driver.joint} onChange={(e) => pickJoint(e.target.value)} aria-label="Joint">
+                    {REGIONS.map((r) => (
+                      <optgroup key={r.id} label={r.label}>
+                        {DRIVER_JOINTS.filter((j) => j.region === r.id).map((j) => (
+                          <option key={j.name} value={j.name}>
+                            {jointWords(j.name)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <span className="fx-tools" />
+                </div>
+                )}
+                {driver.kind === 'move' && (
+                  <div className="seg sculpt-axes" role="group" aria-label="Which way">
+                    {['Sideways (X)', 'Up (Y)', 'Forward (Z)'].map((label, k) => (
+                      <button key={label} className={driver.axis === k ? 'on' : ''} onClick={() => setDriver({ axis: k, sign: 1, rest: 0 })}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {driver.kind === 'turn' && dj && dj.axes.length > 1 && (
+                  <div className="seg sculpt-axes" role="group" aria-label="Which turn">
+                    {dj.axes.map((a) => (
+                      <button key={a.label} className={driver.axis === a.axis ? 'on' : ''} onClick={() => setDriver({ axis: a.axis, sign: a.sign, rest: restOf(driver.joint)[a.axis] ?? 0 })}>
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <NumRow
+                  label="From"
+                  value={driver.from}
+                  min={range.min}
+                  max={range.max}
+                  step={range.step}
+                  digits={range.digits}
+                  unit={range.unit}
+                  tools={
+                    <span className="fx-tools">
+                      <button className="btn small solid" title="The joint's angle now" onClick={() => setDriver({}, { fromPose: true })}>
+                        Now
+                      </button>
+                    </span>
+                  }
+                  onChange={(v) => setDriver({ from: v })}
+                />
+                <NumRow
+                  label="To"
+                  value={driver.to}
+                  min={range.min}
+                  max={range.max}
+                  step={range.step}
+                  digits={range.digits}
+                  unit={range.unit}
+                  tools={
+                    <span className="fx-tools">
+                      <button className="btn small solid" title="The joint's angle now" onClick={() => setDriver({}, { toPose: true })}>
+                        Now
+                      </button>
+                    </span>
+                  }
+                  onChange={(v) => setDriver({ to: v })}
+                />
+                <div className="sculpt-switches">
+                  <button className={`btn small solid ${driver.smooth ? 'on' : ''}`} aria-pressed={driver.smooth} onClick={() => setDriver({ smooth: !driver.smooth })} title="Ease in and out instead of a straight line">
+                    Smooth
+                  </button>
+                  <span className="sculpt-reading">
+                    {cur.reading != null ? `${what} now: ${range.digits ? cur.reading.toFixed(range.digits) : Math.round(cur.reading)}${range.unit} · layer at ${pct(cur.live)}` : 'That isn\u2019t on this character'}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+          )}
+        </div>
+      )}
+
+      {isChara && layers.length > 0 && others.length > 0 && (
+        <div className="fx-row sculpt-copy">
+          <label>
+            Copy to
+            <Help text="Give another character these layers (body and hair; each outfit's clothes stay its own). Characters with the same body take them as they are; a part whose mesh differs is left out." />
+          </label>
+          <select
+            className="input"
+            value=""
+            aria-label="Copy the layers to"
+            onChange={async (e) => {
+              const to = Number(e.target.value);
+              if (!e.target.value) return;
+              try {
+                await bridge.request('shape.copy', { id, to: [to] });
+                toast('Sculpting copied', 'done');
+              } catch (err) {
+                toast(String((err as Error)?.message ?? err), 'error');
+              }
+            }}
+          >
+            <option value="">Another character…</option>
+            {others.map((n) => (
+              <option key={n.id} value={n.id}>
+                {displayName(n)}
+              </option>
+            ))}
+          </select>
+          <span className="fx-tools" />
+        </div>
+      )}
+      {prompt && <PromptDialog p={prompt} onClose={() => setPrompt(null)} />}
+    </div>
+  );
+}

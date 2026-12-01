@@ -4,6 +4,7 @@ import { call, toast, openLibrary, showTab, workingShot, renderShots, displayNam
 import { EmptyState } from './EditorBits';
 import { BodySliders } from './AbmxSection';
 import { PosingPage } from './PosingPage';
+import { SculptPage } from './SculptPage';
 import { FaceAnimation } from './FaceAnimation';
 import { Group, SelectionHeader, Stack } from './InspectorStack';
 import { AudioPage } from './AudioPage';
@@ -274,6 +275,7 @@ const POSE_TABS: SubTab[] = [
   { id: 'face', label: 'Face shape', icon: 'target', hint: 'Face parts, saved faces and expressions, mesh shapes' },
   { id: 'outfit', label: 'Outfit', icon: 'look', hint: 'Clothes, saved outfits, accessories' },
   { id: 'body', label: 'Body', icon: 'sliders', hint: 'Body sliders (ABMX): every bone’s size and position' },
+  { id: 'sculpt', label: 'Sculpt', icon: 'sparkle', hint: 'Shape the body, hair, clothes, items or the map with a brush in Studio’s view' },
 ];
 
 export function PoseWorkspace() {
@@ -293,6 +295,7 @@ export function PoseWorkspace() {
             {tab === 'outfit' && <OutfitPage />}
             {tab === 'body' && <BodyPage />}
             {tab === 'posing' && <PosingTab />}
+            {tab === 'sculpt' && <SculptTab />}
           </ErrorBoundary>
           <Disconnected />
         </div>
@@ -340,6 +343,37 @@ function BodyPage() {
   return (
     <SubPage max={1400}>
       <BodySliders key={id} id={id} />
+    </SubPage>
+  );
+}
+
+/** Character › Sculpt for the selected character. */
+function SculptTab() {
+  // the selected characters and items (the first is the one the page shows; the brush works on all of them)
+  const selKey = useStore((s) => s.studioSelection.filter((i) => s.nodes[i]?.type === 'Char' || s.nodes[i]?.type === 'Item').join(','));
+  const ids = selKey ? selKey.split(',').map(Number) : [];
+  const [map, setMap] = useState(false);
+  const id = ids.length ? ids[0] : map ? -2 : null;
+  if (id == null)
+    return (
+      <div className="pg">
+        <div className="pg-inner" style={{ maxWidth: 760 }}>
+          <EmptyState
+            title="Select a character or an item"
+            action={
+              <button className="btn solid" onClick={() => setMap(true)}>
+                Sculpt the map
+              </button>
+            }
+          >
+            Pick what to sculpt, in the Scene list or in Studio (several: the brush works on whichever is under it), or the map the scene is set in.
+          </EmptyState>
+        </div>
+      </div>
+    );
+  return (
+    <SubPage max={1100}>
+      <SculptPage key={id} id={id} ids={ids} />
     </SubPage>
   );
 }

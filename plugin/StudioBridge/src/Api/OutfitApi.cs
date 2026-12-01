@@ -120,6 +120,7 @@ namespace StudioEX.Bridge.Api
             {
                 coord.pngData = Picture(252, 352) ?? Tiny();
                 coord.coordinateName = name;
+                Sculpt(() => ShapeApi.OntoOutfitCard(cha, coord));
                 coord.SaveFile(path);
                 if (!File.Exists(path)) throw new BridgeException("The outfit couldn't be saved");
             }
@@ -160,6 +161,8 @@ namespace StudioEX.Bridge.Api
                 int type = cha.fileStatus.coordinateType;
                 if (!cha.chaFile.coordinate[type].LoadFile(path)) return false;
                 cha.ChangeCoordinateTypeAndReload((ChaFileDefine.CoordinateType)type, true);
+                // the card's clothes sculpting (none: the outfit's clothes as made)
+                Sculpt(() => ShapeApi.FromOutfitCard(cha, cha.chaFile.coordinate[type]));
                 return true;
             }
             catch (Exception e)
@@ -190,6 +193,7 @@ namespace StudioEX.Bridge.Api
             try
             {
                 coord.pngData = Tiny();
+                Sculpt(() => ShapeApi.OntoOutfitCard(c.charInfo, coord));
                 coord.SaveFile(path);
             }
             finally { coord.pngData = pic; }
@@ -210,6 +214,13 @@ namespace StudioEX.Bridge.Api
                     if (Dress(kv.Key, kv.Value.Path)) kv.Value.States.Put(kv.Key);
                 return new OutfitUndo(now, Label);
             }
+        }
+
+        /// <summary>The shape editor's part of an outfit card (left out quietly without ExtensibleSaveFormat).</summary>
+        private static void Sculpt(Action a)
+        {
+            try { a(); }
+            catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("outfit sculpting: " + e.Message); }
         }
 
         // ---- the card's picture

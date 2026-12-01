@@ -855,7 +855,8 @@ namespace StudioEX.Bridge.Api
         private void Step()
         {
             var cam = Camera.main;
-            if (cam == null || !Any || Time.captureFramerate > 0)
+            // the sculpt brush has the mouse: no handles or picking meanwhile
+            if (cam == null || !Any || Time.captureFramerate > 0 || ShapeApi.On)
             {
                 if (_drag != H.None) EndDrag(true);
                 _hover = H.None;
@@ -1200,6 +1201,7 @@ namespace StudioEX.Bridge.Api
 
         private bool BlockCamera()
         {
+            if (ShapeApi.BlocksCamera) return true; // sculpting: the drag is the brush's
             if (_drag != H.None) return true;
             if (!Any || Time.captureFramerate > 0) return false;
             if (_hover != H.None) return true;

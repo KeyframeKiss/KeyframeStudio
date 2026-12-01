@@ -1,0 +1,165 @@
+import { useEffect, useRef, useState } from 'react';
+import { bridge } from '../bridge/client';
+import { toast } from '../state/store';
+import { DragNumber } from './DragNumber';
+import { NumRow } from './EditorBits';
+import { Help } from './Help';
+
+interface Selection {
+  path: string | null;
+  count: number;
+  faces?: number;
+  pick?: 'points' | 'faces';
+}
+
+const AXES = ['X', 'Y', 'Z'];
+const AXIS_COLORS = ['var(--axis-x)', 'var(--axis-y)', 'var(--axis-z)'];
+
+/**
+ * Character › Sculpt in Select mode: what's picked, the soft falloff, and moving the pick by numbers (Move / Turn /
+ * Scale, each drag one undo step); faces wholly inside the pick can be hidden.
+ */
+export function SculptSelect({
+  id,
+  soft,
+  pick,
+  partName,
+  onSoft,
+  onPick,
+}: {
+  id: number;
+  soft: number;
+  pick: 'points' | 'faces';
+  partName: (path: string) => string;
+  onSoft: (v: number) => void;
+  onPick: (p: 'points' | 'faces') => void;
+}) {
+  const [sel, setSel] = useState<Selection>({ path: null, count: 0 });
+  // what a drag has moved so far (back to 0 when it ends)
+  const [move, setMove] = useState([0, 0, 0]);
+  const [turn, setTurn] = useState([0, 0, 0]);
+  const [scale, setScale] = useState(100);
+  const drag = useRef<string | null>(null);
+
+  useEffect(() => {
+    bridge.request<{ selection: Selection }>('shape.state', { id }).then((s) => s.selection && setSel(s.selection), () => {});
+    return bridge.on('shape.selection', (d) => setSel(d as Selection));
+  }, [id]);
+
+  const fail = (e: unknown) => toast(String((e as Error)?.message ?? e), 'error');
+  const select = (op: string) => bridge.request<Selection>('shape.select', { id, op, ...(sel.path ? { path: sel.path } : {}) }).then(setSel, fail);
+  const send = (args: Record<string, unknown>, end: boolean) => {
+    if (!drag.current) drag.current = `sel-${Date.now()}`;
+    bridge.request('shape.transform', { id, ...args, drag: drag.current, end }).catch(fail);
+    if (end) drag.current = null;
+  };
+  const faces = pick === 'faces';
+  const none = faces ? !sel.faces : sel.count === 0;
+
+  return (
+    <div className="pe-card">
+      <div className="pe-card-head">
+        <b>Picked {faces ? 'faces' : 'points'}</b>
+        <Help text="In Studio's view: click a point (or a face) to pick it (Shift adds, Ctrl takes away), drag on the character or Shift-drag anywhere for a box (only the side facing you). = and − grow and shrink the pick. Drag the arrows to move along X / Y / Z, the square to move freely. Soft spreads every move out around the pick, fading. Moves go into the active layer, mirrored when Mirror is on. Faces: picked faces are tinted; Hide faces hides exactly those." />
+        <span className="spacer" />
+        <div className="seg" role="group" aria-label="Pick">
+          <button className={!faces ? 'on' : ''} onClick={() => onPick('points')}>
+            Points
+          </button>
+          <button className={faces ? 'on' : ''} onClick={() => onPick('faces')}>
+            Faces
+          </button>
+        </div>
+      </div>
+      <p className="sculpt-how">
+        {none
+          ? 'Nothing picked yet.'
+          : faces
+            ? `${(sel.faces ?? 0).toLocaleString()} faces (${sel.count.toLocaleString()} points) of ${sel.path ? partName(sel.path) : 'a part'}`
+            : `${sel.count.toLocaleString()} points of ${sel.path ? partName(sel.path) : 'a part'}`}
+      </p>
+      <div className="sculpt-switches">
+        <button className="btn small solid" disabled={!sel.path} onClick={() => void select('all')}>
+          All
+        </button>
+        <button className="btn small solid" disabled={none} onClick={() => void select('none')}>
+          None
+        </button>
+        <button className="btn small solid" disabled={!sel.path} onClick={() => void select('invert')}>
+          Invert
+        </button>
+        <button className="btn small solid" disabled={none} onClick={() => void select('grow')} title="Grow (=)">
+          Grow
+        </button>
+        <button className="btn small solid" disabled={none} onClick={() => void select('shrink')} title="Shrink (−)">
+          Shrink
+        </button>
+      </div>
+      <NumRow label="Soft" value={soft} min={0} max={0.3} step={0.005} digits={3} limit={[0, 0.5]} onChange={onSoft} />
+      {[
+        { label: 'Move', vals: move, setVals: setMove, step: 0.001, digits: 3, args: (v: number[]) => ({ move: v }) },
+        { label: 'Turn', vals: turn, setVals: setTurn, step: 0.5, digits: 1, args: (v: number[]) => ({ turn: { axis: v.findIndex((x) => x !== 0) < 0 ? 0 : v.findIndex((x) => x !== 0), angle: v.find((x) => x !== 0) ?? 0 } }) },
+      ].map((row) => (
+        <div key={row.label} className="fx-row">
+          <label>{row.label}</label>
+          <span className="pe-xyz">
+            {[0, 1, 2].map((k) => (
+              <DragNumber
+                key={k}
+                label={AXES[k]}
+                color={AXIS_COLORS[k]}
+                value={row.vals[k]}
+                step={row.step}
+                digits={row.digits}
+                disabled={none}
+                onPreview={(v) => {
+                  const next = [0, 0, 0];
+                  next[k] = v;
+                  row.setVals(next);
+                  send(row.args(next), false);
+                }}
+                onCommit={(v) => {
+                  const next = [0, 0, 0];
+                  next[k] = v;
+                  send(row.args(next), true);
+                  row.setVals([0, 0, 0]);
+                }}
+              />
+            ))}
+          </span>
+          <span className="fx-tools" />
+        </div>
+      ))}
+      <NumRow
+        label="Scale"
+        value={scale}
+        min={50}
+        max={150}
+        step={1}
+        digits={0}
+        unit="%"
+        onChange={(v) => {
+          setScale(v);
+          if (!none) send({ scale: v / 100 }, false);
+        }}
+        onCommit={(v) => {
+          if (!none) send({ scale: v / 100 }, true);
+          setScale(100);
+        }}
+      />
+      <div className="sculpt-switches">
+        <button
+          className="btn small solid"
+          disabled={none}
+          onClick={() => bridge.request('shape.faces', { id, op: 'hide' }).catch(fail)}
+          title={faces ? 'Hide the picked faces (saved; Show all faces brings them back)' : 'Hide the faces wholly inside the pick (saved; Show all faces brings them back)'}
+        >
+          Hide faces
+        </button>
+        <button className="btn small solid" disabled={!sel.path} onClick={() => bridge.request('shape.faces', { id, op: 'show' }).catch(fail)}>
+          Show all faces
+        </button>
+      </div>
+    </div>
+  );
+}

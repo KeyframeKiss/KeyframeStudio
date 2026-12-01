@@ -24,6 +24,7 @@ namespace StudioEX.Bridge
             Try(() => CameraTools.Instance?.Clear()); // a loaded scene brings its own effects back afterwards (KKAPI scene data)
             Try(() => ViewportTools.Instance?.ClearAll());
             Try(RecoveryApi.SceneReset);
+            Try(ShapeApi.Clear);
             Try(() => StudioBridgePlugin.Instance?.Broadcast("scene.reset", null));
         }
 
