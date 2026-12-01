@@ -601,6 +601,13 @@ export default async function (t) {
     const both = await state();
     check('the brush paints the picked liquid', both.wetLayers.find((l) => l.id === bl.id).parts === 1 && both.wetLayers.find((l) => l.id === water.id).parts === 1);
     check('a colour that isn’t #rrggbb is refused', !(await req('shape.wet', { id, op: 'set', layer: bl.id, color: 'red' })).ok);
+    // a liquid's look kept to use again (UserData/StudioEX/liquids)
+    const looks = await ok('store.save', { kind: 'liquids', name: 'Keyframe test look', data: { color: bl.color, opacity: bl.opacity, gloss: bl.gloss, darken: bl.darken } });
+    const kept = looks.find((x) => x.name === 'Keyframe test look');
+    t.defer(() => req('store.delete', { kind: 'liquids', file: 'Keyframe test look' }));
+    check('a liquid look can be saved', kept?.data?.color === '#6e0b10' && Math.abs(kept.data.opacity - 0.88) < 1e-3, JSON.stringify(kept));
+    const gone = await ok('store.delete', { kind: 'liquids', file: kept.file });
+    check('… and removed', !gone.some((x) => x.name === 'Keyframe test look'));
     await ok('shape.wet', { id, op: 'set', layer: bl.id, shown: false });
     check('a liquid can be hidden', !(await active()).shown);
     await ok('shape.wet', { id, op: 'set', layer: bl.id, shown: true });

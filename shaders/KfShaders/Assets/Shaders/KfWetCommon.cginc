@@ -29,6 +29,7 @@ struct v2f
     float3 n : TEXCOORD0;
     float3 wp : TEXCOORD1;
     float wet : TEXCOORD2;
+    float shade : TEXCOORD3; // a drip's soft shadow on the surface around it (only darkens)
 };
 
 #ifdef KF_WET_BUFFER
@@ -38,13 +39,22 @@ v2f vert(appdata v)
 #endif
 {
     v2f o;
-    o.pos = UnityObjectToClipPos(v.vertex);
     o.n = UnityObjectToWorldNormal(v.normal);
     o.wp = mul(unity_ObjectToWorld, v.vertex).xyz;
 #ifdef KF_WET_BUFFER
+    o.pos = UnityObjectToClipPos(v.vertex);
+#else
+    // a drip lies on a curved surface: drawn a few millimetres nearer along the line of sight (the same place on
+    // screen), so the surface under it never cuts it, while anything really in front still hides it
+    float3 toEye = _WorldSpaceCameraPos - o.wp;
+    o.pos = mul(UNITY_MATRIX_VP, float4(o.wp + normalize(toEye) * min(0.004, length(toEye) * 0.002), 1));
+#endif
+#ifdef KF_WET_BUFFER
     o.wet = _KfWet[id] * _KfWetAmount;
+    o.shade = 0;
 #else
     o.wet = v.color.a * _KfWetAmount;
+    o.shade = 1 - v.color.r;
 #endif
     return o;
 }
@@ -92,6 +102,7 @@ float4 fragDarken(v2f i, fixed facing : VFACE) : SV_Target
 {
     float wet = saturate(i.wet);
     if (wet < 0.004) discard;
+    if (i.shade > 0.5) { float s = 1 - 0.18 * wet; return float4(s, s, s, 1); }
     float f = 1 - _KfWetLook.y * wet * 0.7 * (1 - _KfWetColor.a);
     return float4(f, f, f, 1);
 }
@@ -101,7 +112,7 @@ float4 fragColor(v2f i, fixed facing : VFACE) : SV_Target
 {
     float wet = saturate(i.wet);
     float a = wet * _KfWetColor.a;
-    if (a < 0.004) discard;
+    if (a < 0.004 || i.shade > 0.5) discard;
     float3 n, V;
     Surface(i, facing, n, V);
     float3 spec;
@@ -113,7 +124,7 @@ float4 fragColor(v2f i, fixed facing : VFACE) : SV_Target
 float4 fragGloss(v2f i, fixed facing : VFACE) : SV_Target
 {
     float wet = saturate(i.wet);
-    if (wet < 0.004) discard;
+    if (wet < 0.004 || i.shade > 0.5) discard;
     float3 n, V;
     Surface(i, facing, n, V);
     float gloss = _KfWetLook.x;

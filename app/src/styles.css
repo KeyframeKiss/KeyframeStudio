@@ -12605,9 +12605,69 @@ a.btn {
 }
 .wet-drip {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  grid-template-columns: minmax(0, 1fr) 62px 62px 62px 22px;
   align-items: center;
   gap: 5px;
+}
+.wet-drip.head span {
+  font-size: 10px;
+  color: var(--text-3);
+  text-align: center;
+  white-space: nowrap;
+}
+/* the liquid looks: a grid of drops, the built-in ones, yours, and save */
+.wet-looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 4px;
+  margin: 2px 0 6px;
+}
+.wet-look {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 4px 5px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font: 500 10.5px/1.2 var(--font);
+  cursor: pointer;
+  min-width: 0;
+}
+.wet-look:hover {
+  border-color: var(--text-3);
+  color: var(--text-0);
+}
+.wet-look.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text-0);
+}
+.wet-look.mine .wet-look-name {
+  font-style: italic;
+}
+.wet-look.add {
+  border-style: dashed;
+  color: var(--text-2);
+  justify-content: center;
+}
+.wet-look-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* a drop shape in the liquid's colour, lit from the top left; clear ones as a glassy ring */
+.wet-look-drop {
+  width: 18px;
+  height: 18px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  box-shadow: inset -3px -4px 6px rgba(0, 0, 0, 0.35), inset 2px 2px 3px rgba(255, 255, 255, 0.45), 0 0 0 1px color-mix(in srgb, var(--ink) 15%, transparent);
+}
+.wet-look-drop.clear {
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.9), rgba(140, 200, 235, 0.25) 45%, rgba(90, 160, 210, 0.45));
 }
 .wet-drip i.sculpt-mask-dot {
   display: inline-block;

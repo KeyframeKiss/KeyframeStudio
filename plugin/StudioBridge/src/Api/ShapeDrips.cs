@@ -47,6 +47,17 @@ namespace StudioEX.Bridge.Api
             Pose(p);
             int t = aim.Face * 3;
             if (t + 2 >= p.Tris.Length) return null;
+            int face = aim.Face;
+            var cam = Camera.main;
+            if (cam != null && Vector3.Dot(FaceNormal(p, face), cam.transform.position - aim.Point) < 0f)
+            {
+                // the ray found the inside of two-sided cloth: start on its flipped copy, the side you see
+                var edges = EdgeFaces(p);
+                long key = EdgeKey(p.Weld[p.Tris[t]], p.Weld[p.Tris[t + 1]]);
+                if (edges.TryGetValue(key, out var fs))
+                    foreach (int g in fs)
+                        if (g != face && Twin(p, face, g)) { face = g; t = g * 3; break; }
+            }
             var bary = Barycentric(aim.Point, p.Posed[p.Tris[t]], p.Posed[p.Tris[t + 1]], p.Posed[p.Tris[t + 2]]);
             var cs = ShapeOf(owner, true);
             var layer = ActiveWet(cs, true);
@@ -57,7 +68,7 @@ namespace StudioEX.Bridge.Api
             float spd = Mathf.Lerp(0.025f, 0.075f, Rand(seed, 3));
             var d = new Drip
             {
-                Id = cs.NextDrip++, Layer = layer.Id, Key = p.Key, Face = aim.Face, Bary = bary, Length = len, Width = wid, Speed = spd,
+                Id = cs.NextDrip++, Layer = layer.Id, Key = p.Key, Face = face, Bary = bary, Length = len, Width = wid, Speed = spd,
                 Start = TimelineApi.Available ? TimelineApi.PlaybackTime() : -1f, Seed = seed,
             };
             cs.Drips.Add(d);
@@ -111,21 +122,41 @@ namespace StudioEX.Bridge.Api
         // ---- the path down the surface
 
         /// <summary>A part's triangles across each edge (welded points: a texture seam is no edge).</summary>
-        private static readonly Dictionary<Part, Dictionary<long, int[]>> _edgeFaces = new Dictionary<Part, Dictionary<long, int[]>>();
+        private static readonly Dictionary<Part, Dictionary<long, List<int>>> _edgeFaces = new Dictionary<Part, Dictionary<long, List<int>>>();
 
-        private static Dictionary<long, int[]> EdgeFaces(Part p)
+        private static Dictionary<long, List<int>> EdgeFaces(Part p)
         {
             if (_edgeFaces.TryGetValue(p, out var m)) return m;
             Topology(p);
-            m = new Dictionary<long, int[]>();
+            m = new Dictionary<long, List<int>>();
             for (int t = 0; t + 2 < p.Tris.Length; t += 3)
                 for (int e = 0; e < 3; e++)
                 {
                     long k = EdgeKey(p.Weld[p.Tris[t + e]], p.Weld[p.Tris[t + (e + 1) % 3]]);
-                    if (!m.TryGetValue(k, out var fs)) m[k] = new[] { t / 3, -1 };
-                    else if (fs[1] < 0 && fs[0] != t / 3) fs[1] = t / 3;
+                    if (!m.TryGetValue(k, out var fs)) m[k] = fs = new List<int>(2);
+                    if (!fs.Contains(t / 3)) fs.Add(t / 3);
                 }
             return _edgeFaces[p] = m;
+        }
+
+        /// <summary>Whether two triangles are the same three (welded) points — a two-sided cloth's flipped copy.</summary>
+        private static bool Twin(Part p, int f, int g)
+        {
+            var T = p.Tris;
+            int a = p.Weld[T[f * 3]], b = p.Weld[T[f * 3 + 1]], c = p.Weld[T[f * 3 + 2]];
+            for (int k = 0; k < 3; k++)
+            {
+                int v = p.Weld[T[g * 3 + k]];
+                if (v != a && v != b && v != c) return false;
+            }
+            return true;
+        }
+
+        private static Vector3 FaceNormal(Part p, int f)
+        {
+            var T = p.Tris;
+            var P = p.Posed;
+            return Vector3.Cross(P[T[f * 3 + 1]] - P[T[f * 3]], P[T[f * 3 + 2]] - P[T[f * 3]]).normalized;
         }
 
         private static long EdgeKey(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
@@ -134,10 +165,11 @@ namespace StudioEX.Bridge.Api
         /// Where a drip runs, as points with the surface's direction at each: from its start, downhill along the posed
         /// surface for this length (wandering a little, its own way), stopping on a flat spot or the part's edge.
         /// </summary>
-        private static void DripPath(Part p, Drip d, float length, List<Vector3> pts, List<Vector3> nrm)
+        private static void DripPath(Part p, Drip d, float length, List<Vector3> pts, List<Vector3> nrm, List<int> faces = null)
         {
             pts.Clear();
             nrm.Clear();
+            faces?.Clear();
             var T = p.Tris;
             var P = p.Posed;
             int f = d.Face;
@@ -148,6 +180,7 @@ namespace StudioEX.Bridge.Api
             var n = Vector3.Cross(B - A, C - A).normalized;
             pts.Add(at);
             nrm.Add(n);
+            faces?.Add(f);
             if (length <= 1e-5f) return;
             float left = length, gone = 0f;
             float wander = 0.12f + Rand(d.Seed, 6) * 0.3f, f1 = 40f + Rand(d.Seed, 7) * 40f, f2 = 110f + Rand(d.Seed, 8) * 60f;
@@ -186,11 +219,21 @@ namespace StudioEX.Bridge.Api
                 {
                     pts.Add(at);
                     nrm.Add(n);
+                    faces?.Add(f);
                 }
                 if (left <= 1e-5f) break;
                 long key = EdgeKey(p.Weld[T[f * 3 + edge]], p.Weld[T[f * 3 + (edge + 1) % 3]]);
                 if (!edges.TryGetValue(key, out var fs)) break;
-                int next = fs[0] == f ? fs[1] : fs[0];
+                // across the edge: the neighbour on the same side (not this triangle's flipped copy, nor the far side
+                // of a two-sided cloth)
+                int next = -1;
+                float bestDot = -0.2f;
+                foreach (int g in fs)
+                {
+                    if (g == f || Twin(p, f, g)) continue;
+                    float dd = Vector3.Dot(FaceNormal(p, g), n);
+                    if (dd > bestDot) { bestDot = dd; next = g; }
+                }
                 if (next < 0) break; // the part's edge
                 f = next;
                 at += dir * 1e-5f;
@@ -199,44 +242,151 @@ namespace StudioEX.Bridge.Api
 
         // ---- the streak
 
-        private static readonly List<Vector3> _dp = new List<Vector3>(), _dn = new List<Vector3>();
+        private static readonly List<Vector3> _dp = new List<Vector3>(), _dn = new List<Vector3>(), _bp = new List<Vector3>(), _bn = new List<Vector3>();
+        private static readonly List<int> _df = new List<int>();
 
-        /// <summary>A rounded tube section's ring of three points (left, top, right) with their directions.</summary>
+        // across a streak: where each of its five points sits (an angle round the top), and how much liquid is there —
+        // full in the middle, thin at the edges, so it's densest and darkest along its middle and fades out to the sides
+        private static readonly float[] SecAngle = { -1.35f, -0.7f, 0f, 0.7f, 1.35f };
+        private static readonly float[] SecWet = { 0.08f, 0.7f, 1f, 0.7f, 0.08f };
+        private const int SecN = 5;
+
+        /// <summary>A rounded section of a streak: five points round its top, lying on the surface at the edges.</summary>
         private static void Section(List<Vector3> vs, List<Vector3> ns, List<Color> cs, Vector3 a, Vector3 n, Vector3 side, float r, float wet)
         {
-            float lift = 0.0009f + r * 0.4f;
-            vs.Add(a + n * 0.0009f - side * r); ns.Add((n * 0.45f - side).normalized);
-            vs.Add(a + n * lift); ns.Add(n);
-            vs.Add(a + n * 0.0009f + side * r); ns.Add((n * 0.45f + side).normalized);
-            var c = new Color(1, 1, 1, wet);
-            cs.Add(c); cs.Add(c); cs.Add(c);
+            float lift = 0.0012f;
+            for (int k = 0; k < SecN; k++)
+            {
+                float th = SecAngle[k];
+                float sx = Mathf.Sin(th), cy = Mathf.Cos(th);
+                vs.Add(a + n * (lift + cy * r * 0.55f) + side * (sx * r));
+                ns.Add((side * sx + n * cy * 0.9f).normalized);
+                cs.Add(new Color(1, 1, 1, wet * SecWet[k]));
+            }
         }
 
         private static void Join(List<int> ts, int r0, int r1)
         {
-            ts.Add(r0); ts.Add(r1); ts.Add(r0 + 1);
-            ts.Add(r0 + 1); ts.Add(r1); ts.Add(r1 + 1);
-            ts.Add(r0 + 1); ts.Add(r1 + 1); ts.Add(r0 + 2);
-            ts.Add(r0 + 2); ts.Add(r1 + 1); ts.Add(r1 + 2);
-        }
-
-        /// <summary>A small round droplet on the surface (a short tube, round both ends).</summary>
-        private static void Droplet(List<Vector3> vs, List<Vector3> ns, List<Color> cs, List<int> ts, Vector3 at, Vector3 n, Vector3 along, float r)
-        {
-            var side = Vector3.Cross(n, along).normalized;
-            int b = vs.Count;
-            for (int k = 0; k <= 4; k++)
+            for (int k = 0; k + 1 < SecN; k++)
             {
-                float x = k / 4f * 2f - 1f;
-                Section(vs, ns, cs, at + along * (x * r * 1.2f), n, side, r * Mathf.Sqrt(Mathf.Max(0f, 1f - x * x)), 1f);
-                if (k > 0) Join(ts, b + (k - 1) * 3, b + k * 3);
+                ts.Add(r0 + k); ts.Add(r1 + k); ts.Add(r0 + k + 1);
+                ts.Add(r0 + k + 1); ts.Add(r1 + k); ts.Add(r1 + k + 1);
             }
         }
 
         /// <summary>
-        /// One liquid's drips on a character as one mesh in world space: each an uneven streak a little off the surface,
-        /// thin at the top, with a bead at the end and a few droplets left behind (each drip its own way); wetness in the
-        /// vertex colour.
+        /// One streak along a path: thin and faint where it starts, its width changing along the way (fixed on the
+        /// surface, so nothing slides as it runs), gathering into a rounded bead at its front.
+        /// </summary>
+        private static readonly List<Vector3> _sp = new List<Vector3>(), _sn = new List<Vector3>();
+
+        /// <summary>
+        /// A path walked triangle by triangle turns at every edge: resampled at an even spacing, then smoothed (its
+        /// directions too), so a streak flows instead of zigzagging. The ends stay where they are.
+        /// </summary>
+        private static void SmoothPath(List<Vector3> P, List<Vector3> N, float spacing, List<Vector3> outP, List<Vector3> outN)
+        {
+            outP.Clear();
+            outN.Clear();
+            if (P.Count < 2) { outP.AddRange(P); outN.AddRange(N); return; }
+            outP.Add(P[0]);
+            outN.Add(N[0]);
+            float carry = 0f;
+            for (int i = 1; i < P.Count; i++)
+            {
+                var a = P[i - 1];
+                var b = P[i];
+                float seg = (b - a).magnitude;
+                float t = spacing - carry;
+                while (t <= seg)
+                {
+                    float k = t / Mathf.Max(seg, 1e-6f);
+                    outP.Add(Vector3.Lerp(a, b, k));
+                    outN.Add(Vector3.Lerp(N[i - 1], N[i], k).normalized);
+                    t += spacing;
+                }
+                carry = seg - (t - spacing);
+            }
+            if ((outP[outP.Count - 1] - P[P.Count - 1]).sqrMagnitude > spacing * spacing * 0.04f) { outP.Add(P[P.Count - 1]); outN.Add(N[N.Count - 1]); }
+            var onSurface = new List<Vector3>(outP);
+            for (int pass = 0; pass < 3; pass++)
+                for (int i = 1; i < outP.Count - 1; i++)
+                {
+                    outP[i] = (outP[i - 1] + outP[i] * 2f + outP[i + 1]) * 0.25f;
+                    outN[i] = (outN[i - 1] + outN[i] * 2f + outN[i + 1]).normalized;
+                }
+            // smoothing cuts corners, and on a rounded thigh or arm that's under the skin: out again to at least where
+            // the surface was
+            for (int i = 0; i < outP.Count; i++)
+            {
+                float under = Vector3.Dot(onSurface[i] - outP[i], outN[i]);
+                if (under > 0f) outP[i] += outN[i] * under;
+            }
+        }
+
+        private static void Streak(List<Vector3> P0, List<Vector3> N0, Drip d, float startAlong, float fadeIn, float beadScale, float shadow,
+            List<Vector3> vs, List<Vector3> ns, List<Color> cols, List<int> ts)
+        {
+            SmoothPath(P0, N0, Mathf.Max(0.0015f, d.Width * 0.6f), _sp, _sn);
+            var P = _sp;
+            var N = _sn;
+            int body = P.Count;
+            if (body < 2) return;
+            float swell = 0.15f + Rand(d.Seed, 9) * 0.35f, sf = 60f + Rand(d.Seed, 10) * 80f;
+            float bead = d.Width * 0.5f * beadScale;
+            float along = startAlong;
+            int baseV = vs.Count;
+            for (int i = 0; i < body; i++)
+            {
+                if (i > 0) along += (P[i] - P[i - 1]).magnitude;
+                var n = N[i].normalized;
+                var tan = (P[Mathf.Min(body - 1, i + 1)] - P[Mathf.Max(0, i - 1)]).normalized;
+                var side = Vector3.Cross(n, tan).normalized;
+                // in fixed distances along the surface: thin over its first 2 cm, then its own swelling
+                float r = d.Width * 0.5f * Mathf.Lerp(0.35f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(along / 0.02f))) * (1f + swell * Mathf.Sin(along * sf + d.Seed));
+                if (i > body - 5) r = Mathf.Lerp(r, bead, (i - (body - 5)) / 5f); // gathering into the bead
+                float wet = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(along / Mathf.Max(1e-4f, fadeIn)));
+                Section(vs, ns, cols, P[i], n, side, Mathf.Max(r, d.Width * 0.12f), wet);
+                if (i > 0) Join(ts, baseV + (i - 1) * SecN, baseV + i * SecN);
+            }
+            // a soft shadow on the surface around it, so it reads as lying on top
+            int shadowV = vs.Count;
+            along = startAlong;
+            for (int i = 0; i < body; i++)
+            {
+                if (i > 0) along += (P[i] - P[i - 1]).magnitude;
+                var n = N[i].normalized;
+                var tan = (P[Mathf.Min(body - 1, i + 1)] - P[Mathf.Max(0, i - 1)]).normalized;
+                var side = Vector3.Cross(n, tan).normalized;
+                float r = d.Width * 0.5f * Mathf.Lerp(0.35f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(along / 0.02f))) * 1.45f;
+                float w = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(along / Mathf.Max(1e-4f, fadeIn))) * 0.35f * shadow;
+                var at = P[i] + n * 0.0003f;
+                vs.Add(at - side * r); ns.Add(n); cols.Add(new Color(0, 0, 0, 0));
+                vs.Add(at); ns.Add(n); cols.Add(new Color(0, 0, 0, w));
+                vs.Add(at + side * r); ns.Add(n); cols.Add(new Color(0, 0, 0, 0));
+                if (i == 0) continue;
+                int r0 = shadowV + (i - 1) * 3, r1 = shadowV + i * 3;
+                ts.Add(r0); ts.Add(r1); ts.Add(r0 + 1); ts.Add(r0 + 1); ts.Add(r1); ts.Add(r1 + 1);
+                ts.Add(r0 + 1); ts.Add(r1 + 1); ts.Add(r0 + 2); ts.Add(r0 + 2); ts.Add(r1 + 1); ts.Add(r1 + 2);
+            }
+            // the bead's round front
+            var last = P[body - 1];
+            var lastN = N[body - 1].normalized;
+            var tail = (last - P[body - 2]).normalized;
+            var lastSide = Vector3.Cross(lastN, tail).normalized;
+            int endRow = baseV + (body - 1) * SecN;
+            for (int k = 1; k <= 4; k++)
+            {
+                float x = k / 4f;
+                Section(vs, ns, cols, last + tail * bead * 1.1f * x, lastN, lastSide, bead * Mathf.Sqrt(Mathf.Max(0f, 1f - x * x)) + 1e-5f, 1f);
+                Join(ts, endRow + (k - 1) * SecN, endRow + k * SecN);
+            }
+        }
+
+        /// <summary>
+        /// One liquid's drips on a character as one mesh in world space: each an uneven rounded streak a little off the
+        /// surface, with a bead at its front; some split, a thinner branch running off from a fixed spot once the drip
+        /// has passed it. Wetness in the vertex colour.
         /// </summary>
         private static void BuildDrips(List<KeyValuePair<Part, Drip>> drips, CharaShape cs, float now, Mesh mesh)
         {
@@ -251,58 +401,41 @@ namespace StudioEX.Bridge.Api
                 float shown = DripShown(cs, d, now);
                 if (shown <= 0.001f) continue;
                 Pose(p);
-                DripPath(p, d, d.Length * shown, _dp, _dn);
+                DripPath(p, d, d.Length * shown, _dp, _dn, _df);
                 if (_dp.Count < 2) continue;
                 if (vs.Count > 60000) break;
-                int body = _dp.Count;
-                float total = 0f;
-                for (int i = 1; i < body; i++) total += (_dp[i] - _dp[i - 1]).magnitude;
-                // its own character: how much it swells and thins along the way, and how big its bead is
-                float swell = 0.15f + Rand(d.Seed, 9) * 0.35f, sf = 60f + Rand(d.Seed, 10) * 80f;
-                float bead = d.Width * 0.5f * (1.25f + Rand(d.Seed, 11) * 0.7f);
-                float along = 0f;
-                int baseV = vs.Count;
-                for (int i = 0; i < body; i++)
+                float beadScale = 1.25f + Rand(d.Seed, 11) * 0.7f;
+                // the soft shadow beside it: for thick liquids; clear ones barely shade what's under them
+                float shadow = 0.15f + 0.85f * Mathf.Clamp01(cs.WetLayers.FirstOrDefault(l => l.Id == d.Layer)?.Opacity ?? 0f);
+                Streak(_dp, _dn, d, 0f, 0.012f, beadScale, shadow, vs, ns, cols, ts);
+                // a split: from a fixed distance down, once the drip has got that far
+                if (Rand(d.Seed, 12) < 0.4f)
                 {
-                    if (i > 0) along += (_dp[i] - _dp[i - 1]).magnitude;
-                    var n = _dn[i].normalized;
-                    var tan = (_dp[Mathf.Min(body - 1, i + 1)] - _dp[Mathf.Max(0, i - 1)]).normalized;
-                    var side = Vector3.Cross(n, tan).normalized;
-                    float t = total > 1e-6f ? Mathf.Clamp01(along / total) : 1f;
-                    float r = d.Width * 0.5f * Mathf.Lerp(0.4f, 1f, Mathf.Sqrt(t)) * (1f + swell * Mathf.Sin(along * sf + d.Seed));
-                    if (i > body - 5) r = Mathf.Lerp(r, bead, (i - (body - 5)) / 5f); // gathering into the bead
-                    float wet = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 8f)); // fades in at the very top
-                    Section(vs, ns, cols, _dp[i], n, side, Mathf.Max(r, d.Width * 0.12f), wet);
-                    if (i > 0) Join(ts, baseV + (i - 1) * 3, baseV + i * 3);
-                }
-                // the bead's round end
-                var last = _dp[body - 1];
-                var lastN = _dn[body - 1].normalized;
-                var tail = (last - _dp[body - 2]).normalized;
-                var lastSide = Vector3.Cross(lastN, tail).normalized;
-                int endRow = baseV + (body - 1) * 3;
-                for (int k = 1; k <= 4; k++)
-                {
-                    float x = k / 4f;
-                    Section(vs, ns, cols, last + tail * bead * 1.1f * x, lastN, lastSide, bead * Mathf.Sqrt(Mathf.Max(0f, 1f - x * x)) + 1e-5f, 1f);
-                    Join(ts, endRow + (k - 1) * 3, endRow + k * 3);
-                }
-                // droplets left behind along the way
-                int drops = (int)(Rand(d.Seed, 12) * 4f);
-                for (int k = 0; k < drops; k++)
-                {
-                    float at = Mathf.Lerp(0.2f, 0.85f, Rand(d.Seed, 20 + k)) * total;
-                    float acc = 0f;
-                    for (int i = 1; i < body; i++)
+                    float total = 0f;
+                    for (int i = 1; i < _dp.Count; i++) total += (_dp[i] - _dp[i - 1]).magnitude;
+                    float at = Mathf.Lerp(0.3f, 0.6f, Rand(d.Seed, 13)) * d.Length;
+                    float past = total - at;
+                    if (past > d.Width)
                     {
-                        float seg = (_dp[i] - _dp[i - 1]).magnitude;
-                        if (acc + seg < at) { acc += seg; continue; }
-                        var n = _dn[i].normalized;
-                        var dir = (_dp[i] - _dp[i - 1]).normalized;
-                        var side = Vector3.Cross(n, dir).normalized;
-                        float off = (Rand(d.Seed, 30 + k) - 0.5f) * d.Width * 2.2f;
-                        Droplet(vs, ns, cols, ts, Vector3.Lerp(_dp[i - 1], _dp[i], (at - acc) / Mathf.Max(seg, 1e-6f)) + side * off, n, dir, d.Width * (0.35f + Rand(d.Seed, 40 + k) * 0.35f));
-                        break;
+                        float acc = 0f;
+                        for (int i = 1; i < _dp.Count; i++)
+                        {
+                            float seg = (_dp[i] - _dp[i - 1]).magnitude;
+                            if (acc + seg < at) { acc += seg; continue; }
+                            var start = Vector3.Lerp(_dp[i - 1], _dp[i], (at - acc) / Mathf.Max(seg, 1e-6f));
+                            int f = _df[i];
+                            var T = p.Tris;
+                            if (f * 3 + 2 >= T.Length) break;
+                            var branch = new Drip
+                            {
+                                Face = f, Bary = Barycentric(start, p.Posed[T[f * 3]], p.Posed[T[f * 3 + 1]], p.Posed[T[f * 3 + 2]]),
+                                Width = d.Width * Mathf.Lerp(0.45f, 0.7f, Rand(d.Seed, 14)), Seed = d.Seed * 31 + 7,
+                            };
+                            float blen = Mathf.Min(past * Mathf.Lerp(0.5f, 0.85f, Rand(d.Seed, 15)), d.Length * Mathf.Lerp(0.25f, 0.5f, Rand(d.Seed, 16)));
+                            DripPath(p, branch, blen, _bp, _bn);
+                            Streak(_bp, _bn, branch, 0.02f, 0.006f, 1.2f, shadow, vs, ns, cols, ts);
+                            break;
+                        }
                     }
                 }
             }

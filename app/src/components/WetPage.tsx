@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bridge } from '../bridge/client';
-import { displayName, editTimeline, liveTime, toast, useStore } from '../state/store';
+import { call, displayName, editTimeline, liveTime, toast, useStore } from '../state/store';
 import { ContextMenu } from './ContextMenu';
 import { ask } from './Dialogs';
 import { DragNumber } from './DragNumber';
@@ -67,8 +67,21 @@ const FALLOFFS: { id: Falloff; label: string }[] = [
   { id: 'sharp', label: 'Sharp' },
   { id: 'constant', label: 'Constant' },
 ];
+interface LiquidLook {
+  name: string;
+  color: string;
+  opacity: number;
+  gloss: number;
+  darken: number;
+}
+/** a look saved in UserData/StudioEX/liquids */
+interface SavedLook {
+  file: string;
+  name: string;
+  data: Omit<LiquidLook, 'name'>;
+}
 /** Liquids to start from: colour, how opaque, gloss, how much darker clear ones make what's under them. */
-const PRESETS: { name: string; color: string; opacity: number; gloss: number; darken: number }[] = [
+const PRESETS: LiquidLook[] = [
   { name: 'Water', color: '#ffffff', opacity: 0, gloss: 0.6, darken: 0.35 },
   { name: 'Sweat', color: '#f3e3b8', opacity: 0.06, gloss: 0.7, darken: 0.12 },
   { name: 'Tears', color: '#e8f2ff', opacity: 0.04, gloss: 0.8, darken: 0.1 },
@@ -100,7 +113,13 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
   const [wetOnly, setWetOnly] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [prompt, setPrompt] = useState<PromptState | null>(null);
+  const [saved, setSaved] = useState<SavedLook[]>([]);
+  const [lookMenu, setLookMenu] = useState<{ x: number; y: number; look: SavedLook } | null>(null);
   const drag = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (status === 'open') call<SavedLook[]>('store.list', { kind: 'liquids' }).then((r) => r && setSaved(r));
+  }, [status]);
 
   const load = useCallback(() => {
     bridge.request<State>('shape.state', { id }).then(
@@ -335,13 +354,50 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                       <Icon name="more" size={12} />
                     </button>
                   </div>
-                  <div className="wet-presets" role="group" aria-label="Look like">
-                    {PRESETS.map((p) => (
-                      <button key={p.name} className="wet-preset" title={`Look like ${p.name.toLowerCase()} (keeps the name)`} onClick={() => void wet({ op: 'set', layer: cur.id, color: p.color, opacity: p.opacity, gloss: p.gloss, darken: p.darken })}>
-                        <span className={`sculpt-mask-dot ${dot(p).cls}`} style={dot(p).style} />
-                        {p.name}
-                      </button>
-                    ))}
+                  <div className="wet-looks" role="group" aria-label="Looks">
+                    {[...PRESETS.map((p) => ({ look: p, mine: null as SavedLook | null })), ...saved.map((m) => ({ look: { name: m.name, ...m.data }, mine: m }))].map(({ look, mine }) => {
+                      const on = cur.color.toLowerCase() === look.color.toLowerCase() && Math.abs(cur.opacity - look.opacity) < 0.005 && Math.abs(cur.gloss - look.gloss) < 0.005 && Math.abs(cur.darken - look.darken) < 0.005;
+                      return (
+                        <button
+                          key={(mine ? 'm:' : 'p:') + look.name}
+                          className={`wet-look ${on ? 'on' : ''} ${mine ? 'mine' : ''}`}
+                          aria-pressed={on}
+                          title={`Look like ${look.name}${mine ? ' (yours — right-click to remove)' : ''}`}
+                          onClick={() => void wet({ op: 'set', layer: cur.id, color: look.color, opacity: look.opacity, gloss: look.gloss, darken: look.darken })}
+                          onContextMenu={(e) => {
+                            if (!mine) return;
+                            e.preventDefault();
+                            setLookMenu({ x: e.clientX, y: e.clientY, look: mine });
+                          }}
+                        >
+                          <span className={`wet-look-drop ${look.opacity < 0.2 ? 'clear' : ''}`} style={look.opacity < 0.2 ? undefined : { background: look.color }} />
+                          <span className="wet-look-name">{look.name}</span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      className="wet-look add"
+                      title="Keep this liquid's look (colour, opaque, gloss, darken) to use again, in any scene"
+                      onClick={() =>
+                        setPrompt({
+                          title: 'Save this look',
+                          value: cur.name,
+                          placeholder: 'Rain',
+                          ok: async (v) => {
+                            const name = v.trim();
+                            if (!name) return;
+                            const r = await call<SavedLook[]>('store.save', { kind: 'liquids', name, data: { color: cur.color, opacity: cur.opacity, gloss: cur.gloss, darken: cur.darken } });
+                            if (r) {
+                              setSaved(r);
+                              toast(`Saved “${name}”`, 'done');
+                            }
+                          },
+                        })
+                      }
+                    >
+                      <Icon name="plus" size={12} />
+                      <span className="wet-look-name">Save this look</span>
+                    </button>
                   </div>
                   <div className="fx-row">
                     <label>Colour</label>
@@ -403,6 +459,13 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
               </div>
               {drips.length ? (
                 <div className="wet-drips">
+                  <div className="wet-drip head" aria-hidden>
+                    <span />
+                    <span>Length cm</span>
+                    <span>Width mm</span>
+                    <span>Speed cm/s</span>
+                    <span />
+                  </div>
                   {drips.map((d, i) => {
                     const lq = liquidOf(d.layer);
                     return (
@@ -412,9 +475,9 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                           {i + 1}
                           <small> · {d.part ? names.get(d.part) ?? 'a part' : 'hidden'}</small>
                         </span>
-                        <DragNumber label="L" title="Length (cm)" value={d.length * 100} step={0.5} digits={1} min={0.5} max={100} unit=" cm" width={70} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, length: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, length: v / 100 }, true)} />
-                        <DragNumber label="W" title="Width (mm)" value={d.width * 1000} step={0.2} digits={1} min={1} max={30} unit=" mm" width={64} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, width: v / 1000 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, width: v / 1000 }, true)} />
-                        <DragNumber label="S" title="Speed (cm a second, with Run down over time)" value={d.speed * 100} step={0.2} digits={1} min={0.2} max={100} unit=" cm/s" width={78} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, speed: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, speed: v / 100 }, true)} />
+                        <DragNumber title="Length (cm)" value={d.length * 100} step={0.5} digits={1} min={0.5} max={100} width={62} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, length: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, length: v / 100 }, true)} />
+                        <DragNumber title="Width (mm)" value={d.width * 1000} step={0.2} digits={1} min={1} max={30} width={62} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, width: v / 1000 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, width: v / 1000 }, true)} />
+                        <DragNumber title="Speed (cm a second, with Run down over time)" value={d.speed * 100} step={0.2} digits={1} min={0.2} max={100} width={62} onPreview={(v) => dragged(drip, { op: 'set', drip: d.id, speed: v / 100 }, false)} onCommit={(v) => dragged(drip, { op: 'set', drip: d.id, speed: v / 100 }, true)} />
                         <button className="btn icon" title="Remove this drip" aria-label="Remove this drip" onClick={() => void drip({ op: 'delete', drip: d.id })}>
                           <Icon name="close" size={11} />
                         </button>
@@ -503,6 +566,34 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
               danger: true,
               action: async () => {
                 if (await ask(`Delete the liquid “${cur.name}”?\n\nWhat's painted with it, and its drips, go too. Ctrl+Z undoes this.`)) void wet({ op: 'delete', layer: cur.id });
+              },
+            },
+          ]}
+        />
+      )}
+      {lookMenu && (
+        <ContextMenu
+          x={lookMenu.x}
+          y={lookMenu.y}
+          onClose={() => setLookMenu(null)}
+          items={[
+            { header: true, label: lookMenu.look.name },
+            {
+              label: 'Overwrite with this liquid’s look',
+              action: async () => {
+                if (!cur) return;
+                const r = await call<SavedLook[]>('store.save', { kind: 'liquids', name: lookMenu.look.name, data: { color: cur.color, opacity: cur.opacity, gloss: cur.gloss, darken: cur.darken } });
+                if (r) setSaved(r);
+              },
+            },
+            { sep: true },
+            {
+              label: 'Remove',
+              danger: true,
+              action: async () => {
+                if (!(await ask(`Remove the look \u201c${lookMenu.look.name}\u201d?\n\nLiquids already using it keep their colour.`, { ok: 'Remove' }))) return;
+                const r = await call<SavedLook[]>('store.delete', { kind: 'liquids', file: lookMenu.look.file });
+                if (r) setSaved(r);
               },
             },
           ]}
