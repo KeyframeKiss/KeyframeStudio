@@ -9,6 +9,7 @@ import { Help } from '../Help';
 import { Icon } from '../Icon';
 import { PosePicker } from '../motion/PosePicker';
 import { PoseFigure, type FigFrame, type FigMode, type FigTarget, type FigView } from './PoseFigure';
+import { JointLane } from './JointLane';
 
 /**
  * Character › Posing › Pose: the character as a stand-in figure in its own 3D view, its joints by body region, and
@@ -55,6 +56,22 @@ function targetWords(name: string): string {
   const part: Record<string, string> = { hips: 'Hips', shoulder: 'Shoulder', elbo: 'Elbow', elbow: 'Elbow', hand: 'Hand', waist: 'Thigh', knee: 'Knee', leg: 'Foot', foot: 'Foot' };
   const word = part[m[1].toLowerCase()] ?? m[1];
   return `${m[2] === 'L' ? 'Left ' : m[2] === 'R' ? 'Right ' : ''}${m[2] ? word.toLowerCase() : word} target`;
+}
+
+/** The target that places a joint when its limb is posed by targets (Koikatsu's targets: hips, shoulder, elbow, hand, thigh, knee, foot). */
+function targetOf(joint: string): string | null {
+  const m = /^cf_j_(.+?)(?:_([LR]))?$/.exec(joint);
+  if (!m) return null;
+  const s = m[2] ? `_${m[2]}` : '';
+  const part = m[1];
+  if (part === 'hips' || part === 'waist01' || /^spine/.test(part)) return 'cf_t_hips';
+  if (part === 'shoulder' || part === 'arm00') return `cf_t_shoulder${s}`;
+  if (part === 'forearm01') return `cf_t_elbo${s}`;
+  if (part === 'hand') return `cf_t_hand${s}`;
+  if (part === 'thigh00') return `cf_t_waist${s}`;
+  if (part === 'leg01') return `cf_t_knee${s}`;
+  if (part === 'leg03' || part === 'foot' || part === 'toes') return `cf_t_leg${s}`;
+  return null;
 }
 
 /** Remembered on/off switches. */
@@ -143,6 +160,11 @@ export function PoseEditor(props: PoseEditorProps) {
   const [openRegions, setOpenRegions] = useState<Set<RegionId>>(() => new Set(['armR', 'armL', 'back', 'head']));
   const [mirrorLive, setMirrorLive] = useFlag('kf.pose.mirror');
   const [limits, setLimits] = useFlag('kf.pose.limits');
+  /** Joints turned along with the picked one (Ctrl- or Shift-clicked): the same change in body terms. */
+  const [group, setGroup] = useState<string[]>([]);
+  /** Each joint's Timeline turn track, where it has one (its keys in the lane under the figure). */
+  const [jointTracks, setJointTracks] = useState<Record<string, number>>({});
+  const tracks = useStore((s) => s.tracks);
   const peRef = useRef<HTMLDivElement>(null);
 
   // ---- the rig, and the live feed while the editor is open
@@ -183,6 +205,13 @@ export function PoseEditor(props: PoseEditorProps) {
     if (status === 'open' && rig) loadRig();
   }, [revision]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---- which joints have keys (their tracks), again whenever tracks come or go
+  const trackCount = tracks.length;
+  useEffect(() => {
+    if (status !== 'open' || !rig) return;
+    bridge.request<Record<string, number>>('timeline.jointTracks', { id }).then(setJointTracks, () => setJointTracks({}));
+  }, [id, status, rig, trackCount]);
+
   // ---- picking, in step with Studio's handles
   const setPicked = useCallback(
     (name: string | null, tell = true) => {
@@ -192,6 +221,7 @@ export function PoseEditor(props: PoseEditorProps) {
       } catch {
         /* not remembered */
       }
+      if (name) setGroup((g) => (g.includes(name) ? g.filter((x) => x !== name) : g));
       const j = name && rig ? rig.joints.find((x) => x.name === name) : null;
       if (tell && j) bridge.request('gizmo.target', { kind: 'bone', id, index: j.index }).catch(() => {});
     },
@@ -246,7 +276,33 @@ export function PoseEditor(props: PoseEditorProps) {
     }
     return out;
   };
-  const send = (given: Record<string, number[]>) => {
+  /**
+   * One joint changed while others are picked with it: each of them gets the same change in body terms (Bend, Raise,
+   * Twist… by name), so both shoulders raise together and a chain bends as one.
+   */
+  const together = (given: Record<string, number[]>) => {
+    const names = Object.keys(given);
+    if (!group.length || !picked || names.length !== 1 || names[0] !== picked) return given;
+    const d = JOINT_BY_NAME[picked];
+    if (!d) return given;
+    const from = anglesOf(picked), to = given[picked];
+    const deltas = d.axes.map((a) => ({ label: a.label, axis: a.axis, v: wrap(shown(to, a, restOf(picked)) - shown(from, a, restOf(picked))) }));
+    const out = { ...given };
+    for (const n of group) {
+      const dn = JOINT_BY_NAME[n];
+      if (!dn || !indexOf.has(n)) continue;
+      let e = anglesOf(n);
+      for (const dl of deltas) {
+        if (Math.abs(dl.v) < 1e-6) continue;
+        const a = dn.axes.find((x) => x.label === dl.label) ?? dn.axes.find((x) => x.axis === dl.axis);
+        if (a) e = store(e, a, shown(e, a, restOf(n)) + dl.v, restOf(n));
+      }
+      out[n] = e;
+    }
+    return out;
+  };
+  const send = (input: Record<string, number[]>) => {
+    const given = together(input);
     const joints: Record<string, number[]> = {};
     for (const [n, r] of Object.entries(given)) joints[n] = limit(n, r);
     // mirror as you pose: the same joint on the other side, mirrored (unless it's being set too)
@@ -270,6 +326,7 @@ export function PoseEditor(props: PoseEditorProps) {
   };
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
   const nudge = useRef(0);
+  const placeDrag = useRef<{ key: string; from: number[] } | null>(null);
   // mixing: the pose picked, how much, the angles it started from, the saved poses' angles read so far
   const [mixPose, setMixPose] = useState<SavedPose | null>(null);
   const [mix, setMix] = useState(0);
@@ -281,6 +338,18 @@ export function PoseEditor(props: PoseEditorProps) {
   const indexOf = useMemo(() => new Map((rig?.joints ?? []).map((j, i) => [j.name, i])), [rig]);
   const figTargets = useMemo<FigTarget[]>(() => (rig?.targets ?? []).map((t) => ({ index: t.index, label: targetWords(t.name), limb: t.limb })), [rig]);
   const anglesOf = (name: string) => canonical(local[indexOf.get(name) ?? -1] ?? restOf(name), restOf(name));
+
+  /** A click on a joint (add: Ctrl or Shift held — into the group turned with the picked one, or out of it). */
+  const pick = (n: string | null, add = false) => {
+    if (add) {
+      if (n && picked && n !== picked && JOINT_BY_NAME[n]) setGroup((g) => (g.includes(n) ? g.filter((x) => x !== n) : [...g, n]));
+      else if (n && !picked && JOINT_BY_NAME[n]) setPicked(n);
+      return;
+    }
+    setGroup([]);
+    if (n && JOINT_BY_NAME[n]) setPicked(n);
+    else if (n === null) setPickedState(null);
+  };
 
   if (error) return <EmptyState title="The pose editor can't read this character">{error}</EmptyState>;
   if (!rig) return <div className="empty">Loading the skeleton…</div>;
@@ -355,6 +424,60 @@ export function PoseEditor(props: PoseEditorProps) {
       if (tw) bridge.request('pose.target', { id, index: tw.index, to: across(to), drag: drag + '-m' }).catch(() => {});
     }
     if (fin) window.setTimeout(props.onPosingChanged, 120);
+  };
+  /**
+   * Place X / Y / Z: joints only turn (a limb's bones keep their length), so what can be placed is the whole body (the
+   * hips) and, when a limb is posed by its target, that target. In the scene's units, like Studio's own.
+   */
+  const placeRow = () => {
+    if (!def || !rig || !frame) return null;
+    const tName = targetOf(def.name);
+    const t = tName ? rig.targets.find((x) => x.name === tName) : undefined;
+    const limb = (t?.limb ?? '') as Limb;
+    const byTarget = !!t && limbMode(limb) === 'ik';
+    const body = def.name === 'cf_j_hips';
+    if (!byTarget && !body) return null;
+    const ti = t ? rig.targets.indexOf(t) : -1;
+    const at = byTarget ? (frame.targets?.[ti] ?? t!.pos) : frame.root.pos;
+    const setAxis = (k: number, v: number, fin: boolean) => {
+      if (!placeDrag.current) placeDrag.current = { key: `pe-place-${Date.now()}`, from: [...at] };
+      const p = placeDrag.current;
+      if (byTarget) {
+        const to = [...at];
+        to[k] = v;
+        onTarget(t!.index, to, p.key, fin);
+      } else {
+        const by = [0, 0, 0];
+        by[k] = v - p.from[k];
+        // the offset from where this drag began (several axes in one drag add up)
+        const was = p.from.map((x, i) => (i === k ? 0 : at[i] - x));
+        onMove(by.map((x, i) => x + was[i]), p.key, fin);
+      }
+      if (fin) placeDrag.current = null;
+    };
+    return (
+      <div className="fx-row">
+        <label>
+          Place
+          <Help text={byTarget ? `Where the ${t!.name.replace(/^cf_t_/, '').replace(/_/g, ' ')} target is, in the scene (Studio's units). This limb is posed by its target: move it here, or drag the amber diamond on the figure.` : "Where the whole character stands, in the scene (Studio's units) — the same as dragging the hips on the figure. Joints themselves only turn: a limb's bones keep their length."} />
+        </label>
+        <span className="pe-xyz">
+          {[0, 1, 2].map((k) => (
+            <DragNumber
+              key={k}
+              label={'XYZ'[k]}
+              color={['var(--axis-x)', 'var(--axis-y)', 'var(--axis-z)'][k]}
+              value={at[k]}
+              step={0.002}
+              digits={3}
+              onPreview={(v) => setAxis(k, v, false)}
+              onCommit={(v) => setAxis(k, v, true)}
+            />
+          ))}
+        </span>
+        <span className="fx-tools" />
+      </div>
+    );
   };
   const onMove = (by: number[], drag: string, fin: boolean) => {
     bridge.request('pose.move', { id, by, drag }).catch(fail);
@@ -519,13 +642,14 @@ export function PoseEditor(props: PoseEditorProps) {
               {open &&
                 rows.map((j) => {
                   const on = picked === j.name || (fingers && picked != null && picked.replace(/0[23]_/, '01_') === j.name);
+                  const also = group.includes(j.name);
                   return (
                     <button
                       key={j.name}
-                      className={`pe-joint ${on ? 'on' : ''}`}
+                      className={`pe-joint ${on ? 'on' : also ? 'also' : ''}`}
                       aria-pressed={on}
-                      title="Double-click to bring it into view"
-                      onClick={() => setPicked(j.name)}
+                      title="Double-click to bring it into view; Ctrl-click to turn it together with the picked joint"
+                      onClick={(e) => pick(j.name, e.ctrlKey || e.shiftKey)}
                       onDoubleClick={() => setFocus((f) => ({ name: j.name, n: (f?.n ?? 0) + 1 }))}
                     >
                       {fingers ? j.label.replace(/ · base$/, '') : j.label}
@@ -537,7 +661,8 @@ export function PoseEditor(props: PoseEditorProps) {
         })}
       </nav>
 
-      {/* ---- the figure */}
+      {/* ---- the figure, and the picked joint's keys under it */}
+      <div className="pe-mid">
       <div className="pe-stage" onPointerDown={() => peRef.current?.focus({ preventScroll: true })}>
         <PoseFigure
           joints={rig.joints}
@@ -546,7 +671,8 @@ export function PoseEditor(props: PoseEditorProps) {
           modeOf={modeOf}
           view={view}
           focus={focus}
-          onPick={(n) => (n && JOINT_BY_NAME[n] ? setPicked(n) : n === null ? setPickedState(null) : undefined)}
+          onPick={(n, add) => pick(n, add)}
+          also={group}
           onRotate={onFigureRotate}
           onReach={onReach}
           labelOf={jointWords}
@@ -577,8 +703,17 @@ export function PoseEditor(props: PoseEditorProps) {
               <span className={`posing-dot ${m}`} /> {MODE_WORD[m]}
             </span>
           ))}
-          <Help text="Drag to look around (right button: move, wheel: closer). Click a joint to pick it, double-click to bring it into view; drag its rings to turn it (Shift: finer). Drag a hand or ankle to reach, the hips to move the whole body, an amber target to move it (limbs posed by a target). Keys: ↑ ↓ the first slider, ← → the second, Page Up / Down the third (Shift finer, Ctrl coarser); Tab / Shift+Tab the next or previous joint. Studio follows as you go, and its camera stays where it is." />
+          <Help text="Drag to look around (right button: move, wheel: closer). Click a joint to pick it (Ctrl-click: more joints that turn together), double-click to bring it into view; drag its rings to turn it (Shift: finer). Drag a hand or ankle to reach, the hips to move the whole body, an amber target to move it (limbs posed by a target). Keys: ↑ ↓ the first slider, ← → the second, Page Up / Down the third (Shift finer, Ctrl coarser); Tab / Shift+Tab the next or previous joint. Studio follows as you go, and its camera stays where it is." />
         </div>
+      </div>
+
+      {def && present(def) && (
+        <JointLane
+          track={jointTracks[def.name] != null ? tracks.find((t) => t.id === jointTracks[def.name]) : undefined}
+          label={jointWords(def.name)}
+          onKey={() => void keyJoints([def.name, ...group], group.length ? `${group.length + 1} joints` : jointWords(def.name).toLowerCase())}
+        />
+      )}
       </div>
 
       {/* ---- the picked joint */}
@@ -603,10 +738,25 @@ export function PoseEditor(props: PoseEditorProps) {
                 </div>
               )}
               {!limbOfRegion && extraOfRegion && <small className="pe-mode">{extraOn(extraOfRegion) ? 'Joints' : 'Animation'}</small>}
-              <button className="btn icon solid" title="Key this joint at the playhead (a track is made if it has none)" onClick={() => void keyJoints([def.name], jointWords(def.name).toLowerCase())}>
+              <button
+                className="btn icon solid"
+                title={group.length ? `Key these ${group.length + 1} joints at the playhead` : 'Key this joint at the playhead (a track is made if it has none)'}
+                onClick={() => void keyJoints([def.name, ...group], group.length ? `${group.length + 1} joints` : jointWords(def.name).toLowerCase())}
+              >
                 <Icon name="key" size={12} />
               </button>
             </div>
+            {group.length > 0 && (
+              <div className="pe-group">
+                <span>
+                  Turning with it: {group.map((n) => jointWords(n)).join(', ')}
+                  <Help text="Changes to the picked joint (its rings, sliders, X / Y / Z, the arrow keys) go to these joints too, the same in body terms: Raise raises each, Bend bends each. Ctrl-click a joint again to take it out." />
+                </span>
+                <button className="btn icon solid" title="Just the picked joint again" aria-label="Clear the group" onClick={() => setGroup([])}>
+                  <Icon name="close" size={11} />
+                </button>
+              </div>
+            )}
             {limbOfRegion && limbMode(limbOfRegion) === 'ik' && <div className="pe-note">This limb follows its target. Turning a joint here poses it by its joints instead, from where it is now.</div>}
             {def.axes.map((a) => (
               <NumRow
@@ -650,8 +800,9 @@ export function PoseEditor(props: PoseEditorProps) {
               </span>
               <span className="fx-tools" />
             </div>
+            {placeRow()}
             <div className="pe-actions">
-              <button className="btn small solid" onClick={() => straighten([def.name])} title="Straight, as in a T-pose (a finger: flat)">
+              <button className="btn small solid" onClick={() => straighten([def.name, ...group])} title="Straight, as in a T-pose (a finger: flat)">
                 Straighten
               </button>
               {mirrorName(def.name) !== def.name && (
@@ -752,6 +903,7 @@ export function PoseEditor(props: PoseEditorProps) {
             </button>
           )}
         </div>
+        <SavePoseCard id={id} />
       </aside>
       {picking && (
         <PosePicker
@@ -765,6 +917,63 @@ export function PoseEditor(props: PoseEditorProps) {
             mixBase.current = null;
           }}
         />
+      )}
+    </div>
+  );
+}
+
+/** Save the pose as it is into the pose library (Studio's own pose file), with a picture of the character. */
+function SavePoseCard({ id }: { id: number }) {
+  const [name, setName] = useState('');
+  const [folder, setFolder] = useState('');
+  const [folders, setFolders] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    bridge.request<{ folder?: string }[]>('pose.list').then(
+      (l) => setFolders([...new Set(l.map((p) => p.folder ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b))),
+      () => {},
+    );
+  }, []);
+  const save = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    try {
+      await bridge.request('pose.save', { id, name: name.trim(), folder, picture: true });
+      toast(`Saved “${name.trim()}” to the pose library, with a picture`, 'done');
+      setName('');
+    } catch (e) {
+      toast(String((e as Error)?.message ?? e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="pe-card pe-save">
+      <div className="pe-card-head">
+        <b>Save to the pose library</b>
+        <Help text="The whole pose as it is now, as Studio's own pose file (it shows in Studio's pose list too), with a picture of the character for the library. Then it's in Library › Poses and the Mix popup." />
+      </div>
+      <form
+        className="pe-save-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <input className="input" placeholder="Pose name…" value={name} onChange={(e) => setName(e.target.value)} aria-label="Pose name" />
+        <button className="btn solid" type="submit" disabled={!name.trim() || busy}>
+          Save
+        </button>
+      </form>
+      {folders.length > 0 && (
+        <select className="input" value={folder} onChange={(e) => setFolder(e.target.value)} aria-label="Folder">
+          <option value="">Top level of the library</option>
+          {folders.map((f) => (
+            <option key={f} value={f}>
+              {f}
+            </option>
+          ))}
+        </select>
       )}
     </div>
   );

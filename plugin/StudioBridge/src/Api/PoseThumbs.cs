@@ -36,7 +36,7 @@ namespace StudioEX.Bridge.Api
         private static readonly HashSet<string> TimelineReads = new HashSet<string>
         {
             "timeline.get", "timeline.state", "timeline.changes", "timeline.models", "timeline.keyInfo", "timeline.keyValues",
-            "timeline.groupExpand", "timeline.setUiVisible",
+            "timeline.groupExpand", "timeline.setUiVisible", "timeline.jointTracks",
         };
 
         public static string BlockReason(string cmd)
@@ -139,6 +139,13 @@ namespace StudioEX.Bridge.Api
                 Progress(false);
                 if (failed > 0) StudioBridgePlugin.Logger.LogInfo("Pose thumbnails: " + failed + " pose(s) couldn't be rendered");
             }
+        }
+
+        /// <summary>The character as it stands now, as a pose file's thumbnail (just saved from this pose).</summary>
+        internal void Picture(OCIChar c, string poseFile, int size = 256)
+        {
+            if (Running) throw new BridgeException("Pose thumbnails are being made");
+            File.WriteAllBytes(ThumbPath(poseFile), Render(c, size));
         }
 
         private byte[] Render(OCIChar c, int size)

@@ -1,4 +1,7 @@
-export const name = 'Pose editor: rig, turning joints without jumps, one undo per drag, reach, the live feed';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const name = 'Pose editor: rig, turning joints without jumps, one undo per drag, reach, the live feed, keys, saving a pose';
 
 export default async function (t) {
   const { ok, req, check, sleep } = t;
@@ -145,8 +148,32 @@ export default async function (t) {
       check('two joints keyed, nothing else', n === 2, String(n));
       const tracks = (await ok('timeline.get')).tracks;
       check('a track made for each', tracks.length - n0 === 2, `${n0} → ${tracks.length}`);
+      if (t.hello.commands.includes('timeline.jointTracks')) {
+        const jt = await ok('timeline.jointTracks', { id: chara.id });
+        const elbow = tracks.find((x) => x.id === jt.cf_j_forearm01_R);
+        check("each keyed joint's track is found by its name (the lane under the figure)", !!elbow && !!tracks.find((x) => x.id === jt.cf_j_hand_R), JSON.stringify(jt));
+        check('with its key at 1 s', !!elbow && elbow.keys.some((k) => Math.abs(k[0] - 1) < 1e-3));
+        check('joints without keys have no track', jt.cf_j_forearm01_L == null);
+      }
       await ok('undo');
       check('one undo takes them away', (await ok('timeline.get')).tracks.length === n0);
       check('no joints named: refused', !(await req('timeline.keyPose', { ids: [chara.id], joints: [] })).ok);
+    });
+
+  if (t.hello.commands.includes('recovery.state'))
+    await t.step('saving a pose from the editor: into a library folder, with a picture', async () => {
+      const r = await ok('pose.save', { id: chara.id, name: 'StudioEX Test Pose', folder: 'StudioEX Test', picture: true });
+      const dir = path.dirname(r.path);
+      t.defer(async () => {
+        fs.rmSync(r.path, { force: true });
+        const mine = (await ok('pose.list')).find((x) => x.path === r.path);
+        if (mine?.thumb) fs.rmSync(mine.thumb, { force: true });
+        try { if (!fs.readdirSync(dir).length) fs.rmdirSync(dir); } catch { /* not empty */ }
+      });
+      check('saved as a pose file in that folder of the library', fs.existsSync(r.path) && path.basename(dir) === 'StudioEX Test', r.path);
+      const listed = r.poses.find((x) => x.path === r.path);
+      check('listed with its name and folder', listed?.name === 'StudioEX Test Pose' && listed?.folder === 'StudioEX Test', JSON.stringify(listed));
+      check('with a picture of the character', !!listed?.thumb && fs.existsSync(listed.thumb) && fs.statSync(listed.thumb).size > 2000, listed?.thumb);
+      check('a folder outside the library is refused', !(await req('pose.save', { id: chara.id, name: 'x', folder: '..\\..\\escape', picture: true })).ok);
     });
 }

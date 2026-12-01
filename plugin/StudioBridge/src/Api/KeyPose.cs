@@ -124,6 +124,24 @@ namespace StudioEX.Bridge.Api
             return keyed;
         }
 
+        public static object JointTracks(Dictionary<string, object> a)
+        {
+            var s = Ready;
+            var c = SceneApi.FindOci(a.GetInt("id", -1)) as OCIChar ?? throw new BridgeException("Select a character first");
+            var o = new Dictionary<string, object>();
+            var model = Models.FirstOrDefault(m => m.owner == "Timeline" && m.id == "guideObjectRot");
+            if (model == null) return o;
+            var dict = Interpolables;
+            foreach (var b in c.listBones)
+            {
+                var tt = b?.guideObject?.transformTarget;
+                if (tt == null || o.ContainsKey(tt.name)) continue;
+                int h = new Interpolable(c, b.guideObject, model).GetHashCode();
+                if (dict.ContainsKey(h)) o[tt.name] = (double)h;
+            }
+            return o;
+        }
+
         private static KeyValuePair<ObjectCtrlInfo, KeyValuePair<GuideObject, string>> Target(ObjectCtrlInfo oci, GuideObject go, string model) =>
             new KeyValuePair<ObjectCtrlInfo, KeyValuePair<GuideObject, string>>(oci, new KeyValuePair<GuideObject, string>(go, model));
 

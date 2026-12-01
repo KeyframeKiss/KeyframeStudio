@@ -41,7 +41,10 @@ interface Props {
   view: { v: FigView; n: number };
   /** bring a joint into view (a new n each time) */
   focus?: { name: string; n: number } | null;
-  onPick: (name: string | null) => void;
+  /** a joint clicked (add: with Ctrl or Shift — one more for the group turned together) */
+  onPick: (name: string | null, add?: boolean) => void;
+  /** joints turned along with the picked one */
+  also?: string[];
   /** a ring dragged: the joint's new angles in its parent's frame (Unity order); done on release */
   onRotate: (name: string, euler: [number, number, number], drag: string, done: boolean) => void;
   /** a hand or foot dragged to a point (world, Unity) */
@@ -299,6 +302,8 @@ export function PoseFigure(props: Props) {
     const { joints, picked, modeOf } = live.current;
     const size = s.size;
     const pi = picked ? joints.findIndex((j) => j.name === picked) : -1;
+    const also = live.current.also ?? [];
+    s.man.also = new Set(also.map((n) => joints.findIndex((j) => j.name === n)).filter((i) => i >= 0));
     s.man.place(s.pos, s.rot, size, pi, (i) => modeOf(joints[i].name), {
       accent: new THREE.Color(css('--accent', '#ff9f43')),
       modes: { fk: new THREE.Color(css('--posing-fk', '#539bf5')), ik: new THREE.Color(css('--posing-ik', '#e3b341')), anim: new THREE.Color(css('--posing-anim', '#8b909c')) },
@@ -396,7 +401,7 @@ export function PoseFigure(props: Props) {
   };
 
   useEffect(() => setFrame(props.frame), [props.frame]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => place(), [props.picked, props.modeOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => place(), [props.picked, props.modeOf, props.also]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => frameView(props.view.v), [props.view]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!props.focus) return;
@@ -786,7 +791,7 @@ export function PoseFigure(props: Props) {
             const to = at.sub(j.grab);
             live.current.onReach(j.limb, [to.x, to.y, to.z], j.drag, true);
           }
-        } else live.current.onPick(joints[j.i].name);
+        } else live.current.onPick(joints[j.i].name, e.ctrlKey || e.shiftKey);
         return;
       }
       if (j.kind === 'target') {
@@ -801,11 +806,11 @@ export function PoseFigure(props: Props) {
         if (j.moved) {
           const by = s.pos[j.i].clone().sub(j.pos0[j.i]);
           live.current.onMove?.([by.x, by.y, by.z], j.drag, true);
-        } else live.current.onPick(joints[j.i].name);
+        } else live.current.onPick(joints[j.i].name, e.ctrlKey || e.shiftKey);
         return;
       }
       // a click (not an orbit): pick what's under it, or nothing
-      if (Math.hypot(e.clientX - j.x0, e.clientY - j.y0) < 4) live.current.onPick(j.i != null ? joints[j.i].name : null);
+      if (Math.hypot(e.clientX - j.x0, e.clientY - j.y0) < 4) live.current.onPick(j.i != null ? joints[j.i].name : null, e.ctrlKey || e.shiftKey);
     };
 
     /** A joint turned in the figure: it and everything below it move with it (until Studio's frame comes). */

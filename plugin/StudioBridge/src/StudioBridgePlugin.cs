@@ -49,6 +49,10 @@ namespace StudioEX.Bridge
             gameObject.AddComponent<PoseEditApi>();
             PoseEditApi.Register(_router);
             OutfitApi.Register(_router);
+            RecoveryApi.Minutes = Config.Bind("Recovery", "Backup every (minutes)", 10,
+                "While the scene has unsaved changes, back it up to UserData/StudioEX/recovery this often; after Studio closes unexpectedly the app offers the newest backup. 0 = off.");
+            gameObject.AddComponent<RecoveryApi>();
+            RecoveryApi.Register(_router);
             ViewportTools.Register(_router);
             ViewportGizmos.Register(_router);
             gameObject.AddComponent<FaceBaker>();

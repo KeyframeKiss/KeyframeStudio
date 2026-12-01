@@ -23,6 +23,7 @@ namespace StudioEX.Bridge
             Try(FxApi.Clear);
             Try(() => CameraTools.Instance?.Clear()); // a loaded scene brings its own effects back afterwards (KKAPI scene data)
             Try(() => ViewportTools.Instance?.ClearAll());
+            Try(RecoveryApi.SceneReset);
             Try(() => StudioBridgePlugin.Instance?.Broadcast("scene.reset", null));
         }
 
@@ -43,13 +44,20 @@ namespace StudioEX.Bridge
             });
 
         [HarmonyPrefix, HarmonyPatch(typeof(Studio.SceneInfo), nameof(Studio.SceneInfo.Save), new[] { typeof(string) })]
-        private static void Saving() => Try(() => Api.CameraTools.Instance?.BeforeSave());
+        private static void Saving(ref string __0)
+        {
+            // a crash-recovery backup: Studio's own save, written to the recovery folder
+            if (RecoveryApi.Redirect != null) __0 = RecoveryApi.Redirect;
+            Try(() => Api.CameraTools.Instance?.BeforeSave());
+        }
 
         [HarmonyPostfix, HarmonyPatch(typeof(Studio.SceneInfo), nameof(Studio.SceneInfo.Save), new[] { typeof(string) })]
         private static void Saved(Studio.SceneInfo __instance, string __0, bool __result)
         {
             Try(() => Api.CameraTools.Instance?.AfterSave());
+            if (RecoveryApi.Redirect != null) return; // a backup isn't the scene's file
             if (__result) Try(() => SetSceneFile(__instance, __0, true));
+            if (__result) Try(RecoveryApi.Saved);
         }
 
         private static void SetSceneFile(Studio.SceneInfo info, string path, bool saved)

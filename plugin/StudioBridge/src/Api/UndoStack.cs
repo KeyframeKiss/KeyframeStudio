@@ -85,6 +85,7 @@ namespace StudioEX.Bridge.Api
         public static void Push(IUndoEntry e)
         {
             if (e == null) return;
+            RecoveryApi.Touch();
             if (_group != null) { _group.Add(e); return; }
             float now = Time.unscaledTime;
             if (Undos.Count > 0 && now - _lastPush < MergeWindow && Undos[Undos.Count - 1].Absorbs(e))

@@ -250,9 +250,34 @@ namespace StudioEX.Bridge.Api
             var bad = Path.GetInvalidFileNameChars();
             name = new string(name.Trim().Select(ch => Array.IndexOf(bad, ch) >= 0 ? '_' : ch).ToArray()).Trim('.', ' ');
             if (name.Length == 0) name = "Pose";
+            // into one of the library's folders (inside the pose folder only)
+            string sub = (a.GetString("folder") ?? "").Trim().Trim('\\', '/');
+            string dir = sub.Length > 0 ? Path.GetFullPath(Path.Combine(Folder, sub)) : null;
+            if (dir != null && !Net.SafePaths.IsInside(dir, Folder)) throw new BridgeException("That folder isn't in the pose library");
+            var before = new HashSet<string>(PoseFiles(), StringComparer.OrdinalIgnoreCase);
             PauseCtrl.Save(c, name);
-            return List();
+            if (!a.Has("picture") && dir == null) return List();
+            // → {path, poses}
+            string made = PoseFiles().Where(f => !before.Contains(f)).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+            if (made == null) throw new BridgeException("The pose couldn't be saved");
+            if (dir != null)
+            {
+                Directory.CreateDirectory(dir);
+                string to = Path.Combine(dir, Path.GetFileName(made));
+                File.Move(made, to);
+                made = to;
+            }
+            if (a.GetBool("picture"))
+            {
+                try { PoseThumbs.Instance?.Picture(c, made); }
+                catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("pose picture: " + e.Message); }
+            }
+            return new Dictionary<string, object> { { "path", made }, { "poses", List() } };
         }
+
+        private static IEnumerable<string> PoseFiles() =>
+            !Directory.Exists(Folder) ? Enumerable.Empty<string>() :
+            Directory.GetFiles(Folder, "*.dat", SearchOption.AllDirectories).Concat(Directory.GetFiles(Folder, "*.png", SearchOption.AllDirectories));
 
         private static object Load(Dictionary<string, object> a)
         {

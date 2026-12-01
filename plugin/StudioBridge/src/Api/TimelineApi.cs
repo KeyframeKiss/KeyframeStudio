@@ -279,6 +279,8 @@ namespace StudioEX.Bridge.Api
             r.Add("timeline.bones", ListBones);
             r.Add("timeline.addTrack", AddTrack);
             r.Add("timeline.keyPose", TimelineImpl.KeyPose);
+            // {id: character} → {joint name: track id}: each joint's turn track, where it has one (the pose editor's keys)
+            r.Add("timeline.jointTracks", TimelineImpl.JointTracks);
             r.Add("timeline.removeTracks", RemoveTracks);
             r.Add("timeline.setTrack", SetTrack);
             // mute / unmute several tracks at once (a folder, an object): one undo step

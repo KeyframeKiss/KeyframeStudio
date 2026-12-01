@@ -823,6 +823,7 @@ export function initBridge() {
       if (hello?.commands.includes('shots.get')) refreshShots();
       if (hello?.commands.includes('ui.get')) import('./studioUi').then((m) => m.syncStudioUi());
       refreshScene();
+      if (hello?.commands.includes('recovery.state')) import('../lib/recovery').then((m) => m.offerRecovery());
       if (hello?.timeline) refreshTimeline();
       else if (hello) toast(hello.features?.find((f) => f.id === 'timeline')?.reason ?? 'Timeline plugin not found in this Studio install', 'error');
     }

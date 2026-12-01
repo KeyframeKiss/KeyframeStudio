@@ -11677,6 +11677,62 @@ a.btn {
   color: var(--text-0);
   box-shadow: inset 2px 0 0 var(--accent);
 }
+.pe-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+.pe-mid > .pe-stage {
+  flex: 1;
+  min-height: 0;
+}
+.pe-lane {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+}
+.pe-lane-time {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  min-width: 44px;
+  text-align: right;
+}
+.pe-joint.also {
+  background: none;
+  color: var(--text-0);
+  box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.pe-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--r-2);
+  background: var(--accent-soft);
+  color: var(--text-1);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+.pe-group > span {
+  flex: 1;
+  min-width: 0;
+}
+.pe-save-row {
+  display: flex;
+  gap: 6px;
+}
+.pe-save-row .input {
+  flex: 1;
+  min-width: 0;
+}
 .pe-stage {
   position: relative;
   min-width: 0;

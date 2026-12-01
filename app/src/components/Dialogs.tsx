@@ -9,6 +9,7 @@ interface Ask {
   message: string;
   title?: string;
   ok: string;
+  cancel?: string;
   danger: boolean;
   resolve: (yes: boolean) => void;
 }
@@ -24,10 +25,10 @@ const VERBS: Record<string, boolean> = { Delete: true, Remove: true, Replace: fa
  * Yes/no question in the app's style. The OK button is named after the question's first word when it's an
  * action ("Delete …?" → Delete, shown as dangerous); otherwise OK.
  */
-export function ask(message: string, opts: { title?: string; ok?: string; danger?: boolean } = {}): Promise<boolean> {
+export function ask(message: string, opts: { title?: string; ok?: string; cancel?: string; danger?: boolean } = {}): Promise<boolean> {
   const verb = Object.keys(VERBS).find((v) => message.startsWith(v + ' '));
   return new Promise((resolve) => {
-    queue = [...queue, { message, title: opts.title, ok: opts.ok ?? verb ?? 'OK', danger: opts.danger ?? (verb ? VERBS[verb] : false), resolve }];
+    queue = [...queue, { message, title: opts.title, ok: opts.ok ?? verb ?? 'OK', cancel: opts.cancel, danger: opts.danger ?? (verb ? VERBS[verb] : false), resolve }];
     emit();
   });
 }
@@ -82,7 +83,7 @@ export function DialogHost() {
           ))}
           <div className="ask-buttons">
             <button className="btn" onClick={() => answer(false)}>
-              Cancel
+              {cur.cancel ?? 'Cancel'}
             </button>
             <button ref={okRef} className={`btn ${cur.danger ? 'danger-solid' : 'primary'}`} onClick={() => answer(true)}>
               {cur.ok}

@@ -144,6 +144,7 @@ namespace StudioEX.Bridge.Api
             // and the next edit would overwrite them.
             if (TimelineApi.Pending() == 0) _rebaseDue = true;
             _send("timeline.changed", null);
+            RecoveryApi.Touch();
         }
 
         private void PollScene()
@@ -168,6 +169,7 @@ namespace StudioEX.Bridge.Api
                 {
                     _sceneSig = h;
                     _send("scene.changed", null);
+                    RecoveryApi.Touch();
                 }
             }
 

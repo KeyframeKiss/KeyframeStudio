@@ -155,6 +155,9 @@ export class Armature {
   /** The joint under the pointer (-1: none): its bones and dot light up so it's clear what a click picks. */
   hover = -1;
 
+  /** Joints turned along with the picked one (several picked): a lighter accent. */
+  also = new Set<number>();
+
   place(P: THREE.Vector3[], R: THREE.Quaternion[], S: number, picked: number, modeOf: (i: number) => ArmatureMode, colors: { accent: THREE.Color; modes: Record<ArmatureMode, THREE.Color> }) {
     const base = new THREE.Color(0xc4c9d4);
     for (const k of ['fk', 'ik', 'anim'] as ArmatureMode[]) this.mat(k).color.copy(base).lerp(colors.modes[k], k === 'anim' ? 0 : 0.32);
@@ -162,6 +165,8 @@ export class Armature {
     this.mat('picked').emissive.copy(colors.accent).multiplyScalar(0.25);
     this.mat('hover').color.copy(base).lerp(colors.accent, 0.45).offsetHSL(0, 0, 0.08);
     this.mat('hover').emissive.copy(colors.accent).multiplyScalar(0.18);
+    this.mat('also').color.copy(base).lerp(colors.accent, 0.7);
+    this.mat('also').emissive.copy(colors.accent).multiplyScalar(0.12);
     this.mat('dot').color.set(0xe8eaf0);
     this.mat('dotPicked').color.copy(colors.accent).lerp(new THREE.Color(0xffffff), 0.25);
     for (const b of this.bones) {
@@ -185,8 +190,8 @@ export class Armature {
       b.edges.quaternion.copy(b.mesh.quaternion);
       b.edges.scale.copy(b.mesh.scale);
       const on = b.pick === picked;
-      b.mesh.material = on ? this.mat('picked') : b.pick === this.hover ? this.mat('hover') : this.mat(modeOf(b.pick));
-      b.edges.material = on || b.pick === this.hover ? this.edgePicked : this.edgeMat;
+      b.mesh.material = on ? this.mat('picked') : b.pick === this.hover ? this.mat('hover') : this.also.has(b.pick) ? this.mat('also') : this.mat(modeOf(b.pick));
+      b.edges.material = on || b.pick === this.hover || this.also.has(b.pick) ? this.edgePicked : this.edgeMat;
     }
     for (const d of this.dots) {
       const p = P[d.joint];
@@ -197,7 +202,7 @@ export class Armature {
       if (!d.mesh.visible) continue;
       d.mesh.position.copy(p);
       d.mesh.scale.setScalar(S * (d.joint === picked ? 0.011 : hot ? (d.small ? 0.0065 : 0.0105) : d.small ? 0.0042 : 0.0075));
-      d.mesh.material = d.joint === picked ? this.mat('dotPicked') : hot ? this.mat('hover') : this.mat('dot');
+      d.mesh.material = d.joint === picked || this.also.has(d.joint) ? this.mat('dotPicked') : hot ? this.mat('hover') : this.mat('dot');
     }
   }
 
