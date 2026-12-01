@@ -10999,6 +10999,30 @@ a.btn {
   margin-top: 6px;
 }
 /* side panel: a line that sends to a page */
+/* Character panel › Liquid: an area, its level, its key */
+.cp-liquid {
+  display: grid;
+  gap: 4px;
+}
+.cp-liquid-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.cp-liquid-row > span {
+  color: var(--text-2);
+}
+.cp-liquid-row .seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.cp-liquid-row .btn.icon {
+  color: var(--text-3);
+}
+.cp-liquid-row .btn.icon:hover {
+  color: var(--text-0);
+}
 .cp-link-row {
   display: flex;
   align-items: center;
@@ -12559,6 +12583,37 @@ a.btn {
 }
 .sculpt-layer-editor {
   padding: 8px 12px 12px;
+}
+/* ---- Character › Wet */
+.sculpt-dot.wet {
+  background: #4fc3f7;
+}
+.sculpt-wet-brushes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.sculpt-wet-brushes.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+.wet-drips {
+  display: grid;
+  gap: 4px;
+  padding: 0 12px 12px;
+}
+.wet-drip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 6px;
+}
+.wet-drip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+}
+.wet-drip small {
+  color: var(--text-3);
 }
 /* ---- masks: each in its colour */
 .sculpt-mask-dot {

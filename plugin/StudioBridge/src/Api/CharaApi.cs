@@ -160,6 +160,7 @@ namespace StudioEX.Bridge.Api
                     }
                 },
                 { "hands", hands },
+                { "liquid", Enumerable.Range(0, LiquidParts).Select(i => (object)(int)c.GetSiruFlags((ChaFileDefine.SiruParts)i)).ToList() },
                 { "anime", anime },
                 { "kinematics", new Dictionary<string, object>
                     {
@@ -213,6 +214,7 @@ namespace StudioEX.Bridge.Api
                 { "tears", (double)st.tearsLv },
                 { "blush", (double)st.hohoAkaRate },
                 { "nipples", (double)st.nipStandRate },
+                { "liquidLevels", Enumerable.Range(0, LiquidParts).Select(i => (object)(double)c.GetSiruFlags((ChaFileDefine.SiruParts)i)).ToList() },
                 { "handLeft", (double)info.handPtn[0] },
                 { "handRight", (double)info.handPtn[1] },
                 { "anime", new List<object> { (double)info.animeInfo.group, (double)info.animeInfo.category, (double)info.animeInfo.no } },
@@ -264,7 +266,18 @@ namespace StudioEX.Bridge.Api
             { "fkPart", new[] { "fkParts" } }, { "ikPart", new[] { "ikParts" } },
             { "coordinate", new[] { "coordinate", "clothesStates", "accessoriesVisible" } },
             { "anime", new[] { "anime", "animeSpeed", "option1", "option2" } },
+            { "liquid", new[] { "liquidLevels" } }, { "liquidAll", new[] { "liquidLevels" } },
         };
+
+        /// <summary>The game's liquid areas (ChaFileDefine.SiruParts): face, chest, stomach, back, buttocks.</summary>
+        private const int LiquidParts = 5;
+
+        private static void SetLiquid(OCIChar c, int part, int level)
+        {
+            if (part < 0 || part >= LiquidParts) throw new BridgeException("No such area");
+            byte v = (byte)Mathf.Clamp(level, 0, 2);
+            if (c.GetSiruFlags((ChaFileDefine.SiruParts)part) != v) c.SetSiruFlags((ChaFileDefine.SiruParts)part, v);
+        }
 
         /// <summary>The part of a snapshot that the given edit keys touched (all of it for an unknown key).</summary>
         private static Dictionary<string, object> Only(Dictionary<string, object> snap, string keys)
@@ -322,6 +335,11 @@ namespace StudioEX.Bridge.Api
                 if (a.Has("tears")) c.SetTearsLv((byte)Mathf.Clamp(a.GetInt("tears"), 0, 3));
                 if (a.Has("blush")) c.SetHohoAkaRate(Mathf.Clamp01(a.GetFloat("blush")));
                 if (a.Has("nipples")) c.SetNipStand(Mathf.Clamp01(a.GetFloat("nipples")));
+                var levels = a.GetList("liquidLevels");
+                for (int i = 0; i < levels.Count && i < LiquidParts; i++) SetLiquid(c, i, Convert.ToInt32(levels[i]));
+                if (a.Has("liquidAll")) for (int i = 0; i < LiquidParts; i++) SetLiquid(c, i, a.GetInt("liquidAll"));
+                var lq = a.GetObject("liquid");
+                if (lq != null) SetLiquid(c, lq.GetInt("part", -1), lq.GetInt("level"));
                 if (a.Has("handLeft")) c.ChangeHandAnime(0, a.GetInt("handLeft"));
                 if (a.Has("handRight")) c.ChangeHandAnime(1, a.GetInt("handRight"));
 

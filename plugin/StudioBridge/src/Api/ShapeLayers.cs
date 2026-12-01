@@ -120,6 +120,9 @@ namespace StudioEX.Bridge.Api
             r.Add("shape.faces", a => Instance.FacesCommand(a));
             r.Add("shape.subdivide", SubdivideCommand);
             r.Add("shape.mask", a => Instance.MaskCommand(a));
+            r.Add("shape.wet", WetCommand);
+            r.Add("shape.drip", DripCommand);
+            r.Add("shape.wetDebug", a => FxApi.WetDebugNow());
             r.Add("shape.presets", a => PresetList());
             r.Add("shape.presetSave", PresetSave);
             r.Add("shape.presetLoad", PresetLoad);
@@ -170,6 +173,19 @@ namespace StudioEX.Bridge.Api
             if (a.Has("mirror")) Set.Mirror = a.GetBool("mirror");
             if (a.Has("follow")) Set.Follow = a.GetBool("follow");
             if (a.Has("wireAlpha")) Set.WireAlpha = Mathf.Clamp(a.GetFloat("wireAlpha"), 0.02f, 1f);
+            if (a.Has("tool"))
+            {
+                string tl = a.GetString("tool");
+                if (tl != "sculpt" && tl != "wet") throw new BridgeException("No such tool");
+                if (tl != Set.Tool) { EndStroke(true); _hover = null; }
+                Set.Tool = tl;
+            }
+            if (a.Has("wetBrush"))
+            {
+                string wb = a.GetString("wetBrush");
+                if (wb != "wet" && wb != "dry" && wb != "soften" && wb != "drip") throw new BridgeException("No such brush");
+                Set.WetBrush = wb;
+            }
             if (a.Has("maskTint")) Set.MaskTint = a.GetBool("maskTint");
             if (a.Has("maskAlpha")) Set.MaskAlpha = Mathf.Clamp(a.GetFloat("maskAlpha"), 0.05f, 1f);
             if (a.Has("keepOnReplace")) Set.KeepOnReplace = a.GetBool("keepOnReplace");
@@ -217,7 +233,7 @@ namespace StudioEX.Bridge.Api
         private static Dictionary<string, object> SettingsOut() => new Dictionary<string, object>
         {
             { "brush", Set.Brush }, { "radius", (double)Set.Radius }, { "strength", (double)Set.Strength },
-            { "mirror", Set.Mirror }, { "follow", Set.Follow }, { "wire", Set.Wire }, { "wireAlpha", (double)Set.WireAlpha }, { "maskTint", Set.MaskTint }, { "maskAlpha", (double)Set.MaskAlpha }, { "keepOnReplace", Set.KeepOnReplace }, { "mode", Set.Mode }, { "pick", Set.Pick }, { "falloff", Set.Falloff }, { "soft", (double)Set.Soft }, { "pen", Set.Pen }, { "pressure", (double)PenPressure() }, { "part", Set.Part },
+            { "mirror", Set.Mirror }, { "follow", Set.Follow }, { "wire", Set.Wire }, { "wireAlpha", (double)Set.WireAlpha }, { "maskTint", Set.MaskTint }, { "tool", Set.Tool }, { "wetBrush", Set.WetBrush }, { "maskAlpha", (double)Set.MaskAlpha }, { "keepOnReplace", Set.KeepOnReplace }, { "mode", Set.Mode }, { "pick", Set.Pick }, { "falloff", Set.Falloff }, { "soft", (double)Set.Soft }, { "pen", Set.Pen }, { "pressure", (double)PenPressure() }, { "part", Set.Part },
         };
 
         private static Dictionary<string, object> DriverOut(Driver d) => d == null ? null : new Dictionary<string, object>
@@ -265,6 +281,7 @@ namespace StudioEX.Bridge.Api
                         { "shown", Shown(r) }, { "readable", Readable(m) }, { "edited", edited }, { "slot", SlotOf(cha, r.transform, kind) },
                         { "subdiv", d?.Subdiv ?? 0 }, { "smooth", d?.SubSmooth ?? true },
                         { "masked", d?.MaskedCount() ?? 0 },
+                        { "wet", d?.WetCount() ?? 0 },
                         { "layers", edited ? d.Delta.Keys.Concat(d.Follow.Keys).Distinct().Where(k => NonZero(d.Delta.TryGetValue(k, out var x) ? x : null) || NonZero(d.Follow.TryGetValue(k, out var y) ? y : null)).Select(k => (object)k).ToList() : new List<object>() },
                     });
                 }
@@ -283,6 +300,9 @@ namespace StudioEX.Bridge.Api
                     { "parts", maskParts.TryGetValue(m.Id, out var mp) ? mp : new List<object>() },
                 }).ToList();
                 o["maskActive"] = cs?.MaskActive ?? -1;
+                o["wetLook"] = (cs?.Wet ?? new WetLook()).Out();
+                o["drips"] = cs == null ? new List<object>() : DripsOut(cha, cs);
+                o["dripRun"] = (double)(cs?.DripRun ?? 1f);
             }
             return o;
         }
@@ -357,6 +377,13 @@ namespace StudioEX.Bridge.Api
             if (brush == "deflate") { brush = "inflate"; amount = -amount; }
             bool follow = a.Has("follow") ? a.GetBool("follow") : Set.Follow;
             var before = Snap(cha);
+            if (brush == "wet" || brush == "dry" || brush == "soften")
+            {
+                PaintWet(aim.Part, aim.Point, radius, brush == "dry" ? -Mathf.Abs(amount) : Mathf.Abs(amount), brush == "soften", a.Has("mirror") ? a.GetBool("mirror") : Set.Mirror);
+                Push(cha, before, "Wetness", a.GetString("drag"));
+                Changed(cha);
+                return new Dictionary<string, object> { { "hit", true }, { "path", PathOf(cha, aim.Part.Renderer) }, { "kind", aim.Part.Kind }, { "wet", aim.Part.Data?.WetCount() ?? 0 } };
+            }
             if (brush == "mask")
             {
                 PaintMask(aim.Part, aim.Point, radius, amount, a.Has("mirror") ? a.GetBool("mirror") : Set.Mirror);
@@ -697,6 +724,33 @@ namespace StudioEX.Bridge.Api
                 (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
                 null, true,
                 (name, oci, p) => "Sculpt: " + (LayerFor(oci, p)?.Name ?? "layer " + p)));
+            // Character › Wet: how much of the painted wetness shows
+            WetLook WetFor(ObjectCtrlInfo oci) => oci is OCIChar c ? ShapeOf(c.charInfo, false)?.Wet : null;
+            TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.wet", "Wetness",
+                (oci, p, l, r, f) => { var x = WetFor(oci); if (x != null) x.Amount = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
+                null,
+                oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.Data.Values.Any(d => d.AnyWet()) == true,
+                (oci, p) => WetFor(oci)?.Amount ?? 0f,
+                (p, node) => float.Parse(node.Attributes["value"].Value, CultureInfo.InvariantCulture),
+                (p, w, o) => w.WriteAttributeString("value", ((float)o).ToString("R", CultureInfo.InvariantCulture)),
+                oci => "amount",
+                (oci, node) => node.Attributes["parameter"]?.Value ?? "amount",
+                (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
+                null, true,
+                (name, oci, p) => "Wetness"));
+            // … and how far the drips have run
+            TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.drips", "Drips run",
+                (oci, p, l, r, f) => { var x = oci is OCIChar c ? ShapeOf(c.charInfo, false) : null; if (x != null) x.DripRun = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
+                null,
+                oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.Drips.Count > 0,
+                (oci, p) => (oci is OCIChar c ? ShapeOf(c.charInfo, false)?.DripRun : null) ?? 1f,
+                (p, node) => float.Parse(node.Attributes["value"].Value, CultureInfo.InvariantCulture),
+                (p, w, o) => w.WriteAttributeString("value", ((float)o).ToString("R", CultureInfo.InvariantCulture)),
+                oci => "run",
+                (oci, node) => node.Attributes["parameter"]?.Value ?? "run",
+                (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
+                null, true,
+                (name, oci, p) => "Drips run"));
         }
     }
 }

@@ -67,4 +67,31 @@ export default async function (t) {
     check('load stamps lastUsed', m.lastUsed > 0);
     await ok('pose.setMeta', { path: mine.path, favorite: false, tags: [] });
   });
+
+  await t.step('liquid on the body: per area, undo, keyed on the timeline', async () => {
+    const get = async () => (await ok('chara.get', { id: chara.id })).liquid;
+    const l0 = await get();
+    check('five areas, each 0–2', Array.isArray(l0) && l0.length === 5 && l0.every((v) => v >= 0 && v <= 2), JSON.stringify(l0));
+    await ok('chara.set', { ids: [chara.id], liquid: { part: 1, level: 2 } });
+    check('one area set', (await get())[1] === 2);
+    await ok('undo');
+    check('undone', (await get())[1] === l0[1]);
+    await ok('chara.set', { ids: [chara.id], liquidAll: 1 });
+    check('every area at once', (await get()).every((v) => v === 1));
+    check('an unknown area is refused', !(await req('chara.set', { ids: [chara.id], liquid: { part: 9, level: 1 } })).ok);
+    // keyed: Timeline's juice track for that area, named for it
+    await ok('timeline.seek', { t: 0 });
+    const tid = await ok('timeline.addTrack', { owner: 'Timeline', model: 'juice', oci: chara.id, param: '2', keyAt: 0 });
+    const tr = (await ok('timeline.get')).tracks.find((x) => x.id === tid);
+    check('a track for the stomach, named so', /stomach/i.test(tr?.name ?? ''), tr?.name);
+    await ok('timeline.seek', { t: 1 });
+    await ok('chara.set', { ids: [chara.id], liquid: { part: 2, level: 2 } });
+    await ok('timeline.addKeys', { tracks: [tid], t: 1 });
+    await ok('timeline.seek', { t: 0.2 });
+    check('plays back: level 1 before the second key', (await get())[2] === 1);
+    await ok('timeline.seek', { t: 1.2 });
+    check('and 2 after it', (await get())[2] === 2);
+    await ok('timeline.removeTracks', { tracks: [tid] });
+    await ok('chara.set', { ids: [chara.id], liquidAll: 0 });
+  });
 }

@@ -559,6 +559,83 @@ export default async function (t) {
     check('putting the outfit card on brings its clothes\u2019 sculpting back', clothes0.length > 0 && clothes0.every((p) => back.includes(p)), `${clothes0.length} → ${back.length}`);
   });
 
+  await t.step('wetness (Character › Wet)', async () => {
+    await ok('shape.reset', { id });
+    await ok('shape.wet', { id, op: 'clear' });
+    const wetOf = async () => (await state()).parts.find((q) => q.path === body.path).wet;
+    const b = await ok('shape.brush', { id, tool: 'wet', wetBrush: 'wet' });
+    check('the brush as the wet tool', b.settings.tool === 'wet' && b.settings.wetBrush === 'wet');
+    check('an unknown tool or wet brush is refused', !(await req('shape.brush', { tool: 'paint' })).ok && !(await req('shape.brush', { wetBrush: 'soak' })).ok);
+    const w = await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'wet', radius: 0.05, strength: 1, mirror: false });
+    const n1 = await wetOf();
+    check('the wet brush makes points wet (and moves nothing)', w.hit && n1 > 5 && !(await state()).parts.find((q) => q.path === body.path).edited, String(n1));
+    await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'wet', radius: 0.05, strength: 1, mirror: true });
+    check('mirrored: the other side too', (await wetOf()) > n1 * 1.5, String(await wetOf()));
+    await ok('undo');
+    check('one undo per stroke', (await wetOf()) === n1);
+    await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'soften', radius: 0.08, strength: 1, mirror: false });
+    check('soften spreads it out', (await wetOf()) > n1, String(await wetOf()));
+    for (let k = 0; k < 4; k++) await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'dry', radius: 0.1, strength: 1, mirror: false });
+    check('the dry brush takes it off', (await wetOf()) < n1, String(await wetOf()));
+    const fill = await ok('shape.wet', { id, op: 'fill', path: body.path });
+    check('wet all over', fill.parts.find((q) => q.path === body.path).wet >= body.vertices * 0.99);
+    check('fill needs a part', !(await req('shape.wet', { id, op: 'fill' })).ok);
+    // drawn by the picture effects: the wet body covers part of the view
+    await t.sleep(600);
+    const dbg = await ok('shape.wetDebug');
+    check('the wet look is drawn', dbg.ready && dbg.wet > 0.002, JSON.stringify(dbg));
+    await ok('shape.wet', { id, op: 'look', amount: 0 });
+    await t.sleep(600);
+    const dbg0 = await ok('shape.wetDebug');
+    check('and not at amount 0', !dbg0.ready || dbg0.wet === 0, JSON.stringify(dbg0));
+    await ok('shape.wet', { id, op: 'look', amount: 1 });
+    await ok('shape.wet', { id, op: 'clear', path: body.path });
+    check('dry off', (await wetOf()) === 0);
+    await ok('undo');
+    check('undo brings it back', (await wetOf()) > 0);
+    const look = await ok('shape.wet', { id, op: 'look', amount: 0.5, gloss: 0.3, darken: 0.6 });
+    check('the look', Math.abs(look.wetLook.amount - 0.5) < 1e-4 && Math.abs(look.wetLook.gloss - 0.3) < 1e-4 && Math.abs(look.wetLook.darken - 0.6) < 1e-4, JSON.stringify(look.wetLook));
+    // the amount on the timeline
+    await ok('timeline.seek', { t: 0 });
+    const tid = await ok('timeline.addTrack', { owner: 'Keyframe Studio', model: 'shape.wet', oci: id, param: 'amount', keyAt: 0 });
+    await ok('timeline.seek', { t: 1 });
+    await ok('shape.wet', { id, op: 'look', amount: 1 });
+    await ok('timeline.addKeys', { tracks: [tid], t: 1 });
+    await ok('timeline.seek', { t: 0.5 });
+    const mid = (await state()).wetLook.amount;
+    check('the amount plays back from keys', mid > 0.55 && mid < 0.95, String(mid));
+    await ok('timeline.removeTracks', { tracks: [tid] });
+    await ok('shape.wet', { id, op: 'look', amount: 1, gloss: 0.6, darken: 0.35 });
+    await ok('shape.wet', { id, op: 'clear' });
+
+    // drips: start on a spot, run down the posed surface
+    await ok('shape.drip', { id, op: 'clear' });
+    const added = await ok('shape.drip', { id, op: 'add', path: body.path, at: sh, from });
+    check('a drip starts where the ray hits', added.drips.length === 1 && added.drips[0].part === body.path, JSON.stringify(added.drips));
+    const did = added.drips[0].id;
+    await ok('shape.drip', { id, op: 'set', drip: did, length: 0.12 });
+    const path = await ok('shape.drip', { id, op: 'path', drip: did });
+    const len = path.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - path[i - 1][0], q[1] - path[i - 1][1], q[2] - path[i - 1][2]) : 0), 0);
+    check('it runs down the surface', path.length >= 3 && path[path.length - 1][1] < path[0][1] - 0.02, JSON.stringify({ n: path.length, y0: path[0][1], y1: path[path.length - 1][1] }));
+    check('as far as its length (or less: a flat spot, an edge)', len > 0.02 && len <= 0.121, String(len));
+    // half as far as it really got (it may stop early, on a flat spot or an edge)
+    await ok('shape.drip', { id, op: 'run', amount: (0.5 * len) / 0.12 });
+    const half = await ok('shape.drip', { id, op: 'path', drip: did });
+    const halfLen = half.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - half[i - 1][0], q[1] - half[i - 1][1], q[2] - half[i - 1][2]) : 0), 0);
+    check('Run: a drip that has run less is shorter', Math.abs(halfLen - len / 2) < len * 0.1, JSON.stringify({ halfLen, len }));
+    await ok('shape.drip', { id, op: 'run', amount: 1 });
+    await t.sleep(600);
+    const dd = await ok('shape.wetDebug');
+    check('drips are drawn with the wet look', dd.ready && dd.drawn > 0, JSON.stringify(dd));
+    await ok('shape.drip', { id, op: 'delete', drip: did });
+    check('delete', (await state()).drips.length === 0);
+    await ok('undo');
+    check('undo brings it back', (await state()).drips.length === 1);
+    check('a drip with nothing under it is refused', !(await req('shape.drip', { id, op: 'add', path: body.path, at: [sh[0] + 6, sh[1] + 6, sh[2] + 6], from: [sh[0] + 5, sh[1] + 5, sh[2] + 5] })).ok);
+    await ok('shape.drip', { id, op: 'clear' });
+    await ok('shape.brush', { tool: 'sculpt' });
+  });
+
   await t.step('saved with the scene', async () => {
     await ok('shape.reset', { id });
     for (const l of await layerState()) await ok('shape.layer', { id, op: 'delete', layer: l.id });
@@ -571,6 +648,10 @@ export default async function (t) {
     const mk0 = (await state()).maskActive;
     await ok('shape.mask', { id, op: 'set', mask: mk0, color: '#abcdef', strength: 0.8 });
     await ok('shape.mask', { id, op: 'rename', mask: mk0, name: 'Kept' });
+    await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'wet', radius: 0.05, strength: 1, mirror: false });
+    await ok('shape.wet', { id, op: 'look', gloss: 0.42 });
+    await ok('shape.drip', { id, op: 'add', path: body.path, at: sh, from });
+    await ok('shape.drip', { id, op: 'run', amount: 0.7 });
     const file = await ok('scene.save', { returnName: true });
     const list = await ok('scene.list');
     const saved = list.find((x) => x.rel.endsWith(file));
@@ -593,6 +674,8 @@ export default async function (t) {
     check('and the body is sculpted again', st2.parts.some((p) => p.edited && p.kind === 'body'));
     check('with its mask', st2.parts.some((p) => p.kind === 'body' && p.masked > 0));
     const km = (st2.masks ?? []).find((m) => m.name === 'Kept');
+    check('drips come back, with how far they ran', st2.drips?.length === 1 && Math.abs((st2.dripRun ?? 0) - 0.7) < 1e-3, JSON.stringify({ d: st2.drips, r: st2.dripRun }));
+    check('wetness comes back, with its look', st2.parts.some((p) => p.kind === 'body' && p.wet > 0) && Math.abs((st2.wetLook?.gloss ?? 0) - 0.42) < 1e-3, JSON.stringify(st2.wetLook));
     check('the mask keeps its name, colour and strength', km?.color === '#abcdef' && Math.abs(km.strength - 0.8) < 1e-3 && km.parts.length > 0, JSON.stringify(st2.masks));
     await ok('shape.reset', { id: c2.id });
   });

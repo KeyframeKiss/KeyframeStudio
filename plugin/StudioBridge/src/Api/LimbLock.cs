@@ -78,7 +78,7 @@ namespace StudioEX.Bridge.Api
             var s = Ready;
             if (LockRunning || MotionSampler.Running || ViewportTools.Busy) throw new BridgeException("Already busy — try again in a moment");
             if (TL.isPlaying) throw new BridgeException("Pause the timeline first");
-            if (PendingCount > 0) throw new BridgeException("Key or reset your unkeyed changes first — locking steps through the timeline, which would undo them");
+            if (PendingNow() > 0) throw new BridgeException("Key or reset your unkeyed changes first — locking steps through the timeline, which would undo them");
             var c = CharaApi.Chara(a.GetInt("id"));
             if (c.charInfo == null || c.finalIK == null) throw new BridgeException("That character isn't loaded");
             string limb = a.GetString("limb") ?? "";

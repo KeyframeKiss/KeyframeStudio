@@ -697,6 +697,17 @@ namespace StudioEX.Bridge.Api
 
         public static object ChangesSummaryPublic() => ChangesSummary(Changes(true));
 
+        /// <summary>
+        /// Unkeyed changes counted now, not as of the last poll: before something that steps the timeline (a lock, a
+        /// camera move), so a change made a moment ago isn't lost.
+        /// </summary>
+        internal static int PendingNow()
+        {
+            if (!IsReady || TL.isPlaying) return PendingCount;
+            ChangesSummary(Changes(true));
+            return PendingCount;
+        }
+
         private static object ChangesSummary(List<Change> changes)
         {
             PendingCount = changes.Count;

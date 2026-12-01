@@ -144,8 +144,12 @@ export default async function (t) {
     const tiny = await req('motion.lock', { id, limb: 'footR', t0: 1, t1: 1 });
     check('a zero-length range refused', !tiny.ok, tiny.error);
     const o = await ok('object.get', { id });
+    // the locks above stepped the body through the timeline: it counts as moving by itself until it has held still for
+    // a few polls, and only then is a move noticed — wait for that, then for the move to show as unkeyed
+    for (let k = 0; k < 20 && (await ok('timeline.changes')).count > 0; k++) await sleep(300);
+    await sleep(1500);
     await ok('object.set', { ids: [id], pos: [o.transform.pos[0] + 0.2, null, null] });
-    await sleep(1200);
+    for (let k = 0; k < 20 && (await ok('timeline.changes')).count === 0; k++) await sleep(300);
     const pend = await req('motion.lock', { id, limb: 'footR', t0: 0, t1: 1 });
     check('refused while changes are unkeyed', !pend.ok, pend.error);
     await ok('timeline.resetPose');

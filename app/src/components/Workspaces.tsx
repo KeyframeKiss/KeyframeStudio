@@ -5,6 +5,7 @@ import { EmptyState } from './EditorBits';
 import { BodySliders } from './AbmxSection';
 import { PosingPage } from './PosingPage';
 import { SculptPage } from './SculptPage';
+import { WetPage } from './WetPage';
 import { FaceAnimation } from './FaceAnimation';
 import { Group, SelectionHeader, Stack } from './InspectorStack';
 import { AudioPage } from './AudioPage';
@@ -276,6 +277,7 @@ const POSE_TABS: SubTab[] = [
   { id: 'outfit', label: 'Outfit', icon: 'look', hint: 'Clothes, saved outfits, accessories' },
   { id: 'body', label: 'Body', icon: 'sliders', hint: 'Body sliders (ABMX): every bone’s size and position' },
   { id: 'sculpt', label: 'Sculpt', icon: 'sparkle', hint: 'Shape the body, hair, clothes, items or the map with a brush in Studio’s view' },
+  { id: 'wet', label: 'Wet', icon: 'drop', hint: 'Paint where a character is wet, and how wet it looks' },
 ];
 
 export function PoseWorkspace() {
@@ -296,6 +298,7 @@ export function PoseWorkspace() {
             {tab === 'body' && <BodyPage />}
             {tab === 'posing' && <PosingTab />}
             {tab === 'sculpt' && <SculptTab />}
+            {tab === 'wet' && <WetTab />}
           </ErrorBoundary>
           <Disconnected />
         </div>
@@ -314,7 +317,7 @@ function PoseInspector() {
       <SelectionHeader empty="Select a character in the Scene list or in Studio. With several selected, changes apply to all of them." />
       {isChar && (
         <Group ws="pose" id="character" icon="pose" title="Character">
-          <CharacterPanel bare sections={['anim', 'pose']} />
+          <CharacterPanel bare sections={['anim', 'pose', 'liquid']} />
         </Group>
       )}
       {item !== null && <Group ws="pose" id="attachment" icon="target" title="Attachment">
@@ -374,6 +377,25 @@ function SculptTab() {
   return (
     <SubPage max={1100}>
       <SculptPage key={id} id={id} ids={ids} />
+    </SubPage>
+  );
+}
+
+/** Character › Wet for the selected character (or item). */
+function WetTab() {
+  const selKey = useStore((s) => s.studioSelection.filter((i) => s.nodes[i]?.type === 'Char' || s.nodes[i]?.type === 'Item').join(','));
+  const ids = selKey ? selKey.split(',').map(Number) : [];
+  if (!ids.length)
+    return (
+      <div className="pg">
+        <div className="pg-inner" style={{ maxWidth: 760 }}>
+          <EmptyState title="Select a character">Pick who to make wet, in the Scene list or in Studio (several: the brush works on whichever is under it). Items work too.</EmptyState>
+        </div>
+      </div>
+    );
+  return (
+    <SubPage max={1100}>
+      <WetPage key={ids[0]} id={ids[0]} ids={ids} />
     </SubPage>
   );
 }

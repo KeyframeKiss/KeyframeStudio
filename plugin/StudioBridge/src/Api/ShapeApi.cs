@@ -92,6 +92,7 @@ namespace StudioEX.Bridge.Api
             public int Subdiv;            // levels of subdivision (0: the game's own points)
             public Dictionary<int, float[]> Masks = new Dictionary<int, float[]>(); // per mask: how protected each point is (1: not touched)
             public bool SubSmooth = true; // new points follow the surface's curve
+            public float[] Wet;           // how wet each point is (0..1); null: dry
             // worked out from Masks (see MaskOf / TintOf), not saved
             [NonSerialized] public float[] Mask;
             [NonSerialized] public float[] TintA;
@@ -107,10 +108,13 @@ namespace StudioEX.Bridge.Api
                 o.Subdiv = Subdiv;
                 o.SubSmooth = SubSmooth;
                 foreach (var kv in Masks) o.Masks[kv.Key] = (float[])kv.Value.Clone();
+                o.Wet = Wet != null ? (float[])Wet.Clone() : null;
                 return o;
             }
             public bool Any() => Delta.Values.Any(NonZero) || Follow.Values.Any(NonZero) || Hidden.Count > 0 || Subdiv > 0;
             public bool AnyMask() => Masks.Values.Any(m => m != null && m.Any(x => x > 0f));
+            public bool AnyWet() => Wet != null && Wet.Any(x => x > 0f);
+            public int WetCount() => Wet == null ? 0 : Wet.Count(x => x > 0.01f);
             /// <summary>Points masked by any mask (more than a trace).</summary>
             public int MaskedCount() => Masks.Count == 0 ? 0 : Enumerable.Range(0, Vertices).Count(i => Masks.Values.Any(m => m != null && i < m.Length && m[i] > 0.01f));
         }
@@ -125,6 +129,10 @@ namespace StudioEX.Bridge.Api
             public int Active = -1, NextId = 1;
             public List<MaskLayer> Masks = new List<MaskLayer>();
             public int MaskActive = -1, NextMask = 1;
+            public WetLook Wet = new WetLook();
+            public List<Drip> Drips = new List<Drip>();
+            public int NextDrip = 1;
+            public float DripRun = 1f; // how far the drips have run (keyable)
             public int MaskStamp = NewMaskStamp(); // changes whenever a mask does (its worked-out sums go stale)
             public Dictionary<string, PartData> Data = new Dictionary<string, PartData>();
             public bool Bind = true; // offsets waiting to go on the meshes (loaded, or a mesh was replaced)
@@ -134,7 +142,8 @@ namespace StudioEX.Bridge.Api
             public void MasksChanged() => MaskStamp = NewMaskStamp();
             public CharaShape CloneState()
             {
-                var o = new CharaShape { Cha = Cha, Active = Active, NextId = NextId, MaskActive = MaskActive, NextMask = NextMask };
+                var o = new CharaShape { Cha = Cha, Active = Active, NextId = NextId, MaskActive = MaskActive, NextMask = NextMask, Wet = Wet.Clone(), NextDrip = NextDrip, DripRun = DripRun };
+                o.Drips = Drips.Select(d => d.Clone()).ToList();
                 o.Masks = Masks.Select(m => m.Clone()).ToList();
                 o.Layers = Layers.Select(l => l.Clone()).ToList();
                 foreach (var kv in Data) o.Data[kv.Key] = kv.Value.Clone();
@@ -374,6 +383,7 @@ namespace StudioEX.Bridge.Api
         {
             foreach (var p in Parts.Values.ToList()) if (p.Copy != null) Destroy(p.Copy);
             Parts.Clear();
+            ClearWet();
             Followers.Clear();
             _mapPending = null;
             foreach (var cs in Shapes.Keys.ToList()) if (cs == null) Shapes.Remove(cs);
@@ -791,6 +801,8 @@ namespace StudioEX.Bridge.Api
             public string Falloff = "smooth"; // how a brush (and soft selection) fades to its edge
             public bool Pen;              // pen pressure (experimental)
             public float WireAlpha = 0.16f;
+            public string Tool = "sculpt"; // sculpt · wet (Character › Wet paints wetness with the same brush)
+            public string WetBrush = "wet"; // wet · dry · soften · drip
             public bool MaskTint = true;  // masked areas tinted in their masks' colours (Studio's view only)
             public float MaskAlpha = 0.35f;
             public string Part; // only this part (null: whatever's under the brush)
@@ -1232,6 +1244,7 @@ namespace StudioEX.Bridge.Api
             foreach (var p in Parts.Values.Where(x => x.Cha == cha).ToList()) Build(p);
             BindAll(state);
             Changed(cha);
+            WetChanged();
         }
 
         private static CharaShape Snap(Component cha) => ShapeOf(cha, true).CloneState();
@@ -1440,7 +1453,7 @@ namespace StudioEX.Bridge.Api
         {
             bool select = Set.Mode == "select";
             if (!_on || cam != Camera.main || cam.targetTexture != null || Time.captureFramerate > 0 || StillsApi.Capturing) return;
-            try { DrawMaskTint(cam); }
+            try { if (Set.Tool == "wet") DrawWetTint(cam); else DrawMaskTint(cam); }
             catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("sculpt mask tint: " + e.Message); }
             if (!Set.Wire && !select) return;
             var p = select && _selPart != null && _selPart.Renderer != null ? _selPart : _stroke?.Part ?? _hover?.Part;
@@ -1635,7 +1648,7 @@ namespace StudioEX.Bridge.Api
             bool overUi = !_simMouse.HasValue && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
             var ray = cam.ScreenPointToRay(new Vector3(m.x, m.y, 0f));
 
-            if (Set.Mode == "select")
+            if (Set.Mode == "select" && Set.Tool != "wet")
             {
                 if (_stroke != null) EndStroke(true);
                 SelectStep(cam, ray, m, overUi);
@@ -1715,6 +1728,15 @@ namespace StudioEX.Bridge.Api
         {
             sign = 1f;
             bool shift = _simMouse.HasValue ? _simShift : ShiftKey, ctrl = _simMouse.HasValue ? _simCtrl : CtrlKey;
+            if (Set.Tool == "wet")
+            {
+                // wet paints it on, dry takes it off (Shift: the other), soften (Ctrl too) evens it out
+                if (ctrl || Set.WetBrush == "soften") return "soften";
+                if (Set.WetBrush == "drip") { sign = shift ? -1f : 1f; return "drip"; }
+                sign = Set.WetBrush == "dry" ? -1f : 1f;
+                if (shift) sign = -sign;
+                return "wet";
+            }
             if (ctrl) return "smooth";
             string b = Set.Brush;
             if (b == "deflate") { b = "inflate"; sign = -1f; }
@@ -1729,6 +1751,22 @@ namespace StudioEX.Bridge.Api
             if (aim.Part.Cha != _cha) { _cha = aim.Part.Cha; Changed(_cha); }
             string brush = CurrentBrush(out float sign);
             var before = Snap(_cha);
+            if (Set.Tool == "wet" && brush == "drip")
+            {
+                // a click adds a drip there; Shift-click takes away the drips inside the brush
+                if (sign < 0) RemoveDripsNear(_cha, aim.Point, Set.Radius);
+                else AddDrip(_cha, aim);
+                Push(_cha, before, sign < 0 ? "Remove drips" : "Add a drip");
+                Changed(_cha);
+                WetChanged();
+                return;
+            }
+            if (Set.Tool == "wet")
+            {
+                _stroke = new Stroke { Part = aim.Part, Brush = brush, Before = before, PlanePt = aim.Point, PlaneN = aim.Normal };
+                Dab(_stroke, aim, sign);
+                return;
+            }
             float scale = 1f;
             string why = null;
             var layer = brush == "mask" ? null : Target(_cha, out scale, out why);
@@ -1795,6 +1833,7 @@ namespace StudioEX.Bridge.Api
         {
             // strength per second (a dab every frame): about one full-strength dab every tenth of a second
             float amount = Set.Strength * Mathf.Min(0.35f, Time.unscaledDeltaTime * 10f) * sign * PenPressure();
+            if (s.Brush == "wet" || s.Brush == "soften") { PaintWet(s.Part, aim.Point, Set.Radius, amount, s.Brush == "soften", Set.Mirror); return; }
             Apply(s.Part, s.Layer, s.Scale, s.Brush, aim.Point, aim.Normal, Set.Radius, amount, s.PlanePt, s.PlaneN, Set.Mirror, Set.Follow);
         }
 
@@ -1804,7 +1843,7 @@ namespace StudioEX.Bridge.Api
             if (s == null) return;
             _stroke = null;
             if (!keep) { Put(_cha, s.Before); return; }
-            Push(_cha, s.Before, "Sculpt");
+            Push(_cha, s.Before, s.Brush == "wet" || s.Brush == "soften" ? "Wetness" : "Sculpt");
             Changed(_cha);
         }
 
@@ -1845,7 +1884,7 @@ namespace StudioEX.Bridge.Api
             if (_hover == null) return;
             string b = _stroke?.Brush ?? CurrentBrush(out _);
             CurrentBrush(out float sign);
-            var col = b == "mask" ? new Color(0.35f, 0.55f, 1f, 0.95f) : b == "smooth" ? new Color(0.95f, 0.95f, 0.95f, 0.9f) : sign < 0 ? new Color(0.45f, 0.7f, 1f, 0.95f) : new Color(1f, 0.62f, 0.26f, 0.95f);
+            var col = b == "drip" ? (sign < 0 ? new Color(0.95f, 0.8f, 0.5f, 0.95f) : new Color(0.35f, 0.8f, 1f, 0.95f)) : b == "wet" ? (sign < 0 ? new Color(0.95f, 0.8f, 0.5f, 0.95f) : new Color(0.35f, 0.8f, 1f, 0.95f)) : b == "soften" ? new Color(0.95f, 0.95f, 0.95f, 0.9f) : b == "mask" ? new Color(0.35f, 0.55f, 1f, 0.95f) : b == "smooth" ? new Color(0.95f, 0.95f, 0.95f, 0.9f) : sign < 0 ? new Color(0.45f, 0.7f, 1f, 0.95f) : new Color(1f, 0.62f, 0.26f, 0.95f);
             Mat.SetPass(0);
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, Screen.width, 0, Screen.height);

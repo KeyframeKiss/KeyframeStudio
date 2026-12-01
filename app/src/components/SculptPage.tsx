@@ -37,7 +37,7 @@ export interface SculptSettings {
   pen: boolean;
   part: string | null;
 }
-interface PartInfo {
+export interface PartInfo {
   path: string;
   kind: 'body' | 'hair' | 'clothes' | 'accessory' | 'item' | 'map';
   skinned: boolean;
@@ -104,7 +104,7 @@ function piece(path: string): string {
 }
 
 /** A part in words: "Body", "Front hair", "Top", "Top · upper", "Back hair (2)" when nothing else tells them apart. */
-function labels(parts: PartInfo[]): Map<string, string> {
+export function labels(parts: PartInfo[]): Map<string, string> {
   const out = new Map<string, string>();
   const base = (p: PartInfo) =>
     p.kind === 'body'
@@ -156,7 +156,7 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
   // this character (or item) takes the brush; leaving the page puts the brush away
   useEffect(() => {
     if (status !== 'open') return;
-    bridge.request<State>('shape.brush', { id, ids }).then(setSt, (e) => setError(String(e?.message ?? e)));
+    bridge.request<State>('shape.brush', { id, ids, tool: 'sculpt' }).then(setSt, (e) => setError(String(e?.message ?? e)));
     load();
     const offChanged = bridge.on('shape.changed', (d) => {
       if ((d as { id: number }).id === id) load();

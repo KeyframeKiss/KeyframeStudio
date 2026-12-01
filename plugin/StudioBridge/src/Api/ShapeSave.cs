@@ -21,7 +21,7 @@ namespace StudioEX.Bridge.Api
     internal sealed partial class ShapeApi
     {
         private const string DataKey = StudioBridgePlugin.GUID + ".sculpt";
-        private const int Version = 6;
+        private const int Version = 8;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void RegisterSaving()
@@ -41,7 +41,7 @@ namespace StudioEX.Bridge.Api
                 var data = new Dictionary<string, object>();
                 foreach (var kv in Shapes)
                 {
-                    if (kv.Key == null || kv.Key is ChaControl || kv.Value.Layers.Count == 0 && kv.Value.Masks.Count == 0 || !kv.Value.Data.Values.Any(d => d.Any() || d.AnyMask())) continue;
+                    if (kv.Key == null || kv.Key is ChaControl || kv.Value.Layers.Count == 0 && kv.Value.Masks.Count == 0 && kv.Value.Drips.Count == 0 && !kv.Value.Data.Values.Any(d => d.AnyWet()) || kv.Value.Drips.Count == 0 && !kv.Value.Data.Values.Any(d => d.Any() || d.AnyMask() || d.AnyWet())) continue;
                     if (kv.Key == MapRoot)
                     {
                         int no = Singleton<Map>.Instance?.no ?? -1;
@@ -106,7 +106,7 @@ namespace StudioEX.Bridge.Api
             protected override void OnCardBeingSaved(GameMode currentGameMode)
             {
                 var cs = ShapeOf(ChaControl, false);
-                if (cs == null || cs.Layers.Count == 0 && cs.Masks.Count == 0) { SetExtendedData(null); return; }
+                if (cs == null || cs.Layers.Count == 0 && cs.Masks.Count == 0 && cs.Drips.Count == 0 && !cs.Data.Values.Any(d => d.AnyWet())) { SetExtendedData(null); return; }
                 SetExtendedData(new PluginData { version = Version, data = new Dictionary<string, object> { { "sculpt", Write(cs, null) } } });
             }
 
@@ -212,7 +212,7 @@ namespace StudioEX.Bridge.Api
                 w.Write(cs.Active);
                 w.Write(cs.NextId);
                 // masks are an editing aid of the character's own: not on outfit cards
-                var data = cs.Data.Where(kv => (kv.Value.Any() || prefix == null && kv.Value.AnyMask()) && (prefix == null || kv.Key.StartsWith(prefix, StringComparison.Ordinal))).ToList();
+                var data = cs.Data.Where(kv => (kv.Value.Any() || prefix == null && (kv.Value.AnyMask() || kv.Value.AnyWet())) && (prefix == null || kv.Key.StartsWith(prefix, StringComparison.Ordinal))).ToList();
                 var used = prefix == null ? null : new HashSet<int>(data.SelectMany(kv => kv.Value.Delta.Keys.Concat(kv.Value.Follow.Keys)));
                 var layers = cs.Layers.Where(l => used == null || used.Contains(l.Id)).ToList();
                 w.Write(layers.Count);
@@ -256,6 +256,25 @@ namespace StudioEX.Bridge.Api
                     w.Write(m.On);
                     w.Write(m.Shown);
                 }
+                // version 7: the wet look (amount, gloss, darken)
+                w.Write(cs.Wet.Amount);
+                w.Write(cs.Wet.Gloss);
+                w.Write(cs.Wet.Darken);
+                // version 8: drips (the character's own, so not on outfit cards)
+                var drips = prefix == null ? cs.Drips : new List<Drip>();
+                w.Write(cs.DripRun);
+                w.Write(cs.NextDrip);
+                w.Write(drips.Count);
+                foreach (var d in drips)
+                {
+                    w.Write(d.Id);
+                    w.Write(d.Key ?? "");
+                    w.Write(d.Face);
+                    w.Write(d.Bary.x); w.Write(d.Bary.y); w.Write(d.Bary.z);
+                    w.Write(d.Length);
+                    w.Write(d.Width);
+                    w.Write(d.Seed);
+                }
                 w.Write(data.Count);
                 foreach (var kv in data)
                 {
@@ -276,6 +295,10 @@ namespace StudioEX.Bridge.Api
                         w.Write(mk.Count(v => v > 0f));
                         for (int i = 0; i < mk.Length; i++) if (mk[i] > 0f) { w.Write(i); w.Write(mk[i]); }
                     }
+                    // version 7: wetness (the character's own state, so not on outfit cards)
+                    var wt = prefix == null ? kv.Value.Wet : null;
+                    w.Write(wt == null ? 0 : wt.Count(v => v > 0f));
+                    if (wt != null) for (int i = 0; i < wt.Length; i++) if (wt[i] > 0f) { w.Write(i); w.Write(wt[i]); }
                 }
                 return ms.ToArray();
             }
@@ -337,6 +360,23 @@ namespace StudioEX.Bridge.Api
                         cs.NextMask = Math.Max(cs.NextMask, m.Id + 1);
                     }
                 }
+                if (version >= 7) cs.Wet = new WetLook { Amount = r.ReadSingle(), Gloss = r.ReadSingle(), Darken = r.ReadSingle() };
+                if (version >= 8)
+                {
+                    cs.DripRun = r.ReadSingle();
+                    cs.NextDrip = r.ReadInt32();
+                    int nd = r.ReadInt32();
+                    for (int k = 0; k < nd; k++)
+                    {
+                        var d = new Drip { Id = r.ReadInt32(), Key = r.ReadString(), Face = r.ReadInt32() };
+                        d.Bary = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                        d.Length = r.ReadSingle();
+                        d.Width = r.ReadSingle();
+                        d.Seed = r.ReadInt32();
+                        cs.Drips.Add(d);
+                        cs.NextDrip = Math.Max(cs.NextDrip, d.Id + 1);
+                    }
+                }
                 int np = r.ReadInt32();
                 for (int k = 0; k < np; k++)
                 {
@@ -368,6 +408,12 @@ namespace StudioEX.Bridge.Api
                             var mk = d.Masks[cs.Masks[0].Id] = new float[d.Vertices];
                             for (int k2 = 0; k2 < nm; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) mk[i] = v; }
                         }
+                    }
+                    if (version >= 7)
+                    {
+                        int nw = r.ReadInt32();
+                        if (nw > 0) d.Wet = new float[d.Vertices];
+                        for (int k2 = 0; k2 < nw; k2++) { int i = r.ReadInt32(); float v = r.ReadSingle(); if (i >= 0 && i < d.Vertices) d.Wet[i] = v; }
                     }
                     cs.Data[key] = d;
                 }

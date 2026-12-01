@@ -571,6 +571,44 @@ export const TOPICS: Topic[] = [
     ),
   },
 
+  {
+    id: 'wet',
+    group: 'Character',
+    title: 'Wetness and drips',
+    summary: 'Paint where a character is wet, drips that run down the surface, and the game’s own liquid.',
+    where: { label: 'Character › Wet', ws: 'pose', tab: 'wet' },
+    body: (
+      <>
+        <p>
+          Turn on <b>Painting</b> at the top of the Wet page and brush over the character in Studio's window. Wet areas show as a blue tint
+          while you paint; the wet look itself is drawn on top of any shader, in Studio's view, renders and stills.
+        </p>
+        <ul>
+          <li>
+            <b>Wet</b> paints it on, <b>Dry</b> takes it off, <b>Soften</b> blends the edges (<K>Shift</K>: the opposite, <K>Ctrl</K>:
+            soften). <K>[</K> <K>]</K> change the size, <K>Z</K> and <K>Y</K> undo and redo.
+          </li>
+          <li>
+            <b>Look</b>: <b>Amount</b> fades all of it in or out (◆ keys it, so a character can get wet or dry off over time),{' '}
+            <b>Gloss</b> is how shiny, <b>Darken</b> how much darker wet things get.
+          </li>
+          <li>
+            <b>Drips</b>: pick the <b>Drip</b> brush and click where one should start. It runs down the surface as the character is posed,
+            around curves, until its length, a flat spot or an edge; <K>Shift</K>-click removes drips under the brush. <b>Run</b> sets how far
+            they've got (◆ keys it), and each drip has its own length and width.
+          </li>
+          <li>Pick a part on the left to paint it alone, <b>Wet all over</b> one part, or <b>Dry off all</b>.</li>
+        </ul>
+        <h4>The game's own liquid</h4>
+        <p>
+          The Character panel on the right has a <b>Liquid</b> section: the game's liquid on the face, chest, stomach, back and buttocks, at
+          none, some or lots. The ◆ beside each keys it at the playhead (it switches at the key).
+        </p>
+        <p>Wetness and drips are saved with the character, in the scene and on a character card saved from it.</p>
+      </>
+    ),
+  },
+
   // ------------------------------------------------------------------ Look
   {
     id: 'looks',

@@ -807,6 +807,12 @@ namespace StudioEX.Bridge.Api
             string owner = a.GetString("owner"), id = a.GetString("model");
             var model = Models.FirstOrDefault(m => m.owner == owner && m.id == id);
             if (model == null) throw new BridgeException("Unknown track type " + owner + "/" + id);
+            // several types can share an id, one per part (Timeline's juice: Face, Chest…): the one for that part
+            if (a.Has("param"))
+            {
+                string p = a.GetString("param");
+                model = Models.FirstOrDefault(m => m.owner == owner && m.id == id && m.parameter != null && Convert.ToString(m.parameter, System.Globalization.CultureInfo.InvariantCulture) == p) ?? model;
+            }
             ObjectCtrlInfo oci = a.Has("oci") ? SceneApi.FindOci(a.GetInt("oci")) : null;
 
             int before = Interpolables.Count;
