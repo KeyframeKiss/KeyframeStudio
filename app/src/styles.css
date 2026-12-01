@@ -12058,7 +12058,6 @@ a.btn {
   flex-direction: column;
   gap: var(--sp-3);
   min-width: 0;
-  max-width: 560px;
 }
 .sculpt-toggle {
   align-self: flex-start;
@@ -12072,13 +12071,15 @@ a.btn {
 .sculpt-how kbd {
   font-size: 11px;
 }
+/* the brushes: a 3 × 3 grid of equal buttons */
 .sculpt-brushes {
-  display: flex;
-  flex-wrap: wrap;
-  margin: 2px 0 6px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 4px;
 }
-.sculpt-brushes > button {
-  flex: 1 1 auto;
+.sculpt-brushes > .btn {
+  justify-content: center;
 }
 .sculpt-switches {
   display: flex;
@@ -12225,4 +12226,200 @@ a.btn {
 }
 .sculpt-falloff > button {
   flex: 1 1 auto;
+}
+
+/* ---- Sculpt: header, two columns of panels, groups with thin dividers */
+.sculpt-top {
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 2px;
+}
+.sculpt-top .ed-title {
+  flex: 1 1 200px;
+}
+.sculpt-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  align-items: start;
+}
+@media (max-width: 1280px) {
+  .sculpt-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.sculpt-panel {
+  gap: 0;
+  padding: 0;
+}
+.sculpt-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+.sculpt-panel-head > b {
+  font-size: 13px;
+}
+.sculpt-panel-head .spacer,
+.sculpt-layer-head .spacer {
+  flex: 1;
+}
+.sculpt-panel > .sculpt-empty,
+.sculpt-panel > .ed-list {
+  padding: 0 12px 12px;
+}
+.sculpt-panel > .sculpt-layer-list {
+  margin: 0;
+  padding: 0 8px 8px;
+}
+.sculpt-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.sculpt-panel > .sculpt-group:first-child {
+  border-top: 0;
+}
+.sculpt-group h4,
+.sculpt-driver-head h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.sculpt-chip {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sculpt-empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.sculpt-nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px 8px;
+}
+.sculpt-nav-head b {
+  font-size: 12px;
+}
+.sculpt-nav .sculpt-empty {
+  padding: 6px 8px;
+}
+.sculpt-layer-editor {
+  padding: 8px 12px 12px;
+}
+.sculpt-layer-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.sculpt-layer-head b {
+  font-size: 12.5px;
+}
+.sculpt-layer-head .sub {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.sculpt-layer-head .btn {
+  align-self: center;
+}
+.sculpt-driver {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.sculpt-driver-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sculpt-driver-head .sculpt-kind {
+  margin-left: auto;
+}
+.sculpt-preset-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sculpt-preset-name b {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sculpt-preset-name .sub {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.sculpt-copy-to {
+  width: auto;
+  min-width: 200px;
+  height: 34px;
+}
+
+.sculpt-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.sculpt-pick-kind {
+  display: flex;
+}
+.sculpt-pick-kind > button {
+  flex: 1;
+}
+/* sculpt panels are half width: a narrower label column, rows that shrink instead of spilling */
+.sculpt-panel .fx-row {
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+}
+.sculpt-panel .fx-row > label {
+  white-space: normal;
+}
+.sculpt-panel .fx-slider .me-num,
+.sculpt-panel .rangenum .me-num {
+  width: 58px;
+}
+.sculpt-panel .rangenum > input[type='range'] {
+  min-width: 24px;
+}
+.sculpt-driver-head {
+  flex-wrap: wrap;
+}
+.sculpt-axes > button,
+.sculpt-falloff > button {
+  min-width: 0;
+}
+.sculpt-panel .seg > button {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.sculpt-panel .fx-row select.input {
+  min-width: 0;
+  width: 100%;
+}
+/* three numbers to a row (X / Y / Z, Place): the label above, the numbers across the editor's full width */
+.pe-editor .fx-row.pe-stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 2px 0;
+}
+.pe-editor .fx-row.pe-stack > .fx-tools {
+  display: none;
 }

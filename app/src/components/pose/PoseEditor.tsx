@@ -456,7 +456,7 @@ export function PoseEditor(props: PoseEditorProps) {
       if (fin) placeDrag.current = null;
     };
     return (
-      <div className="fx-row">
+      <div className="fx-row pe-stack">
         <label>
           Place
           <Help text={byTarget ? `Where the ${t!.name.replace(/^cf_t_/, '').replace(/_/g, ' ')} target is, in the scene (Studio's units). This limb is posed by its target: move it here, or drag the amber diamond on the figure.` : "Where the whole character stands, in the scene (Studio's units) — the same as dragging the hips on the figure. Joints themselves only turn: a limb's bones keep their length."} />
@@ -774,7 +774,7 @@ export function PoseEditor(props: PoseEditorProps) {
                 onCommit={() => done()}
               />
             ))}
-            <div className="fx-row">
+            <div className="fx-row pe-stack">
               <label>
                 X / Y / Z
                 <Help text="The joint's three stored angles, as Studio's own joint posing shows them and Timeline keys them (turned in the order Z, X, then Y). The sliders above are the same turn in a body's words." />

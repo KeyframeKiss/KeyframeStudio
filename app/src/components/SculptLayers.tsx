@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import { bridge } from '../bridge/client';
-import { displayName, editTimeline, liveTime, toast, useStore } from '../state/store';
+import { editTimeline, liveTime, toast } from '../state/store';
 import { JOINTS, JOINT_BY_NAME, REGIONS, restOf } from '../lib/poseJoints';
+import { ContextMenu, type MenuItem } from './ContextMenu';
 import { ask } from './Dialogs';
-import { NumRow } from './EditorBits';
+import { NumRow, SwitchCard } from './EditorBits';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { PromptDialog, type PromptState } from './PromptDialog';
@@ -63,8 +64,7 @@ const DRIVER_JOINTS = JOINTS.filter((j) => !/thumb|index|middle|ring|little|toes
  */
 export function SculptLayers({ id, layers, active, onState, isChara = true }: { id: number; layers: SculptLayer[]; active: number; onState: (s: unknown) => void; isChara?: boolean }) {
   const [prompt, setPrompt] = useState<PromptState | null>(null);
-  const nodes = useStore((s) => s.nodes);
-  const others = Object.values(nodes).filter((n) => n.type === 'Char' && n.id !== id);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const dragKey = useRef<string | null>(null);
 
   const op = async (args: Record<string, unknown>) => {
@@ -107,8 +107,8 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
   const what = driver?.kind === 'mouth' ? 'Mouth' : driver?.kind === 'eyes' ? 'Eyes' : driver ? jointWords(driver.joint) : '';
 
   return (
-    <div className="pe-card sculpt-layers">
-      <div className="pe-card-head">
+    <section className="pe-card sculpt-panel sculpt-layers" aria-label="Layers">
+      <div className="sculpt-panel-head">
         <b>Layers</b>
         <Help text="Each fix in its own layer: strokes go into the picked one. A layer's weight fades it in or out; the eye hides it, S shows it alone. A layer can follow a joint, so it comes in only as that joint bends, and its weight can be keyed on the timeline." />
         <span className="spacer" />
@@ -117,7 +117,7 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
         </button>
       </div>
       {layers.length === 0 ? (
-        <p className="sculpt-how">No layers yet: the first stroke makes one, or make one here.</p>
+        <p className="sculpt-empty">No layers yet: the first stroke makes one.</p>
       ) : (
         <div className="sculpt-layer-list" role="listbox" aria-label="Layers">
           {layers.map((l) => (
@@ -158,6 +158,25 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
 
       {cur && (
         <div className="sculpt-layer-editor">
+          <div className="sculpt-layer-head">
+            <b>{cur.name}</b>
+            <span className="sub">{cur.parts} part{cur.parts === 1 ? '' : 's'}</span>
+            <span className="spacer" />
+            <button className="btn icon solid" title="Key this layer's weight at the playhead (a timeline track)" aria-label="Key the weight" onClick={() => void keyWeight(cur)}>
+              <Icon name="key" size={11} />
+            </button>
+            <button
+              className="btn icon solid"
+              title="Rename, mirror, merge, delete"
+              aria-label="More for this layer"
+              onClick={(e) => {
+                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                setMenu({ x: r.left, y: r.bottom + 4 });
+              }}
+            >
+              <Icon name="more" size={12} />
+            </button>
+          </div>
           <NumRow
             label="Weight"
             value={Math.round(cur.weight * 100)}
@@ -166,66 +185,18 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
             step={1}
             digits={0}
             unit="%"
-            tools={
-              <span className="fx-tools">
-                <button className="btn icon solid" title="Key this layer's weight at the playhead" aria-label="Key the weight" onClick={() => void keyWeight(cur)}>
-                  <Icon name="key" size={11} />
-                </button>
-              </span>
-            }
             onChange={(v) => {
               if (!dragKey.current) dragKey.current = `sw-${Date.now()}`;
               void op({ op: 'set', layer: cur.id, weight: v / 100, drag: dragKey.current });
             }}
             onCommit={() => (dragKey.current = null)}
           />
-          <div className="sculpt-switches">
-            <button
-              className="btn small solid"
-              onClick={() =>
-                setPrompt({ title: 'Rename the layer', value: cur.name, placeholder: 'Shoulder fix', ok: (v) => v.trim() && void op({ op: 'rename', layer: cur.id, name: v.trim() }) })
-              }
-            >
-              Rename
-            </button>
-            <button className="btn small solid" title="Copy the left side of this layer onto the right, mirrored" onClick={() => void op({ op: 'mirror', layer: cur.id, from: 'left' })}>
-              Left → right
-            </button>
-            <button className="btn small solid" title="Copy the right side of this layer onto the left, mirrored" onClick={() => void op({ op: 'mirror', layer: cur.id, from: 'right' })}>
-              Right → left
-            </button>
-            {layers.length > 1 && (
-              <select
-                className="input sculpt-merge"
-                value=""
-                aria-label="Merge into another layer"
-                onChange={(e) => e.target.value && void op({ op: 'merge', layer: cur.id, into: Number(e.target.value) })}
-              >
-                <option value="">Merge into…</option>
-                {layers
-                  .filter((l) => l.id !== cur.id)
-                  .map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-              </select>
-            )}
-            <button
-              className="btn small solid"
-              onClick={async () => {
-                if (await ask(`Delete the layer “${cur.name}”?\n\nIts sculpting goes with it. Ctrl+Z undoes this.`)) void op({ op: 'delete', layer: cur.id });
-              }}
-            >
-              Delete
-            </button>
-          </div>
 
           {/* ---- following a joint (characters only) */}
           {isChara && (
           <div className="sculpt-driver">
-            <div className="pe-card-head">
-              <b>Comes in with</b>
+            <div className="sculpt-driver-head">
+              <h4>Comes in with</h4>
               <Help text="Instead of a fixed weight, the layer can follow something: a joint turning or moving (none of it at From, all of it at To; pose it and press Now to take the value), a piece of clothing (shown while it's in the states you pick: a stockings squeeze that goes when they come off), or the mouth or eyes opening (%). Sculpt a fix for a bent elbow with the elbow bent: it shows only when it's needed." />
               <span className="spacer" />
               <select
@@ -358,9 +329,7 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
                   onChange={(v) => setDriver({ to: v })}
                 />
                 <div className="sculpt-switches">
-                  <button className={`btn small solid ${driver.smooth ? 'on' : ''}`} aria-pressed={driver.smooth} onClick={() => setDriver({ smooth: !driver.smooth })} title="Ease in and out instead of a straight line">
-                    Smooth
-                  </button>
+                  <SwitchCard on={driver.smooth} label="Ease" help="Ease in and out between From and To, instead of a straight line." onChange={(v) => setDriver({ smooth: v })} />
                   <span className="sculpt-reading">
                     {cur.reading != null ? `${what} now: ${range.digits ? cur.reading.toFixed(range.digits) : Math.round(cur.reading)}${range.unit} · layer at ${pct(cur.live)}` : 'That isn\u2019t on this character'}
                   </span>
@@ -372,38 +341,34 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
         </div>
       )}
 
-      {isChara && layers.length > 0 && others.length > 0 && (
-        <div className="fx-row sculpt-copy">
-          <label>
-            Copy to
-            <Help text="Give another character these layers (body and hair; each outfit's clothes stay its own). Characters with the same body take them as they are; a part whose mesh differs is left out." />
-          </label>
-          <select
-            className="input"
-            value=""
-            aria-label="Copy the layers to"
-            onChange={async (e) => {
-              const to = Number(e.target.value);
-              if (!e.target.value) return;
-              try {
-                await bridge.request('shape.copy', { id, to: [to] });
-                toast('Sculpting copied', 'done');
-              } catch (err) {
-                toast(String((err as Error)?.message ?? err), 'error');
-              }
-            }}
-          >
-            <option value="">Another character…</option>
-            {others.map((n) => (
-              <option key={n.id} value={n.id}>
-                {displayName(n)}
-              </option>
-            ))}
-          </select>
-          <span className="fx-tools" />
-        </div>
+      {menu && cur && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { header: true, label: cur.name },
+            {
+              label: 'Rename…',
+              action: () => setPrompt({ title: 'Rename the layer', value: cur.name, placeholder: 'Shoulder fix', ok: (v) => v.trim() && void op({ op: 'rename', layer: cur.id, name: v.trim() }) }),
+            },
+            { label: 'Copy the left side to the right', action: () => void op({ op: 'mirror', layer: cur.id, from: 'left' }) },
+            { label: 'Copy the right side to the left', action: () => void op({ op: 'mirror', layer: cur.id, from: 'right' }) },
+            ...(layers.length > 1
+              ? ([{ sep: true }, { header: true, label: 'Merge into' }, ...layers.filter((l) => l.id !== cur.id).map((l) => ({ label: l.name, action: () => void op({ op: 'merge', layer: cur.id, into: l.id }) }))] as MenuItem[])
+              : []),
+            { sep: true },
+            {
+              label: 'Delete',
+              danger: true,
+              action: async () => {
+                if (await ask(`Delete the layer \u201c${cur.name}\u201d?\n\nIts sculpting goes with it. Ctrl+Z undoes this.`)) void op({ op: 'delete', layer: cur.id });
+              },
+            },
+          ]}
+        />
       )}
       {prompt && <PromptDialog p={prompt} onClose={() => setPrompt(null)} />}
-    </div>
+    </section>
   );
 }
