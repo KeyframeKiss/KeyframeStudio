@@ -5,7 +5,7 @@ import { ask } from './Dialogs';
 import { EmptyState, IconTile, NumRow, SwitchCard } from './EditorBits';
 import { Help } from './Help';
 import { Icon } from './Icon';
-import { SculptLayers, type SculptLayer } from './SculptLayers';
+import { SculptLayers, UNDOABLE, UNDO_KEYS, type SculptLayer } from './SculptLayers';
 import { SculptMasks, type SculptMask } from './SculptMasks';
 import { SculptPresets } from './SculptPresets';
 import { SculptSelect } from './SculptSelect';
@@ -86,7 +86,7 @@ const KEYS_HELP =
   'Turn it on to sculpt right in Studio’s window: the brush or pick follows your mouse there. Studio’s handles step aside while it’s on; drag anywhere off the character to move the camera as usual.\n\n' +
   'Brush: drag to sculpt · Shift: the opposite · Ctrl: smooth · [ ] size · Shift+[ ] strength · Esc: take back the stroke.\n\n' +
   'Select: click a point or face (Shift adds, Ctrl takes away) · drag on the character or Shift-drag for a box · = and − grow and shrink · drag the arrows to move, the square to move freely.\n\n' +
-  'Z and Y: undo and redo (Studio keeps Ctrl+Z for its own).';
+  UNDO_KEYS;
 
 const HAIR = ['Back hair', 'Front hair', 'Side hair', 'Hair extension'];
 const CLOTHES = ['Top', 'Bottom', 'Bra', 'Underwear', 'Gloves', 'Pantyhose', 'Socks', 'Indoor shoes', 'Outdoor shoes'];
@@ -103,9 +103,14 @@ function piece(path: string): string {
   return '';
 }
 
-/** A part in words: "Body", "Front hair", "Top", "Top · upper", "Back hair (2)" when nothing else tells them apart. */
-export function labels(parts: PartInfo[]): Map<string, string> {
+/**
+ * A part in words: "Body", "Front hair", "Top", "Top · upper", "Back hair (2)" when nothing else tells them apart. An
+ * item's parts take the item's name in the scene list (`item`), when there is one.
+ */
+export function labels(parts: PartInfo[], item?: string): Map<string, string> {
   const out = new Map<string, string>();
+  const items = parts.filter((p) => p.kind === 'item').length;
+  const meshName = (p: PartInfo) => (p.path.split('/').pop() ?? 'Part').replace(/^[a-z]_/, '').replace(/_/g, ' ');
   const base = (p: PartInfo) =>
     p.kind === 'body'
       ? 'Body'
@@ -113,9 +118,13 @@ export function labels(parts: PartInfo[]): Map<string, string> {
         ? (HAIR[p.slot] ?? 'Hair')
         : p.kind === 'accessory'
           ? `Accessory ${p.slot + 1}`
-          : p.kind === 'item' || p.kind === 'map'
-            ? (p.path.split('/').pop() ?? 'Part').replace(/^[a-z]_/, '').replace(/_/g, ' ')
-            : (CLOTHES[p.slot] ?? 'Clothes');
+          : p.kind === 'item' && item
+            ? items > 1
+              ? `${item} · ${meshName(p)}`
+              : item
+            : p.kind === 'item' || p.kind === 'map'
+              ? meshName(p)
+              : (CLOTHES[p.slot] ?? 'Clothes');
   const count = new Map<string, number>();
   for (const p of parts) count.set(base(p), (count.get(base(p)) ?? 0) + 1);
   const named = new Map<string, string>();
@@ -153,10 +162,16 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
     );
   }, [id]);
 
-  // this character (or item) takes the brush; leaving the page puts the brush away
+  // this character (or item) takes the brush, with the others selected beside it; a change of selection keeps it on
+  const idsKey = ids.join(',');
   useEffect(() => {
     if (status !== 'open') return;
     bridge.request<State>('shape.brush', { id, ids, tool: 'sculpt' }).then(setSt, (e) => setError(String(e?.message ?? e)));
+  }, [id, status, idsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // leaving the page (or Studio closing) puts the brush away
+  useEffect(() => {
+    if (status !== 'open') return;
     load();
     const offChanged = bridge.on('shape.changed', (d) => {
       if ((d as { id: number }).id === id) load();
@@ -169,7 +184,7 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
       offNotice();
       bridge.request('shape.brush', { on: false }).catch(() => {});
     };
-  }, [id, status, load, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [id, status, load]);
 
   const set = (patch: Partial<SculptSettings> & { on?: boolean }) => {
     setSt((s) => (s ? { ...s, on: patch.on ?? s.on, settings: { ...s.settings, ...patch } } : s));
@@ -184,14 +199,14 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
   if (!st) return <div className="empty">Reading the parts…</div>;
 
   const all = (st.parts ?? []).filter((p) => p.readable && (p.shown || p.edited));
-  const names = labels(all);
+  const names = labels(all, owner?.type === 'Item' ? displayName(owner) : undefined);
   const parts = all.filter((p) => !editedOnly || p.edited || p.masked > 0);
   const groups: { title: string; kind: PartInfo['kind'] }[] = [
     { title: 'Body', kind: 'body' },
     { title: 'Hair', kind: 'hair' },
     { title: 'Clothes', kind: 'clothes' },
     { title: 'Accessories', kind: 'accessory' },
-    { title: 'Parts', kind: 'item' },
+    { title: 'Items', kind: 'item' },
     { title: 'The map', kind: 'map' },
   ];
   const s = st.settings;
@@ -203,7 +218,7 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
 
   const reset = async (path?: string) => {
     const what = path ? names.get(path) ?? 'this part' : 'every sculpted part';
-    if (!(await ask(`Reset ${what}?\n\nIt goes back to how the game made it (its finer points too). Ctrl+Z undoes this.`, { ok: 'Reset' }))) return;
+    if (!(await ask(`Reset ${what}?\n\nIt goes back to how the game made it (its finer points too). ${UNDOABLE}`, { ok: 'Reset' }))) return;
     bridge.request('shape.reset', { id, ...(path ? { path } : {}) }).then(() => load(), fail);
   };
   const subdivide = (level: number, smooth: boolean) => only && bridge.request('shape.subdivide', { id, path: only.path, level, smooth }).then(() => load(), fail);
@@ -233,13 +248,13 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                   key={p.path}
                   className={`pe-joint sculpt-part ${s.part === p.path ? 'on' : ''} ${p.shown ? '' : 'hidden'}`}
                   aria-pressed={s.part === p.path}
-                  title={`${p.vertices.toLocaleString()} points${p.shown ? '' : ' · hidden now'}${p.skinned ? '' : ' · doesn’t bend with a pose'}\nClick: work on this part only · double-click: Studio’s camera to it`}
+                  title={`${p.vertices.toLocaleString()} points${p.shown ? '' : ' · hidden now'}${p.skinned ? '' : ' · doesn’t bend with a pose'}${p.edited ? ' · sculpted' : ''}${p.masked > 0 ? ' · partly masked' : ''}\nClick: work on this part only · double-click: Studio’s camera to it`}
                   onClick={() => set({ part: s.part === p.path ? null : p.path })}
                   onDoubleClick={() => bridge.request('shape.focus', { id, path: p.path }).catch(fail)}
                 >
                   <span>{names.get(p.path)}</span>
-                  {p.masked > 0 && <span className="sculpt-dot masked" title="Partly masked" />}
-                  {p.edited && <span className="sculpt-dot" title="Sculpted" />}
+                  {p.masked > 0 && <span className="sculpt-dot masked" role="img" title="Partly masked" aria-label="Partly masked" />}
+                  {p.edited && <span className="sculpt-dot" role="img" title="Sculpted" aria-label="Sculpted" />}
                 </button>
               ))}
             </div>
@@ -280,9 +295,9 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                   Brush
                   <Help text="Every stroke is one undo step. Size is in the scene's units, the same at any zoom. The faint inner ring in Studio's view shows where the brush is at half strength." />
                 </h4>
-                <div className="sculpt-brushes" role="group" aria-label="Brush">
+                <div className="seg sculpt-brushes" role="group" aria-label="Brush">
                   {BRUSHES.map((b) => (
-                    <button key={b.id} className={`btn small solid ${s.brush === b.id ? 'on' : ''}`} aria-pressed={s.brush === b.id} title={b.hint} onClick={() => set({ brush: b.id })}>
+                    <button key={b.id} className={s.brush === b.id ? 'on' : ''} aria-pressed={s.brush === b.id} title={b.hint} onClick={() => set({ brush: b.id })}>
                       {b.label}
                     </button>
                   ))}
@@ -316,7 +331,7 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                 <SwitchCard on={s.wire !== false} label="Wireframe" help="The part under the brush as a wireframe in Studio's view: the points the brush will move light up, masked ones take their mask’s colour. Never in renders or stills." onChange={(v) => set({ wire: v })} />
                 <SwitchCard on={!!s.pen} label="Pen pressure" help="Experimental: a drawing tablet's pen pressure sets the strength as you paint (Windows Ink). Turn it off if anything misbehaves." onChange={(v) => set({ pen: v })} />
               </div>
-              {s.wire !== false && <NumRow label="Opacity" value={Math.round((s.wireAlpha ?? 0.16) * 100)} min={2} max={100} step={1} digits={0} unit="%" onChange={(v) => set({ wireAlpha: v / 100 })} />}
+              {s.wire !== false && <NumRow label="Wireframe strength" help="How strongly the wireframe shows in Studio's view." value={Math.round((s.wireAlpha ?? 0.16) * 100)} min={2} max={100} step={1} digits={0} unit="%" onChange={(v) => set({ wireAlpha: v / 100 })} />}
             </div>
 
           </section>
@@ -365,10 +380,10 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                 <div className="sculpt-group">
                   <h4>
                     More points
-                    <Help text="Subdivide the part: every triangle split in four, for finer sculpting; its sculpting carries over, and it's saved and rebuilt the same way. Smooth lets the new points follow the surface's curve (off at first for the body: rounding it out would push it through tight clothes). Koikatsu's Unity holds at most 65,000 points in one mesh, so the body goes one level, most clothes and hair two." />
+                    <Help text="More points for finer sculpting: each level makes the part's surface four times as fine. Its sculpting carries over, and it's saved and rebuilt the same way. Smooth lets the new points follow the surface's curve (off at first for the body: rounding it out would push it through tight clothes). The game can only hold so many points in one part, so the body can go one level finer, most clothes and hair two." />
                   </h4>
                   <div className="sculpt-switches">
-                    <div className="seg" role="group" aria-label="Subdivision">
+                    <div className="seg" role="group" aria-label="More points">
                       {[0, 1, 2].map((lv) => (
                         <button key={lv} className={(only.subdiv ?? 0) === lv ? 'on' : ''} onClick={() => void subdivide(lv, only.subdiv ? only.smooth !== false : only.kind !== 'body')}>
                           {lv === 0 ? 'As made' : `${lv} level${lv > 1 ? 's' : ''} finer`}

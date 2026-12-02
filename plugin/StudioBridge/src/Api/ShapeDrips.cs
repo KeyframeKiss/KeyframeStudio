@@ -61,6 +61,7 @@ namespace StudioEX.Bridge.Api
             }
             var bary = Barycentric(aim.Point, p.Posed[p.Tris[t]], p.Posed[p.Tris[t + 1]], p.Posed[p.Tris[t + 2]]);
             var cs = ShapeOf(owner, true);
+            if (cs.Drips.Count >= FileDripsMax) throw new BridgeException("That's the most drips a character can have (" + FileDripsMax + ")");
             var layer = ActiveWet(cs, true);
             int seed = UnityEngine.Random.Range(1, 1000000);
             // the size you set last, varied so no two look alike
@@ -87,9 +88,9 @@ namespace StudioEX.Bridge.Api
                 if (r == null) continue;
                 Part p;
                 try { p = PartOf(owner, r); } catch { continue; }
+                if (d.Face < 0 || d.Face >= p.Tris.Length / 3) continue;
                 Pose(p);
                 int t = d.Face * 3;
-                if (t + 2 >= p.Tris.Length) continue;
                 var s = p.Posed[p.Tris[t]] * d.Bary.x + p.Posed[p.Tris[t + 1]] * d.Bary.y + p.Posed[p.Tris[t + 2]] * d.Bary.z;
                 if ((s - at).sqrMagnitude <= radius * radius) cs.Drips.Remove(d);
             }
@@ -174,7 +175,7 @@ namespace StudioEX.Bridge.Api
             var T = p.Tris;
             var P = p.Posed;
             int f = d.Face;
-            if (f < 0 || f * 3 + 2 >= T.Length) return;
+            if (f < 0 || f >= T.Length / 3) return; // (f * 3 would overflow for a huge one)
             var edges = EdgeFaces(p);
             Vector3 A = P[T[f * 3]], B = P[T[f * 3 + 1]], C = P[T[f * 3 + 2]];
             var at = A * d.Bary.x + B * d.Bary.y + C * d.Bary.z;
@@ -407,7 +408,7 @@ namespace StudioEX.Bridge.Api
                 Pose(p);
                 DripPath(p, d, d.Length * shown, _dp, _dn, _df);
                 if (_dp.Count < 2) continue;
-                if (vs.Count > 60000) break;
+                int vs0 = vs.Count, ts0 = ts.Count;
                 float beadScale = 1.25f + Rand(d.Seed, 11) * 0.7f;
                 // the soft shadow beside it: for thick liquids; clear ones barely shade what's under them
                 float shadow = 0.15f + 0.85f * Mathf.Clamp01(cs.WetLayers.FirstOrDefault(l => l.Id == d.Layer)?.Opacity ?? 0f);
@@ -442,6 +443,16 @@ namespace StudioEX.Bridge.Api
                         }
                     }
                 }
+                if (vs.Count > DripPointsMax)
+                {
+                    // one mesh holds 65,535 points at most (Unity 5.6) and past that none of it shows: this drip is left
+                    // out, and the rest with it
+                    vs.RemoveRange(vs0, vs.Count - vs0);
+                    ns.RemoveRange(vs0, ns.Count - vs0);
+                    cols.RemoveRange(vs0, cols.Count - vs0);
+                    ts.RemoveRange(ts0, ts.Count - ts0);
+                    break;
+                }
             }
             mesh.Clear();
             mesh.SetVertices(vs);
@@ -450,6 +461,8 @@ namespace StudioEX.Bridge.Api
             mesh.SetTriangles(ts, 0);
             mesh.RecalculateBounds();
         }
+
+        private const int DripPointsMax = 65000;
 
         /// <summary>One liquid's drips on one character with their parts (read from the saved data too), rebuilt now and then.</summary>
         private sealed class DripSet
@@ -518,11 +531,27 @@ namespace StudioEX.Bridge.Api
                     BuildDrips(shown, cs, now, set.Mesh);
                 }
                 if (set.Mesh.vertexCount == 0) continue;
-                if (set.Mat == null || set.Mat.shader != ribbon) set.Mat = new Material(ribbon) { hideFlags = HideFlags.HideAndDontSave };
+                if (set.Mat == null || set.Mat.shader != ribbon)
+                {
+                    if (set.Mat != null) Destroy(set.Mat);
+                    set.Mat = new Material(ribbon) { hideFlags = HideFlags.HideAndDontSave };
+                }
                 SetLiquid(set.Mat, layer);
                 SetLights(set.Mat, lights);
                 into.Add(new WetDraw { Mesh = set.Mesh, M = set.Mat, Sub = 0 });
             }
+        }
+
+        /// <summary>Every drip streak's mesh and material gone (a new scene, or nothing wet any more).</summary>
+        private static void ReleaseDrips()
+        {
+            foreach (var s in _dripSets.Values)
+            {
+                if (s.Mesh != null) Destroy(s.Mesh);
+                if (s.Mat != null) Destroy(s.Mat);
+            }
+            _dripSets.Clear();
+            _dripListVer = -1;
         }
 
         /// <summary>
@@ -594,8 +623,8 @@ namespace StudioEX.Bridge.Api
                 case "add":
                     {
                         var cam = Camera.main ?? throw new BridgeException("Studio's camera isn't there");
-                        var at = V3(a.GetList("at"));
-                        var from = a.Has("from") ? V3(a.GetList("from")) : cam.transform.position;
+                        var at = V3(a, "at");
+                        var from = a.Has("from") ? V3(a, "from") : cam.transform.position;
                         var aim = AimAt(owner, new Ray(from, (at - from).normalized), a.GetString("path"));
                         if (AddDrip(owner, aim) == null) throw new BridgeException("Nothing there to drip from");
                         label = "Add a drip";

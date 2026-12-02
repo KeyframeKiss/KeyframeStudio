@@ -53,6 +53,14 @@ export function SculptSelect({
     bridge.request('shape.transform', { id, ...args, drag: drag.current, end }).catch(fail);
     if (end) drag.current = null;
   };
+  /**
+   * The end of a drag (or a typed value): a drag that moved is closed even if it's back where it began (the bridge holds
+   * it open until then); a typed value that changes nothing sends nothing, so no empty undo step.
+   */
+  const finish = (args: Record<string, unknown>, nothing: boolean) => {
+    if (!drag.current && nothing) return;
+    send(args, true);
+  };
   const faces = pick === 'faces';
   const none = faces ? !sel.faces : sel.count === 0;
   const what = none
@@ -127,7 +135,7 @@ export function SculptSelect({
                   onCommit={(v) => {
                     const next = [0, 0, 0];
                     next[k] = v;
-                    send(row.args(next), true);
+                    finish(row.args(next), v === 0);
                     row.setVals([0, 0, 0]);
                   }}
                 />
@@ -149,7 +157,7 @@ export function SculptSelect({
             if (!none) send({ scale: v / 100 }, false);
           }}
           onCommit={(v) => {
-            if (!none) send({ scale: v / 100 }, true);
+            if (!none) finish({ scale: v / 100 }, v === 100);
             setScale(100);
           }}
         />

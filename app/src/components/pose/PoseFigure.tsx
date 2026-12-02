@@ -91,6 +91,14 @@ function thickness(name: string): number {
 
 const css = (v: string, fb: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || fb;
 
+/** The floor grid in two of the theme's colours (its middle lines stronger), faint. */
+function makeGrid(centre: string, lines: string) {
+  const grid = new THREE.GridHelper(4, 16, new THREE.Color(centre), new THREE.Color(lines));
+  (grid.material as THREE.Material).transparent = true;
+  (grid.material as THREE.Material).opacity = 0.22;
+  return grid;
+}
+
 export function PoseFigure(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef(props);
@@ -113,6 +121,10 @@ export function PoseFigure(props: Props) {
     dragging: boolean;
     rings: THREE.Group;
     grid: THREE.GridHelper;
+    /** the theme's colours last used (the grid, rings, outlines and target diamonds follow theme and accent) */
+    themeKey: string;
+    tcolor: THREE.Color;
+    thot: THREE.Color;
     pos: THREE.Vector3[];
     rot: THREE.Quaternion[];
     size: number;
@@ -154,9 +166,7 @@ export function PoseFigure(props: Props) {
     const world = new THREE.Group();
     world.scale.set(1, 1, -1); // Unity's left-handed space, drawn the right way round
     scene.add(world);
-    const grid = new THREE.GridHelper(4, 16, 0x5d6270, 0x3a3e48);
-    (grid.material as THREE.Material).transparent = true;
-    (grid.material as THREE.Material).opacity = 0.22;
+    const grid = makeGrid(css('--text-2', '#7d828f'), css('--text-3', '#575b66'));
     world.add(grid);
     // the floor only shows the shadow
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.ShadowMaterial({ opacity: 0.32 }));
@@ -167,9 +177,9 @@ export function PoseFigure(props: Props) {
     world.add(man.group);
     const rings = new THREE.Group();
     world.add(rings);
-    const ringColors = [0xe5534b, 0x57ab5a, 0x539bf5];
     for (let k = 0; k < 3; k++) {
-      const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 8, 64), new THREE.MeshBasicMaterial({ color: ringColors[k], depthTest: false, transparent: true, opacity: 0.9 }));
+      // coloured like the X / Y / Z numbers (set from the theme in place)
+      const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.9 }));
       m.renderOrder = 10;
       m.userData.axis = k;
       rings.add(m);
@@ -193,6 +203,9 @@ export function PoseFigure(props: Props) {
       dragging: false,
       rings,
       grid,
+      themeKey: '',
+      tcolor: new THREE.Color(0xe3b341),
+      thot: new THREE.Color(0xffd166),
       pos: [] as THREE.Vector3[],
       rot: [] as THREE.Quaternion[],
       size: 0.5,
@@ -200,6 +213,7 @@ export function PoseFigure(props: Props) {
       draw: () => {},
     };
     st.current = s;
+    applyTheme();
 
     const resize = () => {
       const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
@@ -269,15 +283,44 @@ export function PoseFigure(props: Props) {
     };
   }, []);
 
-  // ---- the mannequin's parts, made again when the joints change
+  // ---- the mannequin's parts, made again when the joints change (the same joints again: kept, and the view too)
+  const builtFor = useRef('');
   useEffect(() => {
     const s = st.current;
     if (!s) return;
+    const names = props.joints.map((j) => `${j.name}:${j.parent}`).join('|');
+    if (names === builtFor.current) return;
+    builtFor.current = names;
     s.man.build(props.joints);
     s.framed = false;
   }, [props.joints]);
 
-  // ---- the IK targets' handles: small amber diamonds
+  /** The grid, rings, outlines and target diamonds in the theme's colours (again when the theme or accent changes). */
+  const applyTheme = () => {
+    const s = st.current;
+    if (!s) return;
+    const cs = getComputedStyle(document.documentElement);
+    const v = ['--text-2', '--text-3', '--axis-x', '--axis-y', '--axis-z', '--bg-0', '--text-0', '--posing-ik'].map((n) => cs.getPropertyValue(n).trim());
+    const key = v.join(',');
+    if (key === s.themeKey) return;
+    s.themeKey = key;
+    const [centre, lines, ax, ay, az, ground, text, ik] = v;
+    const old = s.grid;
+    s.grid = makeGrid(centre || '#7d828f', lines || '#575b66');
+    s.grid.position.copy(old.position);
+    s.grid.scale.copy(old.scale);
+    s.world.remove(old);
+    old.geometry.dispose();
+    (old.material as THREE.Material).dispose();
+    s.world.add(s.grid);
+    [ax || '#ff6b6b', ay || '#5ee08a', az || '#5aa9ff'].forEach((c, k) => ((s.rings.children[k] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(c));
+    s.man.setEdgeColours(new THREE.Color(ground || '#111216'), new THREE.Color(text || '#ffffff'));
+    s.tcolor.set(ik || '#ff9f2e');
+    s.thot.copy(s.tcolor).lerp(new THREE.Color(0xffffff), 0.35);
+    for (const m of s.tmeshes) (m.material as THREE.MeshStandardMaterial).emissive.copy(s.tcolor).multiplyScalar(0.18);
+  };
+
+  // ---- the IK targets' handles: small diamonds in the target colour (as in the legend)
   useEffect(() => {
     const s = st.current;
     if (!s) return;
@@ -287,7 +330,7 @@ export function PoseFigure(props: Props) {
       m.geometry.dispose();
     }
     s.tmeshes = (props.targets ?? []).map((_t, k) => {
-      const m = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xe3b341, roughness: 0.4, flatShading: true, emissive: 0x3a2a00 }));
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: s.tcolor, roughness: 0.4, flatShading: true, emissive: s.tcolor.clone().multiplyScalar(0.18) }));
       m.userData.target = k;
       m.castShadow = true;
       s.tgroup.add(m);
@@ -299,6 +342,7 @@ export function PoseFigure(props: Props) {
   const place = () => {
     const s = st.current;
     if (!s || !s.pos.length) return;
+    applyTheme();
     const { joints, picked, modeOf } = live.current;
     const size = s.size;
     const pi = picked ? joints.findIndex((j) => j.name === picked) : -1;
@@ -330,7 +374,7 @@ export function PoseFigure(props: Props) {
       if (!m.visible) return;
       m.position.copy(p);
       m.scale.setScalar(size * (k === s.thover ? 0.022 : 0.016));
-      (m.material as THREE.MeshStandardMaterial).color.set(k === s.thover ? 0xffd166 : 0xe3b341);
+      (m.material as THREE.MeshStandardMaterial).color.copy(k === s.thover ? s.thot : s.tcolor);
     });
     // rings on the picked joint: its own axes
     s.rings.visible = pi >= 0;
@@ -460,7 +504,7 @@ export function PoseFigure(props: Props) {
     };
     let job:
       | { kind: 'ring'; i: number; k: number; axis: THREE.Vector3; start: THREE.Quaternion; parent: THREE.Quaternion; c: THREE.Vector2; a0: number; drag: string; moved: boolean }
-      | { kind: 'reach'; i: number; limb: 'armL' | 'armR' | 'legL' | 'legR'; plane: THREE.Plane; grab: THREE.Vector3; drag: string; moved: boolean; x0: number; y0: number; pos0: THREE.Vector3[]; rot0: THREE.Quaternion[] }
+      | { kind: 'reach'; i: number; limb: 'armL' | 'armR' | 'legL' | 'legR'; plane: THREE.Plane; grab: THREE.Vector3; drag: string; moved: boolean; x0: number; y0: number; pos0: THREE.Vector3[]; rot0: THREE.Quaternion[]; last?: [number, number, number] }
       | { kind: 'target'; k: number; plane: THREE.Plane; grab: THREE.Vector3; drag: string; moved: boolean; x0: number; y0: number }
       | { kind: 'move'; i: number; plane: THREE.Plane; from: THREE.Vector3; drag: string; moved: boolean; x0: number; y0: number; pos0: THREE.Vector3[]; tpos0: THREE.Vector3[] }
       | { kind: 'click'; i: number | null; x0: number; y0: number }
@@ -722,6 +766,7 @@ export function PoseFigure(props: Props) {
         const to = at.sub(j.grab);
         reachHere(j, to);
         const p: [number, number, number] = [to.x, to.y, to.z];
+        j.last = p;
         later(() => live.current.onReach(j.limb, p, j.drag, false));
         return;
       }
@@ -758,6 +803,11 @@ export function PoseFigure(props: Props) {
     const up = (e: PointerEvent) => {
       const j = job;
       job = null;
+      // a move still waiting for the next frame is dropped: the release below sends the final value, and a late
+      // "not done yet" after it would open the finished drag's undo step again
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      pending = null;
       s.controls.enabled = true;
       if (s.dragging) {
         s.dragging = false;
@@ -790,7 +840,7 @@ export function PoseFigure(props: Props) {
           if (ray.ray.clone().applyMatrix4(inv).intersectPlane(j.plane, at)) {
             const to = at.sub(j.grab);
             live.current.onReach(j.limb, [to.x, to.y, to.z], j.drag, true);
-          }
+          } else if (j.last) live.current.onReach(j.limb, j.last, j.drag, true);
         } else live.current.onPick(joints[j.i].name, e.ctrlKey || e.shiftKey);
         return;
       }
@@ -845,7 +895,9 @@ export function PoseFigure(props: Props) {
     canvas.addEventListener('pointerleave', leave);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
     return () => {
+      window.removeEventListener('pointercancel', up);
       tip.remove();
       canvas.removeEventListener('dblclick', dbl);
       canvas.removeEventListener('pointerleave', leave);

@@ -41,6 +41,10 @@
   --kind-folder: #c2a8ff;
   --kind-camera: #8fffd0;
   --kind-route: #ffb38f;
+  /* marks in Studio's view and their dots here: a sculpt mask, wetness, a clear liquid (Sculpt, Wet) */
+  --mask: #5a8cff;
+  --wet: #4fc3f7;
+  --clear-liquid: #6cc6f0;
   /* axes and chart series (graph editor, value fields) */
   --axis-x: #ff6b6b;
   --axis-y: #5ee08a;
@@ -125,6 +129,9 @@
   --kind-folder: #7a55d0;
   --kind-camera: #11977a;
   --kind-route: #c0602a;
+  --mask: #2f63d6;
+  --wet: #0a86c0;
+  --clear-liquid: #1d8fc7;
   --axis-x: #d63a3a;
   --axis-y: #1d9a4f;
   --axis-z: #1f6fd1;
@@ -908,6 +915,14 @@ html.compact .btn.small {
 .seg button.on {
   background: var(--bg-4);
   color: var(--text-0);
+}
+/* a small one, for rows of them (the game's own liquid: none / some / lots per area) */
+.seg.small {
+  padding: 1px;
+}
+.seg.small > button {
+  padding: 1px 6px;
+  font-size: 10px;
 }
 
 .field {
@@ -3497,6 +3512,11 @@ select.input {
 .kv .seg > button,
 .cleanup-row .seg > button {
   white-space: nowrap;
+}
+
+/* the scene list takes the keys: a ring when it's reached from the keyboard (:focus-visible), none for a click */
+.outliner-body:focus:not(:focus-visible) {
+  outline: none;
 }
 
 /* ---------- Scene list header: search, filter menu, follow; active filters as chips ---------- */
@@ -7335,8 +7355,7 @@ a.btn {
   line-height: 1.6;
   color: var(--text-1);
 }
-.help2-topic,
-.help2-results {
+.help2-topic {
   max-width: 72ch;
 }
 .help2-crumb {
@@ -7422,6 +7441,7 @@ a.btn {
   background: var(--bg-2);
 }
 .help2-results {
+  max-width: 72ch;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -11584,12 +11604,6 @@ a.btn {
   position: sticky;
   top: 0;
 }
-.posing-dyn-raw {
-  margin-top: -6px;
-  color: var(--text-3);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-}
 @media (max-width: 1100px) {
   .posing-dyn2 {
     grid-template-columns: minmax(0, 1fr);
@@ -11873,10 +11887,6 @@ a.btn {
   flex-wrap: wrap;
   gap: 8px;
 }
-.pe-bar .ed-switch-card,
-.pe-bar .switch-card {
-  margin: 0;
-}
 .pe-extras {
   display: inline-flex;
   align-items: center;
@@ -12088,10 +12098,6 @@ a.btn {
   gap: 5px;
   margin-bottom: 4px;
 }
-.pe-finger + .pe-finger {
-  border-top: 1px solid var(--line-soft);
-  padding-top: 2px;
-}
 @container (max-width: 1000px) {
   .pe {
     grid-template-columns: 160px minmax(0, 1fr) 290px;
@@ -12147,12 +12153,6 @@ a.btn {
 }
 .pe-mix-scope {
   align-self: flex-start;
-}
-.pe-pose-row {
-  padding-left: 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---------- Character › Posing › Physics: one list, one editor ---------- */
@@ -12320,48 +12320,27 @@ a.btn {
   gap: var(--sp-3);
   min-width: 0;
 }
-.sculpt-toggle {
-  align-self: flex-start;
-}
-.sculpt-how {
-  margin: 0;
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-  line-height: 1.55;
-}
-.sculpt-how kbd {
-  font-size: 11px;
-}
-/* the brushes: a 3 × 3 grid of equal buttons */
-.sculpt-brushes {
+/* the brushes: a segmented grid of equal buttons, 3 × 3 on Sculpt, a row of four or five on Wet */
+.seg.sculpt-brushes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
+  gap: 2px;
   margin-bottom: 4px;
 }
-.sculpt-brushes > .btn {
-  justify-content: center;
+.seg.sculpt-brushes.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.seg.sculpt-brushes.five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.sculpt-brushes > button {
+  min-width: 0;
 }
 .sculpt-switches {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
-}
-.sculpt-edited {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-start;
-}
-.sculpt-edited-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-}
-.sculpt-edited-row > span {
-  flex: 1;
 }
 .sculpt-layer-list {
   display: flex;
@@ -12418,15 +12397,12 @@ a.btn {
   flex-direction: column;
   gap: 4px;
   border-top: 1px solid var(--line-soft);
-  padding-top: 8px;
-}
-.sculpt-merge {
-  width: auto;
-  height: 26px;
-  font-size: var(--fs-sm);
+  padding: 8px 12px 12px;
 }
 .sculpt-driver {
-  margin-top: 8px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -12437,18 +12413,12 @@ a.btn {
 }
 .sculpt-axes > button {
   flex: 1;
+  min-width: 0;
 }
 .sculpt-reading {
   align-self: center;
   color: var(--text-2);
   font-size: var(--fs-xs);
-}
-.sculpt-copy {
-  margin-top: 8px;
-}
-.pe-joint.sculpt-any + .sculpt-only {
-  align-self: flex-start;
-  margin: 0 0 6px 8px;
 }
 .sculpt-kind {
   width: auto;
@@ -12460,26 +12430,11 @@ a.btn {
   flex-wrap: wrap;
   gap: 4px;
 }
-.sculpt-go-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.sculpt-presets {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 6px;
-}
-.sculpt-preset {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
+/* the marks beside a part: sculpted a round dot, partly masked a square, wet a drop (told apart by shape, not only colour) */
 .sculpt-dot.masked {
-  background: #5a8cff;
+  background: var(--mask);
+  border-radius: 1.5px;
 }
 .sculpt-falloff {
   display: flex;
@@ -12487,6 +12442,7 @@ a.btn {
 }
 .sculpt-falloff > button {
   flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* ---- Sculpt: header, two columns of panels, groups with thin dividers */
@@ -12581,22 +12537,11 @@ a.btn {
 .sculpt-nav .sculpt-empty {
   padding: 6px 8px;
 }
-.sculpt-layer-editor {
-  padding: 8px 12px 12px;
-}
 /* ---- Character › Wet */
 .sculpt-dot.wet {
-  background: #4fc3f7;
-}
-.sculpt-wet-brushes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-}
-.sculpt-wet-brushes.four {
-  grid-template-columns: repeat(4, 1fr);
-}
-.sculpt-wet-brushes.five {
-  grid-template-columns: repeat(5, 1fr);
+  background: var(--wet);
+  border-radius: 0 50% 50% 50%;
+  transform: rotate(45deg);
 }
 .wet-pour-pick {
   width: 100%;
@@ -12664,31 +12609,12 @@ a.btn {
   gap: 3px;
   padding: 0 0 4px 26px;
 }
-.wet-drip-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 38px;
-  height: 22px;
-  padding: 0 7px 0 5px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--bg-2);
-  color: var(--text-1);
-  font: 500 11px/1 var(--font);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
+.wet-drip-chips > .btn.chip,
+.wet-presets > .btn.chip {
+  gap: 5px;
 }
-.wet-drip-chip:hover {
-  border-color: var(--text-3);
-  color: var(--text-0);
-}
-.wet-drip-chip.on {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-  color: var(--text-0);
-}
-.wet-drip-chip .sculpt-mask-dot {
+.wet-drip-chips .sculpt-mask-dot,
+.wet-presets .sculpt-mask-dot {
   width: 8px;
   height: 8px;
 }
@@ -12704,10 +12630,6 @@ a.btn {
   align-items: center;
   gap: 6px;
   margin-bottom: 4px;
-}
-.wet-preset.on {
-  border-color: var(--accent);
-  color: var(--text-0);
 }
 .wet-drips-hint {
   margin: 4px 0 0;
@@ -12764,34 +12686,23 @@ a.btn {
   box-shadow: inset -3px -4px 6px rgba(0, 0, 0, 0.35), inset 2px 2px 3px rgba(255, 255, 255, 0.45), 0 0 0 1px color-mix(in srgb, var(--ink) 15%, transparent);
 }
 .wet-look-drop.clear {
-  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.9), rgba(140, 200, 235, 0.25) 45%, rgba(90, 160, 210, 0.45));
+  background: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in srgb, var(--glint) 90%, transparent),
+    color-mix(in srgb, var(--clear-liquid) 25%, transparent) 45%,
+    color-mix(in srgb, var(--clear-liquid) 60%, transparent)
+  );
 }
 /* a clear liquid's dot: a ring, like water */
 .sculpt-mask-dot.clear {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px #6cc6f0, 0 0 0 1px color-mix(in srgb, var(--ink) 15%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--clear-liquid), 0 0 0 1px color-mix(in srgb, var(--ink) 15%, transparent);
 }
 .wet-presets {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin: 2px 0 4px;
-}
-.wet-preset {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px 2px 5px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-2);
-  color: var(--text-1);
-  font: 500 11px/1.4 var(--font);
-  cursor: pointer;
-}
-.wet-preset:hover {
-  border-color: var(--text-3);
-  color: var(--text-0);
 }
 /* ---- masks: each in its colour */
 .sculpt-mask-dot {
@@ -12874,13 +12785,9 @@ a.btn {
 .sculpt-layer-head .btn {
   align-self: center;
 }
-.sculpt-driver {
-  margin-top: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line-soft);
-}
 .sculpt-driver-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -12935,13 +12842,6 @@ a.btn {
 .sculpt-panel .rangenum > input[type='range'] {
   min-width: 24px;
 }
-.sculpt-driver-head {
-  flex-wrap: wrap;
-}
-.sculpt-axes > button,
-.sculpt-falloff > button {
-  min-width: 0;
-}
 .sculpt-panel .seg > button {
   padding-left: 6px;
   padding-right: 6px;
@@ -12958,4 +12858,24 @@ a.btn {
 }
 .pe-editor .fx-row.pe-stack > .fx-tools {
   display: none;
+}
+
+/* ---- pose editor (audit fixes) */
+/* Fingers card: one row of finger names, then the picked finger's sliders */
+.pe-finger-pick {
+  display: flex;
+  margin: 4px 0 2px;
+}
+.pe-finger-pick > button {
+  flex: 1;
+  min-width: 0;
+}
+/* a choice (Outside / Inside, X / Y / Z) in a slider row keeps its own width */
+.posing-dyn-editor .fx-row > .seg {
+  justify-self: start;
+}
+/* the outfit picker's "Show more" under the cards */
+.outfit-grid > .outfit-more {
+  grid-column: 1 / -1;
+  justify-self: center;
 }

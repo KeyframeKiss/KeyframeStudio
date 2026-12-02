@@ -57,6 +57,12 @@ export class Armature {
   private edgeMat = new THREE.LineBasicMaterial({ color: 0x1c1f26, transparent: true, opacity: 0.4 });
   private edgePicked = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
 
+  /** The parts' outlines in the theme's colours: plain (the stage's ground) and picked or lit (its text). */
+  setEdgeColours(plain: THREE.Color, lit: THREE.Color) {
+    this.edgeMat.color.copy(plain);
+    this.edgePicked.color.copy(lit);
+  }
+
   get pickables(): THREE.Object3D[] {
     // only what's shown (a hidden dot sits on its parent's and would steal its clicks)
     return [...this.dots.map((d) => d.mesh), ...this.bones.map((b) => b.mesh)].filter((m) => m.visible);

@@ -271,13 +271,13 @@ function AnimateInspector() {
 // ---------------------------------------------------------------------------
 const POSE_TABS: SubTab[] = [
   { id: 'poses', label: 'Poses', icon: 'pose', hint: 'The pose library: apply, save, mirror, copy between characters' },
-  { id: 'posing', label: 'Posing', icon: 'target', hint: 'How each part is posed (joints or a target), target strength, joint correction, copy a side, physics, every bone' },
+  { id: 'posing', label: 'Posing', icon: 'target', hint: 'The pose editor (every joint on a 3D figure), how each part is posed (joints or a target), target strength, joint correction, physics, every bone' },
   { id: 'anims', label: 'Animations', icon: 'animate', hint: "Studio's animations for the selected character" },
   { id: 'face', label: 'Face shape', icon: 'target', hint: 'Face parts, saved faces and expressions, mesh shapes' },
   { id: 'outfit', label: 'Outfit', icon: 'look', hint: 'Clothes, saved outfits, accessories' },
   { id: 'body', label: 'Body', icon: 'sliders', hint: 'Body sliders (ABMX): every bone’s size and position' },
   { id: 'sculpt', label: 'Sculpt', icon: 'sparkle', hint: 'Shape the body, hair, clothes, items or the map with a brush in Studio’s view' },
-  { id: 'wet', label: 'Wet', icon: 'drop', hint: 'Paint where a character is wet, and how wet it looks' },
+  { id: 'wet', label: 'Wet', icon: 'drop', hint: 'Paint liquids on a character, an item or the map, with drips that run down' },
 ];
 
 export function PoseWorkspace() {
@@ -356,6 +356,10 @@ function SculptTab() {
   const selKey = useStore((s) => s.studioSelection.filter((i) => s.nodes[i]?.type === 'Char' || s.nodes[i]?.type === 'Item').join(','));
   const ids = selKey ? selKey.split(',').map(Number) : [];
   const [map, setMap] = useState(false);
+  // selecting something leaves the map: deselecting again goes back to "select something", not to the map
+  useEffect(() => {
+    if (selKey) setMap(false);
+  }, [selKey]);
   const id = ids.length ? ids[0] : map ? -2 : null;
   if (id == null)
     return (
@@ -385,17 +389,32 @@ function SculptTab() {
 function WetTab() {
   const selKey = useStore((s) => s.studioSelection.filter((i) => s.nodes[i]?.type === 'Char' || s.nodes[i]?.type === 'Item').join(','));
   const ids = selKey ? selKey.split(',').map(Number) : [];
-  if (!ids.length)
+  const [map, setMap] = useState(false);
+  // selecting something leaves the map: deselecting again goes back to "select something", not to the map
+  useEffect(() => {
+    if (selKey) setMap(false);
+  }, [selKey]);
+  const id = ids.length ? ids[0] : map ? -2 : null;
+  if (id == null)
     return (
       <div className="pg">
         <div className="pg-inner" style={{ maxWidth: 760 }}>
-          <EmptyState title="Select a character">Pick who to make wet, in the Scene list or in Studio (several: the brush works on whichever is under it). Items work too.</EmptyState>
+          <EmptyState
+            title="Select a character or an item"
+            action={
+              <button className="btn solid" onClick={() => setMap(true)}>
+                Wet the map
+              </button>
+            }
+          >
+            Pick what to paint liquids on, in the Scene list or in Studio (several: the brush works on whichever is under it), or the map the scene is set in.
+          </EmptyState>
         </div>
       </div>
     );
   return (
     <SubPage max={1100}>
-      <WetPage key={ids[0]} id={ids[0]} ids={ids} />
+      <WetPage key={id} id={id} ids={ids} />
     </SubPage>
   );
 }

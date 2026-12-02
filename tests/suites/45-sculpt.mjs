@@ -734,6 +734,73 @@ export default async function (t) {
     await ok('shape.brush', { tool: 'sculpt' });
   });
 
+  await t.step('kept safe: bad points, picks over more points, reset, merges', async () => {
+    await ok('shape.reset', { id });
+    for (const l of await layerState()) await ok('shape.layer', { id, op: 'delete', layer: l.id });
+    // a point with fewer than three numbers: a clear error, not a crash
+    for (const [cmd, args] of [
+      ['shape.stroke', { id, path: body.path, at: [0, 1], from, brush: 'inflate', radius: 0.05 }],
+      ['shape.drip', { id, op: 'add', path: body.path, at: [0, 1], from }],
+      ['shape.select', { id, op: 'sphere', path: body.path, at: [0, 1], radius: 0.03 }],
+    ]) {
+      const r = await req(cmd, args);
+      check(`${cmd} ${args.op ?? ''} with a short point says what's wrong`, !r.ok && /x, y, z/.test(r.error ?? ''), r.error);
+    }
+    // points picked, then the part gets more points: the old pick can't wipe the part
+    await dab();
+    await ok('shape.select', { id, op: 'sphere', path: body.path, at: sh, radius: 0.03 });
+    await ok('shape.subdivide', { id, path: body.path, level: 1 });
+    await req('shape.transform', { id, move: [0, 0.01, 0] });
+    await req('shape.faces', { id, op: 'hide' });
+    const kept = (await state()).parts.find((p) => p.path === body.path);
+    check('a pick from before more points doesn’t wipe the part', kept.subdiv === 1 && kept.edited, JSON.stringify({ subdiv: kept.subdiv, edited: kept.edited }));
+    await ok('shape.select', { id, op: 'none' }).catch(() => {});
+    // a drip stays where it started through more points and back
+    await ok('shape.drip', { id, op: 'flow', on: false });
+    const dr = (await ok('shape.drip', { id, op: 'add', path: body.path, at: sh, from })).drips.at(-1);
+    const startOf = async () => (await ok('shape.drip', { id, op: 'path', drip: dr.id }))[0];
+    const s1 = await startOf();
+    await ok('shape.subdivide', { id, path: body.path, level: 0 });
+    const s0 = await startOf();
+    await ok('shape.subdivide', { id, path: body.path, level: 1 });
+    const s1b = await startOf();
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    check('a drip starts in the same place with more points and without', dist(s1, s0) < 0.004 && dist(s0, s1b) < 0.004, JSON.stringify({ down: dist(s1, s0), up: dist(s0, s1b) }));
+    // reset on a part with more points: back to as made, its mask, wetness and drips kept
+    await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'mask', radius: 0.05, strength: 1, mirror: false });
+    await ok('shape.stroke', { id, path: body.path, at: sh, from, brush: 'wet', radius: 0.05, strength: 1, mirror: false });
+    await ok('shape.reset', { id, path: body.path });
+    const rs = await state();
+    const rp = rs.parts.find((p) => p.path === body.path);
+    check('reset a part with more points: as made, mask, wetness and drips kept', rp.subdiv === 0 && rp.masked > 0 && rp.wet > 0 && rs.drips.some((d) => d.id === dr.id), JSON.stringify({ subdiv: rp.subdiv, masked: rp.masked, wet: rp.wet, drips: rs.drips.length }));
+    await ok('undo');
+    check('… and undo puts the points back', (await state()).parts.find((p) => p.path === body.path).subdiv === 1);
+    await ok('shape.subdivide', { id, path: body.path, level: 0 });
+    // merging: never into a layer at 0 %; a muted layer's sculpting isn't lost
+    await ok('shape.reset', { id });
+    for (const l of await layerState()) await ok('shape.layer', { id, op: 'delete', layer: l.id });
+    const la = (await ok('shape.layer', { id, op: 'add', name: 'Into' })).active;
+    const lb = (await ok('shape.layer', { id, op: 'add', name: 'From' })).active;
+    await dab();
+    await ok('shape.layer', { id, op: 'set', layer: la, weight: 0 });
+    check('merging into a layer at 0 % is refused', !(await req('shape.layer', { id, op: 'merge', layer: lb, into: la })).ok);
+    await ok('shape.layer', { id, op: 'set', layer: la, weight: 1 });
+    await ok('shape.layer', { id, op: 'set', layer: lb, mute: true });
+    await ok('shape.layer', { id, op: 'merge', layer: lb, into: la });
+    const mv = (await ok('shape.shows', { id, path: body.path })).moved;
+    check('merging a muted layer keeps its sculpting', mv > 0.002, mv.toFixed(4));
+    // a driver's drag is one undo step
+    await ok('shape.layer', { id, op: 'driver', layer: la, driver: { joint: 'cf_j_forearm01_R', axis: 1, sign: 1, rest: 0, smooth: false }, drag: 'suite-drv' });
+    await ok('shape.layer', { id, op: 'driver', layer: la, driver: { joint: 'cf_j_forearm01_R', axis: 2, sign: 1, rest: 0, smooth: false }, drag: 'suite-drv' });
+    await ok('undo');
+    check('a driver dragged is one undo step', !(await layerState()).find((l) => l.id === la).driver, JSON.stringify((await layerState()).find((l) => l.id === la).driver));
+    await ok('shape.reset', { id });
+    for (const l of await layerState()) await ok('shape.layer', { id, op: 'delete', layer: l.id });
+    for (const l of (await state()).wetLayers) await ok('shape.wet', { id, op: 'delete', layer: l.id });
+    for (const m of (await state()).masks ?? []) await req('shape.mask', { id, op: 'delete', mask: m.id });
+    for (const d of (await state()).drips) await ok('shape.drip', { id, op: 'delete', drips: [d.id] });
+  });
+
   await t.step('saved with the scene', async () => {
     await ok('shape.reset', { id });
     for (const l of await layerState()) await ok('shape.layer', { id, op: 'delete', layer: l.id });

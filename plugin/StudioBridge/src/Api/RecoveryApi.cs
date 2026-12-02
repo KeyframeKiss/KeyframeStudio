@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using StudioEX.Bridge.Net;
 using UnityEngine;
@@ -47,7 +48,8 @@ namespace StudioEX.Bridge.Api
                 Directory.CreateDirectory(Folder);
                 var last = File.Exists(Marker) ? Json.Parse(File.ReadAllText(Marker)) as Dictionary<string, object> : null;
                 string backup = last?.GetString("backup");
-                if (last != null && last.GetBool("open") && !string.IsNullOrEmpty(backup) && File.Exists(backup))
+                // only a backup of ours (the marker is a file anyone can edit)
+                if (last != null && last.GetBool("open") && SafePaths.IsInside(backup, Folder) && File.Exists(backup))
                     _offer = new Dictionary<string, object>
                     {
                         { "path", backup },
@@ -75,7 +77,7 @@ namespace StudioEX.Bridge.Api
         {
             { "offer", _offer },
             { "minutes", Minutes?.Value ?? 10 },
-            { "last", _marker.GetString("backup") },
+            { "last", _marker.GetString("backup") is string b && b != _offer?.GetString("path") ? b : null }, // this session's (not the offer kept on record)
             { "dirty", _dirtySince >= 0f },
             { "folder", Folder },
         };
@@ -112,22 +114,33 @@ namespace StudioEX.Bridge.Api
             Touch(); // not saved yet
         }
 
-        /// <summary>The scene was saved by the user: nothing needs recovering.</summary>
+        /// <summary>The scene was saved by the user: nothing of this session's needs recovering.</summary>
         public static void Saved()
         {
             _dirtySince = -1f;
             if (Instance == null) return;
-            Instance._marker["backup"] = null;
+            Instance.KeepOffer();
             Instance.WriteMarker();
         }
 
-        /// <summary>A new or another scene: the old one's backup no longer applies.</summary>
+        /// <summary>A new or another scene (Studio's own first one too): the old one's backup no longer applies.</summary>
         public static void SceneReset()
         {
             _dirtySince = -1f;
             if (Instance == null || Redirect != null) return;
-            Instance._marker["backup"] = null;
+            Instance.KeepOffer();
             Instance.WriteMarker();
+        }
+
+        /// <summary>
+        /// This session's backup off the marker — but a last session's backup not yet answered stays on it, so it's
+        /// offered again if this one crashes too.
+        /// </summary>
+        private void KeepOffer()
+        {
+            _marker["backup"] = _offer?.GetString("path");
+            _marker["scene"] = _offer?.GetString("scene");
+            _marker["scenePath"] = _offer?.GetString("scenePath");
         }
 
         private void Update()
@@ -146,7 +159,17 @@ namespace StudioEX.Bridge.Api
 
         private static bool Busy() =>
             Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2) || TimelineApi.Playing() || RenderApi.Busy() ||
-            ViewportTools.Busy || PoseThumbs.Running || PoseApi.Previewing || ShotApi.Rendering;
+            ViewportTools.Busy || PoseThumbs.Running || PoseApi.Previewing || ShotApi.Rendering || Loading();
+
+        /// <summary>A scene being loaded or imported (half there: not one to back up).</summary>
+        private static bool Loading()
+        {
+            try { return KkapiLoading(); }
+            catch { return false; } // KKAPI without these: no guard
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool KkapiLoading() => KKAPI.Studio.SaveLoad.StudioSaveLoadApi.LoadInProgress || KKAPI.Studio.SaveLoad.StudioSaveLoadApi.ImportInProgress;
 
         /// <summary>The scene now, to a new file in the recovery folder (the newest few kept). → its path</summary>
         private object Backup()

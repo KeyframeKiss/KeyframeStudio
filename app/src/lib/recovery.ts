@@ -9,20 +9,25 @@ interface Offer {
 }
 
 let asked = false;
+/** a check under way (two quick reconnects must not ask twice) */
+let checking = false;
 
 /**
  * After Studio closed unexpectedly the bridge keeps the newest backup of the scene it had open (made every few minutes
  * while there were unsaved changes). Once per run of the app, on connecting: offer to open it.
  */
 export async function offerRecovery() {
-  if (asked) return;
+  if (asked || checking) return;
+  checking = true;
   let offer: Offer | null = null;
   try {
     offer = (await bridge.request<{ offer: Offer | null }>('recovery.state')).offer;
   } catch {
+    checking = false;
     return; // an older bridge
   }
   asked = true;
+  checking = false;
   if (!offer) return;
   const when = new Date(offer.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   const what = offer.scene ? `“${offer.scene.replace(/\.png$/i, '')}”` : 'the unsaved scene';

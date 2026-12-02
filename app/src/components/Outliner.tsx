@@ -183,8 +183,12 @@ export function Outliner() {
   const deleteObjects = async (ids: number[]) => {
     const real = ids.filter((id) => id >= 0 && nodes[id] && nodes[id].type !== 'node');
     if (!real.length) return;
-    const inside = real.reduce((n, id) => n + descendants(id).filter((c) => nodes[c]?.type !== 'node').length, 0);
-    const what = real.length === 1 ? `“${displayName(nodes[real[0]])}”` : `${real.length} objects`;
+    // each object counted once: one picked inside a picked folder is part of "inside", not counted again
+    const within = new Set<number>();
+    for (const id of real) for (const c of descendants(id)) if (nodes[c]?.type !== 'node') within.add(c);
+    const top = real.filter((id) => !within.has(id));
+    const inside = within.size;
+    const what = top.length === 1 ? `“${displayName(nodes[top[0]])}”` : `${top.length} objects`;
     const ok = await ask(`${what}${inside ? ` and the ${inside} object${inside === 1 ? '' : 's'} inside` : ''} will be removed from the scene. Like Studio's own Delete, this can't be undone (projectors can).`, {
       title: `Delete ${what}?`,
       ok: 'Delete',
@@ -261,9 +265,13 @@ export function Outliner() {
       last = [...new Set([...base, ...order.slice(Math.min(a, b), Math.max(a, b) + 1)])];
       setDragSel(last);
     };
-    const up = () => {
+    const up = (ev: Event) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('blur', up);
+      // cancelled (the window lost the pointer): nothing changes
+      if (ev.type !== 'pointerup') return setDragSel(null);
       if (dragging && last) {
         skipClick.current = fromId != null;
         window.setTimeout(() => (skipClick.current = false), 0);
@@ -277,6 +285,8 @@ export function Outliner() {
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', up);
   };
 
   /** Drag a row by its grip: before or after another row, or into a folder or item (the middle of its row). */
@@ -538,8 +548,10 @@ export function Outliner() {
         ref={bodyRef}
         tabIndex={0}
         onKeyDown={onKeyDown}
-        style={{ outline: 'none' }}
         onPointerDown={(e) => {
+          // the scrollbar: just scrolling
+          const body = e.currentTarget.getBoundingClientRect();
+          if (e.clientX >= body.left + e.currentTarget.clientLeft + e.currentTarget.clientWidth) return;
           // below the rows: drag to select from the last one, a click lets go of the selection
           if (!(e.target as HTMLElement).closest('.tree-row') && (e.target as HTMLElement).closest('.tree, .outliner-body') && rows.length) startSelectDrag(e, null);
         }}

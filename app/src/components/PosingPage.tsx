@@ -5,7 +5,7 @@ import { bustTrack, colliderTrack, dynTrack, ikTrack, type PosingTrack } from '.
 import { Section } from './Page';
 import { Help } from './Help';
 import { Icon } from './Icon';
-import { EmptyState, SwitchCard } from './EditorBits';
+import { EmptyState, NumRow, SwitchCard } from './EditorBits';
 import { DragNumber } from './DragNumber';
 import { Slider } from './CharacterPanel';
 import { Vec } from './AbmxSection';
@@ -187,7 +187,7 @@ export function PosingPage({ id }: { id: number }) {
               {p.fkExtras
                 .filter((x) => x.part !== 'handL' && x.part !== 'handR' && x.part !== 'neck')
                 .map((x) => (
-                  <button key={x.part} className={`btn small solid chip ${x.on ? 'on' : ''}`} aria-pressed={x.on} onClick={() => setExtra(x.part, !x.on)}>
+                  <button key={x.part} className={`btn chip ${x.on ? 'on' : ''}`} aria-pressed={x.on} onClick={() => setExtra(x.part, !x.on)}>
                     {EXTRA_LABEL[x.part] ?? x.part}
                   </button>
                 ))}
@@ -395,12 +395,12 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
   return (
     <div className="phys">
       <nav className="phys-list" aria-label="What moves">
-        <input className="input search" placeholder={`Find a part (${p.bust.length + p.dyn.length + colliders.length}: body, hair, skirt, colliders…)`} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input search" aria-label="Find a part" placeholder={`Find a part (${p.bust.length + p.dyn.length + colliders.length}: body, hair, skirt, colliders…)`} value={q} onChange={(e) => setQ(e.target.value)} />
         {busts.length > 0 && (
           <div>
             <div className="body-subhead">
               Body <small>{busts.length}</small>
-              <Help text="How soft the bust and buttocks are: gravity pulls them, force pushes them. Through KKPE; saved with the character." />
+              <Help text="How soft the bust and buttocks are: gravity pulls them, force pushes them. Saved with the character." />
             </div>
             {busts.map((r) => (
               <div key={r.id} className={`posing-dyn-item ${pickedKey === `bust:${r.id}` ? 'on' : ''}`}>
@@ -425,7 +425,7 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
                 <button className={`switch ${d.enabled ? 'on' : ''}`} aria-pressed={d.enabled} title={d.enabled ? 'Physics on' : 'Physics off'} onClick={() => dyn(d.path, { enabled: !d.enabled })}>
                   <span />
                 </button>
-                <button className="posing-dyn-pick" aria-pressed={pickedKey === `dyn:${d.path}`} title={`${d.name}\n${d.path}`} onClick={() => setPick(`dyn:${d.path}`)}>
+                <button className="posing-dyn-pick" aria-pressed={pickedKey === `dyn:${d.path}`} onClick={() => setPick(`dyn:${d.path}`)}>
                   <span className="posing-dyn-name">{nice(d)}</span>
                   <small className={d.edited ? 'changed' : ''}>
                     weight {d.weight.toFixed(2)} · stiffness {d.stiffness.toFixed(2)}
@@ -439,7 +439,7 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
           <div>
             <div className="body-subhead">
               Colliders <small>{cols.length}</small>
-              <Help text="What hair, skirt and the bust bump into: spheres and capsules on the body. Make one bigger so hair rests on the shoulder instead of sinking in, or move it so a skirt clears the thigh. Through KKPE; saved with the scene." />
+              <Help text="What hair, skirt and the bust bump into: invisible round or long shapes on the body. Make one bigger so hair rests on the shoulder instead of sinking in, or move it so a skirt clears the thigh. Saved with the scene." />
             </div>
             {colGroups.map((g) => {
               const open = !!words || openCol.has(g.r) || (curCol != null && colRegion(curCol) === g.r);
@@ -464,7 +464,7 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
                   {open &&
                     g.rows.map((c) => (
                       <div key={c.path} className={`posing-dyn-item phys-col ${pickedKey === `col:${c.path}` ? 'on' : ''}`}>
-                        <button className="posing-dyn-pick" aria-pressed={pickedKey === `col:${c.path}`} title={`${c.name}\n${c.path}`} onClick={() => setPick(`col:${c.path}`)}>
+                        <button className="posing-dyn-pick" aria-pressed={pickedKey === `col:${c.path}`} onClick={() => setPick(`col:${c.path}`)}>
                           <span className="posing-dyn-name">{colliderName(c.name)}</span>
                           <small className={c.edited ? 'changed' : ''}>{colShort(c)}</small>
                         </button>
@@ -516,30 +516,43 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
                 Reset
               </button>
             </header>
-            <small className="posing-dyn-raw">{cur.name}</small>
             <div className="posing-keyed">
               <SwitchCard on={cur.enabled} label="Sways (physics on)" onChange={(v) => dyn(cur.path, { enabled: v })} />
               <KeyBtn id={id} track={dynTrack(cur.path, 'enabled')} label={`${nice(cur)} physics on/off`} />
             </div>
             {(['weight', 'stiffness'] as const).map((k) => (
-              <div key={k} className="posing-row">
-                <span className="posing-row-label">{k === 'weight' ? 'Weight' : 'Stiffness'}</span>
-                <div className="posing-row-controls">
-                  <Slider value={cur[k]} min={0} max={1} step={0.01} onChange={(v) => dyn(cur.path, { [k]: v })} />
-                  <KeyBtn id={id} track={dynTrack(cur.path, k)} label={`${nice(cur)} ${k}`} />
-                </div>
-              </div>
+              <NumRow
+                key={k}
+                label={k === 'weight' ? 'Weight' : 'Stiffness'}
+                value={cur[k]}
+                min={0}
+                max={1}
+                step={0.01}
+                onChange={(v) => dyn(cur.path, { [k]: v })}
+                tools={
+                  <span className="fx-tools">
+                    <KeyBtn id={id} track={dynTrack(cur.path, k)} label={`${nice(cur)} ${k}`} />
+                  </span>
+                }
+              />
             ))}
             <details className="face-more">
               <summary>Bounce, drag, size, gravity and force</summary>
               {(['elasticity', 'damping', 'inertia', 'radius'] as const).map((k) => (
-                <div key={k} className="posing-row">
-                  <span className="posing-row-label">{{ elasticity: 'Bounce', damping: 'Drag', inertia: 'Inertia', radius: 'Size' }[k]}</span>
-                  <div className="posing-row-controls">
-                    <Slider value={cur[k]} min={0} max={1} step={0.01} onChange={(v) => dyn(cur.path, { [k]: v })} />
-                    <KeyBtn id={id} track={dynTrack(cur.path, k)} label={`${nice(cur)} ${k}`} />
-                  </div>
-                </div>
+                <NumRow
+                  key={k}
+                  label={{ elasticity: 'Bounce', damping: 'Drag', inertia: 'Inertia', radius: 'Size' }[k]}
+                  value={cur[k]}
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  onChange={(v) => dyn(cur.path, { [k]: v })}
+                  tools={
+                    <span className="fx-tools">
+                      <KeyBtn id={id} track={dynTrack(cur.path, k)} label={`${nice(cur)} ${k}`} />
+                    </span>
+                  }
+                />
               ))}
               <div className="posing-row stacked">
                 <span className="posing-row-label">
@@ -728,7 +741,7 @@ function colliderName(name: string): string {
   const label = boneLabel(bone);
   const base = label && label !== bone ? label : bone.replace(/^c[fm]_[a-z]_/i, '').replace(/_/g, ' ');
   const nth = /__(\d+)$/.exec(name);
-  return base + (nth ? ` #${nth[1]}` : '') + (/^KK_Colliders_/i.test(name) ? ' (KK_Colliders)' : '');
+  return base + (nth ? ` #${nth[1]}` : '') + (/^KK_Colliders_/i.test(name) ? ' (extra)' : '');
 }
 
 /** One collider's values: size, length, outside / inside, and its place and direction folded away. */
@@ -743,35 +756,46 @@ function ColliderEditor({ id, cur, set, reset }: { id: number; cur: ColliderRow;
           Reset
         </button>
       </header>
-      <small className="posing-dyn-raw">{cur.name}</small>
-      <div className="posing-row">
-        <span className="posing-row-label">Size</span>
-        <div className="posing-row-controls">
-          <Slider value={cur.radius} min={0} max={Math.max(0.3, cur.radius * 2)} step={0.001} onChange={(v) => set(cur.path, { radius: v })} />
-          <KeyBtn id={id} track={colliderTrack(cur.path, 'radius')} label={`${nm} collider size`} />
-        </div>
-      </div>
-      <div className="posing-row">
-        <span className="posing-row-label">Length</span>
-        <div className="posing-row-controls">
-          <Slider value={cur.height} min={0} max={Math.max(0.6, cur.height * 2)} step={0.001} onChange={(v) => set(cur.path, { height: v })} />
-          <KeyBtn id={id} track={colliderTrack(cur.path, 'height')} label={`${nm} collider length`} />
-        </div>
-      </div>
-      <div className="posing-row">
-        <span className="posing-row-label">
+      <NumRow
+        label="Size"
+        value={cur.radius}
+        min={0}
+        max={Math.max(0.3, cur.radius * 2)}
+        step={0.001}
+        onChange={(v) => set(cur.path, { radius: v })}
+        tools={
+          <span className="fx-tools">
+            <KeyBtn id={id} track={colliderTrack(cur.path, 'radius')} label={`${nm} collider size`} />
+          </span>
+        }
+      />
+      <NumRow
+        label="Length"
+        value={cur.height}
+        min={0}
+        max={Math.max(0.6, cur.height * 2)}
+        step={0.001}
+        onChange={(v) => set(cur.path, { height: v })}
+        tools={
+          <span className="fx-tools">
+            <KeyBtn id={id} track={colliderTrack(cur.path, 'height')} label={`${nm} collider length`} />
+          </span>
+        }
+      />
+      <div className="fx-row">
+        <label>
           Holds things <Help text="Outside: hair and cloth are pushed out of it (the usual). Inside: they are kept within it." />
-        </span>
-        <div className="posing-row-controls">
-          <div className="seg">
-            {['Outside', 'Inside'].map((w, i) => (
-              <button key={w} className={cur.bound === i ? 'on' : ''} onClick={() => set(cur.path, { bound: i })}>
-                {w}
-              </button>
-            ))}
-          </div>
-          <KeyBtn id={id} track={colliderTrack(cur.path, 'bound')} label={`${nm} collider outside/inside`} />
+        </label>
+        <div className="seg">
+          {['Outside', 'Inside'].map((w, i) => (
+            <button key={w} className={cur.bound === i ? 'on' : ''} onClick={() => set(cur.path, { bound: i })}>
+              {w}
+            </button>
+          ))}
         </div>
+        <span className="fx-tools">
+          <KeyBtn id={id} track={colliderTrack(cur.path, 'bound')} label={`${nm} collider outside/inside`} />
+        </span>
       </div>
       <details className="face-more">
         <summary>Place and direction</summary>
@@ -781,20 +805,20 @@ function ColliderEditor({ id, cur, set, reset }: { id: number; cur: ColliderRow;
           </span>
           <Xyz v={cur.center} step={0.001} onChange={(v) => set(cur.path, { center: v })} />
         </div>
-        <div className="posing-row">
-          <span className="posing-row-label">
-            Runs along <Help text="The bone axis a capsule's length follows." />
-          </span>
-          <div className="posing-row-controls">
-            <div className="seg">
-              {['X', 'Y', 'Z'].map((w, i) => (
-                <button key={w} className={cur.direction === i ? 'on' : ''} onClick={() => set(cur.path, { direction: i })}>
-                  {w}
-                </button>
-              ))}
-            </div>
-            <KeyBtn id={id} track={colliderTrack(cur.path, 'direction')} label={`${nm} collider direction`} />
+        <div className="fx-row">
+          <label>
+            Runs along <Help text="Which way a long collider stretches, measured on the part of the body it sits on." />
+          </label>
+          <div className="seg">
+            {['X', 'Y', 'Z'].map((w, i) => (
+              <button key={w} className={cur.direction === i ? 'on' : ''} onClick={() => set(cur.path, { direction: i })}>
+                {w}
+              </button>
+            ))}
           </div>
+          <span className="fx-tools">
+            <KeyBtn id={id} track={colliderTrack(cur.path, 'direction')} label={`${nm} collider direction`} />
+          </span>
         </div>
       </details>
     </div>

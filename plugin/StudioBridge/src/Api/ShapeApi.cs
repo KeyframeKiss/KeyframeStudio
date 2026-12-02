@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using Studio;
 using StudioEX.Bridge.Net;
@@ -143,7 +144,8 @@ namespace StudioEX.Bridge.Api
             public int MaskStamp = NewMaskStamp(); // changes whenever a mask does (its worked-out sums go stale)
             public Dictionary<string, PartData> Data = new Dictionary<string, PartData>();
             public bool Bind = true; // offsets waiting to go on the meshes (loaded, or a mesh was replaced)
-            public Dictionary<string, Transform> Joints;
+            public Dictionary<string, Transform> Joints; // found by name (null: not there, see JointOf)
+            public float JointsRetry;
             public Layer LayerOf(int id) => Layers.FirstOrDefault(l => l.Id == id);
             public MaskLayer MaskLayerOf(int id) => Masks.FirstOrDefault(m => m.Id == id);
             public void MasksChanged() => MaskStamp = NewMaskStamp();
@@ -301,7 +303,7 @@ namespace StudioEX.Bridge.Api
                 if ((mesh == p.Original || mesh == p.Game || (p.Copy != null && mesh == p.Copy)) && key == p.Key && p.Level == LevelOf(cha, key)) return p;
                 // the game's own mesh back on before reading again
                 Drop(p);
-                Parts.Remove(r);
+                Forget(p);
                 mesh = MeshOf(r);
             }
             return Read(cha, r, mesh);
@@ -327,7 +329,12 @@ namespace StudioEX.Bridge.Api
                     mesh = sd.Levels[d0.Subdiv];
                     level = d0.Subdiv;
                 }
-                catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Couldn't subdivide " + r.name + ": " + e.Message); }
+                catch (Exception e)
+                {
+                    // (it never will be: asked for no more, or it's read again and again)
+                    StudioBridgePlugin.Logger.LogWarning("Couldn't subdivide " + r.name + ": " + e.Message);
+                    d0.Subdiv = 0;
+                }
             }
             var p = new Part
             {
@@ -386,6 +393,39 @@ namespace StudioEX.Bridge.Api
             p.FacesCut = false;
         }
 
+        /// <summary>
+        /// Whether a part is the one read for its renderer now, at the level its sculpting asks for (not one read again
+        /// since, about to be, or gone).
+        /// </summary>
+        private static bool Live(Part p) => p != null && p.Renderer != null && p.Cha != null && Parts.TryGetValue(p.Renderer, out var q) && q == p && p.Level == LevelOf(p.Cha, p.Key);
+
+        /// <summary>
+        /// A part no longer read (read again, its character reloaded, gone): out of Parts, with what's worked out from it
+        /// and a pick of its points. (Its copy is the caller's: see Drop.)
+        /// </summary>
+        private static void Forget(Part p)
+        {
+            if (p == null) return;
+            if ((object)p.Renderer != null && Parts.TryGetValue(p.Renderer, out var q) && q == p) Parts.Remove(p.Renderer);
+            _edgeFaces.Remove(p);
+            _layouts.Remove(p);
+            Followers.Remove(p);
+            var me = Instance;
+            if (me == null) return;
+            if (me._selPart == p) { me.ClearSelection(); me.SendSelection(); }
+            if (me._wireLast == p) me._wireLast = null;
+            if (me._hover != null && me._hover.Part == p) me._hover = null;
+        }
+
+        /// <summary>What's kept about parts that aren't read any more (see Forget), and finer meshes of gone ones.</summary>
+        private static void PruneParts()
+        {
+            foreach (var k in _edgeFaces.Keys.Where(k => !Live(k)).ToList()) _edgeFaces.Remove(k);
+            foreach (var k in _layouts.Keys.Where(k => !Live(k)).ToList()) _layouts.Remove(k);
+            foreach (var k in Followers.Keys.Where(k => !Live(k)).ToList()) Followers.Remove(k);
+            PruneSubCache();
+        }
+
         /// <summary>A new or loaded scene: the copies go with the old characters (a loaded scene's characters bring theirs).</summary>
         public static void Clear()
         {
@@ -394,6 +434,9 @@ namespace StudioEX.Bridge.Api
             ClearWet();
             ClearFluid();
             Followers.Clear();
+            _edgeFaces.Clear();
+            _layouts.Clear();
+            PruneSubCache();
             _mapPending = null;
             foreach (var cs in Shapes.Keys.ToList()) if (cs == null) Shapes.Remove(cs);
             if (Instance != null)
@@ -401,11 +444,34 @@ namespace StudioEX.Bridge.Api
                 Instance._stroke = null;
                 Instance._on = false;
                 Instance._tf = null;
-                Instance._sel.Clear();
-                Instance._selFaces.Clear();
-                Instance._selPart = null;
+                Instance.ClearSelection();
                 Instance._boxing = false;
+                Instance._hover = null;
+                Instance._wireLast = null;
             }
+        }
+
+        /// <summary>The game's own mesh of an owner's part by its key, and the part's kind (false: that part isn't on now).</summary>
+        private static bool GameMeshFor(Component owner, string key, out Mesh game, out string kind)
+        {
+            foreach (var r in Renderers(owner))
+            {
+                string k = Kind(owner, r.transform);
+                if (!Sculptable(r, k) || KeyOf(owner, r, k) != key) continue;
+                game = GameMeshOf(r);
+                kind = k;
+                if (game != null) return true;
+            }
+            game = null;
+            kind = null;
+            return false;
+        }
+
+        /// <summary>The game's own mesh on a renderer (our copy, or a finer one made from it, may be on it).</summary>
+        private static Mesh GameMeshOf(Renderer r)
+        {
+            var m = MeshOf(r);
+            return Parts.TryGetValue(r, out var p) && m != null && (m == p.Copy || m == p.Original || m == p.Game) ? p.Game ?? p.Original : m;
         }
 
         // ------------------------------------------------------------------ skinning
@@ -1344,7 +1410,7 @@ namespace StudioEX.Bridge.Api
 
         // simulated mouse (tests)
         private Vector2? _simMouse;
-        private bool _simDown, _simHeld, _simUp;
+        private bool _simDown, _simHeld;
         private Vector2 Mouse => _simMouse ?? (Vector2)Input.mousePosition;
         private bool Pressed => _simMouse.HasValue ? _simDown : Input.GetMouseButtonDown(0);
         private bool Held => _simMouse.HasValue ? _simHeld : Input.GetMouseButton(0);
@@ -1558,7 +1624,7 @@ namespace StudioEX.Bridge.Api
                 StudioBridgePlugin.Logger.LogWarning("Sculpt brush: " + e.Message);
                 EndStroke(false);
             }
-            if (_simMouse.HasValue) { _simDown = false; _simUp = false; }
+            if (_simMouse.HasValue) { _simDown = false; }
             try { FluidTick(); }
             catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Flowing liquid: " + e.Message); }
             try { KeepUp(); }
@@ -1577,7 +1643,8 @@ namespace StudioEX.Bridge.Api
             _nextKeep = Time.unscaledTime + 0.5f;
             BindMap();
             foreach (var p in Parts.Values.ToList())
-                if (p.Renderer == null || p.Cha == null) { if (p.Copy != null) Destroy(p.Copy); Parts.Remove(p.Renderer); }
+                if (p.Renderer == null || p.Cha == null) { if (p.Copy != null) Destroy(p.Copy); p.Copy = null; Forget(p); }
+            PruneParts();
             foreach (var kv in Shapes.ToList())
             {
                 if (kv.Key == null) { Shapes.Remove(kv.Key); continue; }
@@ -1619,12 +1686,18 @@ namespace StudioEX.Bridge.Api
         {
             if (_weighedFrame == Time.frameCount || Shapes.Count == 0) return;
             _weighedFrame = Time.frameCount;
-            try
+            // each on its own: one character's broken sculpting doesn't stop everyone else's
+            foreach (var cs in Shapes.Values)
             {
-                foreach (var cs in Shapes.Values) Drive(cs);
-                foreach (var p in Parts.Values) if (p.Copy != null) Weigh(p, false);
+                try { Drive(cs); }
+                catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("sculpt drivers: " + e.Message); }
             }
-            catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("sculpt weights: " + e.Message); }
+            foreach (var p in Parts.Values)
+            {
+                if (p.Copy == null) continue;
+                try { Weigh(p, false); }
+                catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("sculpt weights: " + e.Message); }
+            }
         }
 
         private void Step()
@@ -1825,6 +1898,7 @@ namespace StudioEX.Bridge.Api
             var s = _stroke;
             var p = s.Part;
             if (p.Renderer == null) { EndStroke(false); return; }
+            if (!Live(p)) { EndStroke(true); return; } // the part was read again meanwhile: the stroke so far stays
             if (s.Brush == "grab")
             {
                 if (!s.DragPlane.Raycast(ray, out float d)) return;
@@ -1945,7 +2019,14 @@ namespace StudioEX.Bridge.Api
             GL.End();
         }
 
-        private static Vector3 V3(List<object> l) => new Vector3(Convert.ToSingle(l[0]), Convert.ToSingle(l[1]), Convert.ToSingle(l[2]));
+        /// <summary>A command's point or direction: {key: [x, y, z]}.</summary>
+        private static Vector3 V3(Dictionary<string, object> a, string key)
+        {
+            var l = a.GetList(key);
+            if (l.Count < 3 || l[0] == null || l[1] == null || l[2] == null) throw new BridgeException("'" + key + "' needs x, y, z");
+            try { return new Vector3(Convert.ToSingle(l[0], CultureInfo.InvariantCulture), Convert.ToSingle(l[1], CultureInfo.InvariantCulture), Convert.ToSingle(l[2], CultureInfo.InvariantCulture)); }
+            catch (Exception) { throw new BridgeException("'" + key + "' needs x, y, z as numbers"); }
+        }
         private static List<object> L(Vector3 v) => new List<object> { (double)v.x, (double)v.y, (double)v.z };
     }
 }

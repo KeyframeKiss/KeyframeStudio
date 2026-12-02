@@ -58,7 +58,7 @@ export function SculptPresets({
     <section className="pe-card sculpt-panel" aria-label="Share">
       <div className="sculpt-panel-head">
         <b>Share</b>
-        <Help text="Presets: everything sculpted here (every layer and part, with finer points, hidden faces and masks) as a file to put on other characters or items. Parts whose mesh differs (another body type, other clothes) are left out. Keep my layers: the preset's go beside the ones already there instead of replacing them." />
+        <Help text="Presets: everything sculpted here (every layer and part, with finer points, hidden faces and masks) as a file to put on other characters or items. Parts that are built differently (another body type, other clothes) are left out. Keep my layers: the preset's go beside the ones already there instead of replacing them." />
         <span className="spacer" />
         <button className="btn small solid" disabled={!hasLayers} onClick={() => setPrompt({ title: 'Save a sculpt preset', value: '', placeholder: 'Athletic shoulders', ok: (v) => v.trim() && void save(v.trim()) })}>
           <Icon name="plus" size={11} /> Save as preset

@@ -39,13 +39,21 @@ export function JointLane({ track, label, onKey }: { track: WireTrack | undefine
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     void seekNow(tAt(e.clientX));
-    const move = (ev: PointerEvent) => void seekNow(tAt(ev.clientX));
+    const move = (ev: PointerEvent) => {
+      // the button already let go (a release missed): stop following
+      if (ev.buttons === 0) return up();
+      void seekNow(tAt(ev.clientX));
+    };
     const up = () => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      el.removeEventListener('lostpointercapture', up);
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
   };
 
   return (

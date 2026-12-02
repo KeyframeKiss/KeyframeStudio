@@ -76,13 +76,22 @@ namespace StudioEX.Bridge.Api
             return (d.States & (1 << s)) != 0 ? 1f : 0f;
         }
 
-        private static Transform JointOf(CharaShape cs, string name)
+        /// <summary>
+        /// A joint of the owner's by name, kept once found. One that isn't there (a card made for another body) is looked
+        /// for again only every couple of seconds — not every frame (now: look again whatever).
+        /// </summary>
+        private static Transform JointOf(CharaShape cs, string name, bool now = false)
         {
             if (cs.Cha == null || string.IsNullOrEmpty(name)) return null;
             if (cs.Joints == null) cs.Joints = new Dictionary<string, Transform>();
-            if (cs.Joints.TryGetValue(name, out var t) && t != null) return t;
+            if (cs.Joints.TryGetValue(name, out var t))
+            {
+                if (t != null) return t;
+                if (!now && Time.unscaledTime < cs.JointsRetry) return null;
+            }
             t = cs.Cha.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == name);
             cs.Joints[name] = t;
+            if (t == null) cs.JointsRetry = Time.unscaledTime + 2f;
             return t;
         }
 
@@ -150,7 +159,7 @@ namespace StudioEX.Bridge.Api
             {
                 var cha = ChaOf(a);
                 if (_cha != cha) { EndStroke(true); _hover = null; }
-                _cha = cha;
+                SetCha(cha);
                 _targets.Clear();
                 _targets.Add(cha);
             }
@@ -349,7 +358,19 @@ namespace StudioEX.Bridge.Api
                 foreach (var k in d.Delta.Keys.ToList()) if (layer < 0 || k == layer) d.Delta.Remove(k);
                 foreach (var k in d.Follow.Keys.ToList()) if (layer < 0 || k == layer) d.Follow.Remove(k);
                 foreach (var k in d.NormalD.Keys.ToList()) if (layer < 0 || k == layer) d.NormalD.Remove(k);
-                if (layer < 0) { d.Hidden.Clear(); d.Subdiv = 0; }
+                if (layer < 0)
+                {
+                    d.Hidden.Clear();
+                    // back to the game's points the way Subdivide goes down (masks, wetness and drips come along); a part
+                    // not on now (another outfit's) can't be measured, so it stays as fine as it is
+                    if (d.Subdiv > 0 && GameMeshFor(cha, kv.Key, out var game, out string kind))
+                    {
+                        bool carried;
+                        try { carried = Relevel(cs, kv.Key, d, game, kind, 0, true); }
+                        catch (Exception) { carried = false; } // (its finer mesh can't be made: nothing was changed yet)
+                        if (!carried) d.Subdiv = 0;
+                    }
+                }
                 if (body)
                     foreach (var c in cs.Data.Values) { c.Follow.Clear(); foreach (var k in c.NormalD.Keys.ToList()) if (!c.Delta.ContainsKey(k)) c.NormalD.Remove(k); }
             }
@@ -370,8 +391,8 @@ namespace StudioEX.Bridge.Api
         {
             var cha = ChaOf(a);
             var cam = Camera.main ?? throw new BridgeException("Studio's camera isn't there");
-            var at = V3(a.GetList("at"));
-            var from = a.Has("from") ? V3(a.GetList("from")) : cam.transform.position;
+            var at = V3(a, "at");
+            var from = a.Has("from") ? V3(a, "from") : cam.transform.position;
             var ray = new Ray(from, (at - from).normalized);
             var sw = Stopwatch.StartNew();
             var aim = AimAt(cha, ray, a.GetString("path"));
@@ -417,16 +438,16 @@ namespace StudioEX.Bridge.Api
             if (a.Has("screenOf"))
             {
                 var cam = Camera.main;
-                var sp = cam != null ? cam.WorldToScreenPoint(V3(a.GetList("screenOf"))) : Vector3.zero;
+                var sp = cam != null ? cam.WorldToScreenPoint(V3(a, "screenOf")) : Vector3.zero;
                 return new Dictionary<string, object> { { "screen", L(sp) }, { "size", new List<object> { Screen.width, Screen.height } } };
             }
-            if (a.GetBool("end")) { _simMouse = null; _simHeld = false; _simDown = _simUp = false; _simShift = _simCtrl = false; return State(a); }
+            if (a.GetBool("end")) { _simMouse = null; _simHeld = false; _simDown = false; _simShift = _simCtrl = false; return State(a); }
             var at = a.GetList("at");
             if (at.Count >= 2) _simMouse = new Vector2(Convert.ToSingle(at[0]), Convert.ToSingle(at[1]));
             _simShift = a.GetBool("shift");
             _simCtrl = a.GetBool("ctrl");
             if (a.GetBool("press")) { _simDown = true; _simHeld = true; }
-            if (a.GetBool("release")) { _simUp = true; _simHeld = false; }
+            if (a.GetBool("release")) { _simHeld = false; }
             var st = (Dictionary<string, object>)State(a);
             st["cameraBlocked"] = BlocksCamera;
             return st;
@@ -436,8 +457,8 @@ namespace StudioEX.Bridge.Api
 
         /// <summary>
         /// {id, op, layer?, …}: add {name?} · activate · rename {name} · set {weight?, mute?, solo?, drag?} ·
-        /// driver {driver:{joint, axis, sign, rest, from, to, smooth} | null, toPose?: the To reading from the joint now} ·
-        /// mirror {from: "left" | "right"} · merge {into} · delete. → the state. One undo step each (a weight drag: one).
+        /// driver {driver:{joint, axis, sign, rest, from, to, smooth} | null, toPose?: the To reading from the joint now, drag?} ·
+        /// mirror {from: "left" | "right"} · merge {into} · delete. → the state. One undo step each (a set or driver drag: one).
         /// </summary>
         private static object LayerCommand(Dictionary<string, object> a)
         {
@@ -452,6 +473,7 @@ namespace StudioEX.Bridge.Api
             {
                 case "add":
                     {
+                        if (cs.Layers.Count >= FileLayersMax) throw new BridgeException("That's the most layers a character can have (" + FileLayersMax + ")");
                         string name = (a.GetString("name") ?? "").Trim();
                         if (name.Length == 0) { int k = cs.Layers.Count + 1; while (cs.Layers.Any(x => x.Name == "Layer " + k)) k++; name = "Layer " + k; }
                         var l = new Layer { Id = cs.NextId++, Name = name };
@@ -512,7 +534,7 @@ namespace StudioEX.Bridge.Api
                             if (d.Has("to")) dr.To = d.GetFloat("to");
                             if (d.Has("smooth")) dr.Smooth = d.GetBool("smooth");
                             bool jointKind = dr.Kind == "turn" || dr.Kind == "move";
-                            if (jointKind && (string.IsNullOrEmpty(dr.Joint) || JointOf(cs, dr.Joint) == null)) throw new BridgeException("That joint isn't on this character");
+                            if (jointKind && (string.IsNullOrEmpty(dr.Joint) || JointOf(cs, dr.Joint, true) == null)) throw new BridgeException("That joint isn't on this character");
                             float now = dr.Kind == "clothes" ? float.NaN : Reading(cs, dr);
                             float step = dr.Kind == "move" ? 1000f : 10f;
                             if (a.GetBool("toPose") && !float.IsNaN(now)) dr.To = Mathf.Round(now * step) / step;
@@ -532,7 +554,9 @@ namespace StudioEX.Bridge.Api
                         var into = cs.LayerOf(a.GetInt("into", -1)) ?? throw new BridgeException("Merge into which layer?");
                         if (into == l) throw new BridgeException("Pick another layer to merge into");
                         if (l.Driver != null || into.Driver != null) throw new BridgeException("Layers that follow a joint keep their own: merge layers without one");
-                        float wl = Effective(cs, l), wi = Mathf.Max(Effective(cs, into), 1e-3f);
+                        // by the weights set by hand (mute and solo are only for now): what it showed at, measured in the other's
+                        if (Mathf.Clamp01(into.Weight) < 1e-3f) throw new BridgeException("The layer “" + into.Name + "” is at 0%: turn it up to merge into it");
+                        float wl = Mathf.Clamp01(l.Weight), wi = Mathf.Clamp01(into.Weight);
                         foreach (var d in cs.Data.Values)
                         {
                             foreach (var map in new[] { d.Delta, d.Follow })
@@ -564,7 +588,7 @@ namespace StudioEX.Bridge.Api
                     }
                 default: throw new BridgeException("Unknown layer action");
             }
-            Push(cha, before, label, op == "set" ? a.GetString("drag") : null);
+            Push(cha, before, label, op == "set" || op == "driver" ? a.GetString("drag") : null);
             if (rebuild) Put(cha, cs);
             else Changed(cha);
             return Instance.State(a);
@@ -632,10 +656,12 @@ namespace StudioEX.Bridge.Api
                 foreach (var t in targets)
                 {
                     var before = ShapeOf(t, true).CloneState();
-                    var copy = cs.CloneState();
-                    // clothes are each outfit's own: only the body and hair go across
-                    foreach (var k in copy.Data.Keys.Where(k => k.StartsWith("outfit", StringComparison.Ordinal)).ToList()) copy.Data.Remove(k);
+                    var copy = before.CloneState();
+                    // clothes are each outfit's own: only the body and hair go across, in place of theirs (its clothes'
+                    // sculpting, masks, liquids and drips stay); what its clothes did to follow its body goes, made again below
                     foreach (var d in copy.Data.Values) d.Follow.Clear();
+                    bool Outfit(string k) => k.StartsWith("outfit", StringComparison.Ordinal);
+                    PutLayers(t, copy, cs, false, k => !Outfit(k), k => Outfit(k) ? null : k, false);
                     Push(t, before, "Copy sculpting");
                     Put(t, copy);
                     // the clothes follow the copied body

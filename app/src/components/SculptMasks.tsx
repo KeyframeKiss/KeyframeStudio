@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { bridge } from '../bridge/client';
 import { toast } from '../state/store';
 import { ContextMenu, type MenuItem } from './ContextMenu';
@@ -7,7 +7,7 @@ import { NumRow, SwitchCard } from './EditorBits';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { PromptDialog, type PromptState } from './PromptDialog';
-import type { SculptLayer } from './SculptLayers';
+import { UNDOABLE, useLiveDrag, type SculptLayer } from './SculptLayers';
 
 export interface SculptMask {
   id: number;
@@ -62,7 +62,7 @@ export function SculptMasks({
 }) {
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const dragKey = useRef<string | null>(null);
+  const lv = useLiveDrag(onState);
 
   const op = async (args: Record<string, unknown>) => {
     try {
@@ -75,6 +75,7 @@ export function SculptMasks({
   const shape = (o: ShapeOp, extra?: Record<string, unknown>) => void op({ op: o, ...(cur ? { mask: cur.id } : {}), ...(part ? { path: part } : {}), ...extra });
   const where = part ? partName(part) : cur && cur.parts.length ? `${cur.parts.length} part${cur.parts.length === 1 ? '' : 's'}` : null;
   const empty = !cur || cur.parts.length === 0;
+  const color = lv.value('color', cur?.color ?? '#ffffff');
   const sculpted = layers.filter((l) => l.parts > 0);
 
   return (
@@ -151,17 +152,17 @@ export function SculptMasks({
           <NumRow
             label="Strength"
             help="How firmly this mask protects: 100% keeps sculpting off entirely, 50% lets half of it through."
-            value={Math.round(cur.strength * 100)}
+            value={lv.value('strength', Math.round(cur.strength * 100))}
             min={0}
             max={100}
             step={1}
             digits={0}
             unit="%"
             onChange={(v) => {
-              if (!dragKey.current) dragKey.current = `mk-${Date.now()}`;
-              void op({ op: 'set', mask: cur.id, strength: v / 100, drag: dragKey.current });
+              const mask = cur.id;
+              lv.step('strength', v, (drag) => bridge.request('shape.mask', { id, op: 'set', mask, strength: v / 100, drag }));
             }}
-            onCommit={() => (dragKey.current = null)}
+            onCommit={lv.end}
           />
           <div className="fx-row">
             <label>Colour</label>
@@ -169,8 +170,22 @@ export function SculptMasks({
               {SWATCHES.map((c) => (
                 <button key={c} className={`sculpt-swatch ${cur.color.toLowerCase() === c ? 'on' : ''}`} style={{ background: c }} title={c} aria-label={`Colour ${c}`} aria-pressed={cur.color.toLowerCase() === c} onClick={() => void op({ op: 'set', mask: cur.id, color: c })} />
               ))}
-              <label className="sculpt-swatch custom" title="Any colour" style={SWATCHES.includes(cur.color.toLowerCase()) ? undefined : { background: cur.color }}>
-                <input type="color" value={cur.color} aria-label="Any colour" onChange={(e) => void op({ op: 'set', mask: cur.id, color: e.target.value })} />
+              <label className="sculpt-swatch custom" title="Any colour" style={SWATCHES.includes(color.toLowerCase()) ? undefined : { background: color }}>
+                {/* the picker's moves are one undo step, sent a few times a second; closing it ends the step */}
+                <input
+                  type="color"
+                  value={color}
+                  aria-label="Any colour"
+                  ref={(el) => {
+                    if (el) el.onchange = () => lv.end();
+                  }}
+                  onChange={(e) => {
+                    const mask = cur.id;
+                    const c = e.target.value;
+                    lv.step('color', c, (drag) => bridge.request('shape.mask', { id, op: 'set', mask, color: c, drag }), 50);
+                  }}
+                  onBlur={lv.end}
+                />
               </label>
             </span>
             <span className="fx-tools" />
@@ -237,8 +252,8 @@ export function SculptMasks({
       )}
 
       <div className="sculpt-group sculpt-mask-view">
-        <SwitchCard on={tint} label="Tint in Studio’s view" help="Masked areas tinted in their masks’ colours while sculpting is on, on every part. Never in renders or stills." onChange={onTint} />
-        {tint && <NumRow label="Opacity" value={Math.round(tintAlpha * 100)} min={5} max={100} step={1} digits={0} unit="%" onChange={(v) => onTintAlpha(v / 100)} />}
+        <SwitchCard on={tint} label="Tint masks" help="Masked areas tinted in their masks’ colours in Studio’s view while sculpting is on, on every part. Never in renders or stills." onChange={onTint} />
+        {tint && <NumRow label="Tint strength" help="How strongly masked areas are tinted in Studio's view." value={Math.round(tintAlpha * 100)} min={5} max={100} step={1} digits={0} unit="%" onChange={(v) => onTintAlpha(v / 100)} />}
       </div>
 
       {menu && cur && (
@@ -258,7 +273,7 @@ export function SculptMasks({
               label: 'Delete',
               danger: true,
               action: async () => {
-                if (await ask(`Delete the mask “${cur.name}”?\n\nCtrl+Z undoes this.`)) void op({ op: 'delete', mask: cur.id });
+                if (await ask(`Delete the mask “${cur.name}”?\n\n${UNDOABLE}`)) void op({ op: 'delete', mask: cur.id });
               },
             },
           ]}

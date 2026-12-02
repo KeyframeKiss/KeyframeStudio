@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DragNumber, RangeNumber, digitsFor } from './DragNumber';
 import { pressable } from '../lib/pressable';
 import { bridge } from '../bridge/client';
-import { displayName, editTimeline, liveTime, selectedCharacters, showTab, toast, useStore } from '../state/store';
+import { displayName, selectedCharacters, showTab, toast, useStore } from '../state/store';
 import { Icon } from './Icon';
 import { AnimationBrowser } from './AnimationBrowser';
 import { applyAnimation } from '../lib/animation';
@@ -37,19 +37,14 @@ export interface CharaState {
     nipples: number;
   };
   hands: { ptn: number; options: (Named & { no: number })[] }[];
-  /** the game's liquid on the body, per area (face, chest, stomach, back, buttocks): 0 none, 1 some, 2 a lot */
-  liquid?: number[];
   anime: Named & { group: number; category: number; no: number; speed: number; option1: number; option2: number };
   kinematics: { fk: boolean; ik: boolean; fkParts: { name: string; on: boolean }[]; ikParts: { name: string; on: boolean }[] };
   abmx: boolean;
 }
 
 const CLOTH_STATES = ['On', 'Shift', 'Shift 2', 'Off'];
-/** The game's liquid areas, in its order (Timeline names the tracks Face, Chest, Stomach, Back, Butt). */
-const LIQUID_AREAS = ['Face', 'Chest', 'Stomach', 'Back', 'Buttocks'];
-const LIQUID_LEVELS = ['None', 'Some', 'Lots'];
 
-export type CharaSection = 'anim' | 'pose' | 'face' | 'outfit' | 'liquid' | 'abmx';
+export type CharaSection = 'anim' | 'pose' | 'face' | 'outfit' | 'abmx';
 
 /**
  * The selected character's animation, posing (with hands), expression, clothes and body sliders. `sections`
@@ -66,7 +61,7 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
   const [state, setState] = useState<CharaState | null>(null);
   const [browse, setBrowse] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
-    const d = { anim: true, face: false, outfit: true, pose: true, liquid: false, abmx: false };
+    const d = { anim: true, face: false, outfit: true, pose: true, abmx: false };
     try {
       return { ...d, ...JSON.parse(localStorage.getItem('kf.charSections') ?? '{}') };
     } catch {
@@ -120,18 +115,6 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
       window.clearTimeout(refreshTimer.current);
       refreshTimer.current = window.setTimeout(refresh, 250);
     });
-  };
-
-  /** Timeline's juice tracks for these areas on every selected character, keyed at the playhead. */
-  const keyLiquid = async (areas: number[]) => {
-    const t = liveTime();
-    let n = 0;
-    for (const id of chars)
-      for (const part of areas) {
-        const r = await editTimeline<number>('timeline.addTrack', { owner: 'Timeline', model: 'juice', oci: id, param: String(part), keyAt: t });
-        if (r != null) n++;
-      }
-    if (n) toast(`Keyed ${areas.length === 1 ? LIQUID_AREAS[areas[0]].toLowerCase() : 'liquid'} at ${t.toFixed(2)} s`, 'done');
   };
 
   if (primary == null) {
@@ -304,47 +287,6 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
               </div>
             ))}
         </div>
-      </CollapsibleSection>
-      )}
-
-      {has('liquid') && state.liquid && (
-      <CollapsibleSection
-        open={!!open.liquid}
-        onToggle={() => tog('liquid')}
-        title="Liquid"
-        extra={
-          <span style={{ display: 'flex', gap: 2 }}>
-            <button className="btn small solid" disabled={!state.liquid.some((v) => v > 0)} title="No liquid anywhere" onClick={() => apply({ liquidAll: 0 }, (s) => ({ ...s, liquid: (s.liquid ?? []).map(() => 0) }))}>
-              Clear
-            </button>
-            <button
-              className="btn small solid icon"
-              title="Key every area at the playhead (Timeline's juice tracks)"
-              aria-label="Key every area"
-              onClick={() => void keyLiquid(LIQUID_AREAS.map((_, i) => i))}
-            >
-              <Icon name="key" size={11} />
-            </button>
-          </span>
-        }
-      >
-        <div className="cp-liquid">
-          {LIQUID_AREAS.map((area, i) => (
-            <div key={area} className="cp-liquid-row">
-              <span>{area}</span>
-              <Seg
-                value={state.liquid![i] ?? 0}
-                options={LIQUID_LEVELS}
-                small
-                onChange={(v) => apply({ liquid: { part: i, level: v } }, (s) => ({ ...s, liquid: (s.liquid ?? []).map((x, j) => (j === i ? v : x)) }))}
-              />
-              <button className="btn icon" title={`Key ${area.toLowerCase()} at the playhead`} aria-label={`Key ${area.toLowerCase()}`} onClick={() => void keyLiquid([i])}>
-                <Icon name="key" size={11} />
-              </button>
-            </div>
-          ))}
-        </div>
-        <p className="hint" style={{ margin: '6px 0 0' }}>The game's own liquid on the body, saved with the scene. Keys switch at the key (no fading between levels).</p>
       </CollapsibleSection>
       )}
 

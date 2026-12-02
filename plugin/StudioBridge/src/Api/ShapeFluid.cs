@@ -89,7 +89,7 @@ namespace StudioEX.Bridge.Api
         private void FluidTick()
         {
             if (_sims.Count == 0) return;
-            _sims.RemoveAll(s => s.Owner == null);
+            foreach (var s in _sims.Where(x => x.Owner == null).ToList()) DropSim(s); // its owner deleted
             if (_sims.Count == 0) { WetChanged(); return; }
             if (FluidSet.Paused) return;
             var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -100,7 +100,7 @@ namespace StudioEX.Bridge.Api
             foreach (var s in _sims.ToList())
             {
                 Emit(s, frame);
-                if (s.N == 0 && s.Pours.Count == 0) { _sims.Remove(s); continue; }
+                if (s.N == 0 && s.Pours.Count == 0) { DropSim(s); continue; }
                 var w0 = System.Diagnostics.Stopwatch.StartNew();
                 var col = Colliders(s);
                 _colMs = Mathf.Lerp(_colMs, (float)w0.Elapsed.TotalMilliseconds, 0.2f);
@@ -114,6 +114,14 @@ namespace StudioEX.Bridge.Api
             }
             _fluidMs = Mathf.Lerp(_fluidMs, (float)watch.Elapsed.TotalMilliseconds, 0.2f);
             _fluidVer++;
+            if (_sims.Count == 0) WetChanged(); // the last of it gone
+        }
+
+        private static void DropSim(FluidSim s)
+        {
+            if (s.Mesh != null) Destroy(s.Mesh);
+            s.Mesh = null;
+            _sims.Remove(s);
         }
 
         private const float PourSpeed = 0.6f;
@@ -513,12 +521,15 @@ namespace StudioEX.Bridge.Api
         {
             if (!FluidSet.Wets || Time.time < s.NextWet || s.N == 0) return;
             s.NextWet = Time.time + 0.25f;
+            // its liquid deleted meanwhile: nothing painted (it would make wetness of a liquid that isn't there)
+            var cs = ShapeOf(s.Owner, false);
+            if (cs == null || !cs.WetLayers.Any(l => l.Id == s.Layer)) return;
             int done = 0;
             for (int k = 0; k < 24 && done < 6; k++)
             {
                 int i = UnityEngine.Random.Range(0, s.N);
                 int pi = s.Hit[i];
-                if (pi < 0 || pi >= c.Parts.Count) continue;
+                if (pi < 0 || pi >= c.Parts.Count || !Live(c.Parts[pi])) continue; // (a part read again since: not that one's data)
                 try { PaintWetTex(c.Parts[pi], s.Layer, s.X[i], FluidSet.Size * 3f, 0.25f, false, false); done++; }
                 catch { /* a part gone meanwhile */ }
             }
@@ -535,7 +546,11 @@ namespace StudioEX.Bridge.Api
         internal static void FluidDraw(CommandBuffer cb, Camera cam, Shader fluid, WetLights lights)
         {
             if (_sims.Count == 0 || fluid == null) return;
-            if (_fluidMat == null || _fluidMat.shader != fluid) _fluidMat = new Material(fluid) { hideFlags = HideFlags.HideAndDontSave };
+            if (_fluidMat == null || _fluidMat.shader != fluid)
+            {
+                if (_fluidMat != null) Destroy(_fluidMat);
+                _fluidMat = new Material(fluid) { hideFlags = HideFlags.HideAndDontSave };
+            }
             var m = _fluidMat;
             int depth = Shader.PropertyToID("_KfFluidDepthRT"), depth2 = Shader.PropertyToID("_KfFluidDepth2"), thick = Shader.PropertyToID("_KfFluidThickRT"), thick2 = Shader.PropertyToID("_KfFluidThick2"), scene = Shader.PropertyToID("_KfFluidScene");
             var proj = GL.GetGPUProjectionMatrix(cam.projectionMatrix, true);
@@ -643,6 +658,12 @@ namespace StudioEX.Bridge.Api
             _sims.Clear();
         }
 
+        /// <summary>One liquid's flowing liquid on an owner gone (the liquid was deleted).</summary>
+        private static void ClearFluid(Component owner, int layer)
+        {
+            foreach (var s in _sims.Where(x => x.Owner == owner && x.Layer == layer).ToList()) DropSim(s);
+        }
+
         // ------------------------------------------------------------------ the command
 
         /// <summary>
@@ -660,8 +681,8 @@ namespace StudioEX.Bridge.Api
                         var cs = ShapeOf(owner, true);
                         var layer = ActiveWet(cs, true);
                         var s = SimOf(owner, layer.Id);
-                        var at = V3(a.GetList("at"));
-                        var dir = a.Has("dir") ? V3(a.GetList("dir")).normalized : Vector3.down;
+                        var at = V3(a, "at");
+                        var dir = a.Has("dir") ? V3(a, "dir").normalized : Vector3.down;
                         s.Pours.Add(new Pour { At = at, Dir = dir, Until = Time.time + FluidSet.Seconds });
                         WetChanged();
                         break;
@@ -670,7 +691,7 @@ namespace StudioEX.Bridge.Api
                     if (a.Has("id"))
                     {
                         var owner = ChaOf(a);
-                        foreach (var s in _sims.Where(x => x.Owner == owner).ToList()) { if (s.Mesh != null) Destroy(s.Mesh); _sims.Remove(s); }
+                        foreach (var s in _sims.Where(x => x.Owner == owner).ToList()) DropSim(s);
                     }
                     else ClearFluid();
                     WetChanged();

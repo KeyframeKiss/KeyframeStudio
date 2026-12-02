@@ -14,7 +14,7 @@ interface CharaState {
   clothes: (Named & { slot: number; label: string; state: number; present: boolean })[];
   accessories: (Named & { slot: number; parent: string; visible: boolean })[];
 }
-/** An outfit card (UserData/coordinate). */
+/** An outfit card (in UserData/coordinate). */
 interface OutfitCard {
   path: string;
   name: string;
@@ -24,9 +24,13 @@ interface OutfitCard {
 const canThumb = !!window.studioEx?.isElectron;
 const cardImg = (path: string) => (canThumb ? `sximg://thumb/?p=${encodeURIComponent(path)}` : null);
 
-/** Every outfit card, to pick one by its picture (search by name or folder). */
+/** How many outfit cards the picker shows at first, and how many more each "Show more" adds. */
+const PAGE = 120;
+
+/** Every outfit card, to pick one by its picture (search by name or folder; a big library a page at a time). */
 function OutfitPicker({ cards, onPick, onClose }: { cards: OutfitCard[] | null; onPick: (c: OutfitCard) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
+  const [limit, setLimit] = useState(PAGE);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -39,7 +43,17 @@ function OutfitPicker({ cards, onPick, onClose }: { cards: OutfitCard[] | null; 
       <div className="dialog mo-pose-picker" onClick={(e) => e.stopPropagation()}>
         <div className="mo-picker-head">
           <h2>Put on an outfit</h2>
-          <input className="input" autoFocus placeholder="Search outfits…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input
+            className="input"
+            autoFocus
+            aria-label="Search outfits"
+            placeholder="Search outfits…"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setLimit(PAGE);
+            }}
+          />
           <button className="btn" onClick={onClose}>
             Close
           </button>
@@ -47,7 +61,7 @@ function OutfitPicker({ cards, onPick, onClose }: { cards: OutfitCard[] | null; 
         <div className="mo-pose-grid outfit-grid">
           {!cards && <div className="empty">Loading outfits…</div>}
           {cards && !list.length && <div className="empty">{cards.length ? `No outfits match “${q}”.` : 'No outfit cards yet — save one below, or make them in the character maker.'}</div>}
-          {list.map((c) => {
+          {list.slice(0, limit).map((c) => {
             const img = cardImg(c.path);
             return (
               <div {...pressable} key={c.path} className="mo-pose" onClick={() => onPick(c)} title={`${c.name}${c.folder ? `\n${c.folder}` : ''}\nClick to put it on`}>
@@ -56,6 +70,11 @@ function OutfitPicker({ cards, onPick, onClose }: { cards: OutfitCard[] | null; 
               </div>
             );
           })}
+          {list.length > limit && (
+            <button className="btn solid outfit-more" onClick={() => setLimit((n) => n + PAGE)}>
+              Show more ({list.length - limit} left)
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -193,7 +212,7 @@ export function OutfitPanel() {
       <div className="section">
         <h3>
           Outfits
-          <Help text="Outfits are Koikatsu's own outfit cards (UserData/coordinate): the clothes and accessories, with what mods keep on the outfit. Saving here also keeps which accessories are hidden and what's half off, and puts that back with the card. Put a card on the selected characters and the outfit they're wearing now changes. Cards made here open in the character maker too." />
+          <Help text="Outfits are Koikatsu's own outfit cards, kept in the game's outfit folder: the clothes and accessories, with what mods keep on the outfit. Saving here also keeps which accessories are hidden and what's half off, and puts that back with the card. Put a card on the selected characters and the outfit they're wearing now changes. Cards made here open in the character maker too." />
         </h3>
         {recent.length > 0 && (
           <div className="outfit-recent">
@@ -212,7 +231,7 @@ export function OutfitPanel() {
           Choose an outfit…
         </button>
         <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-          <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Save this outfit as…" value={saveName} onChange={(e) => setSaveName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+          <input className="input" style={{ flex: 1, minWidth: 0 }} aria-label="Save this outfit as" placeholder="Save this outfit as…" value={saveName} onChange={(e) => setSaveName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
           <button className="btn primary" disabled={!saveName.trim()} onClick={save} title="Save what this character wears as an outfit card (with a picture from Studio's view)">
             Save
           </button>
@@ -251,7 +270,7 @@ export function OutfitPanel() {
             </button>
           )}
         </h3>
-        <input className="input" placeholder="Find an accessory…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: '100%', marginBottom: 6 }} />
+        <input className="input" aria-label="Find an accessory" placeholder="Find an accessory…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: '100%', marginBottom: 6 }} />
         {groups.map(([area, items]) => {
           const anyOn = items.some((a) => a.visible);
           // many accessories: each area folds to one line ("8 of 10 shown") until opened

@@ -55,6 +55,75 @@ const CLOTHES = ['Top', 'Bottom', 'Bra', 'Underwear', 'Gloves', 'Pantyhose', 'So
 const STATES = ['On', 'Half off', 'Half off (2)', 'Off'];
 const OUTFITS = ['School uniform', 'Going home', 'PE', 'Swimsuit', 'Club', 'Casual', 'Sleeping'];
 
+/** How undo works with the brush on: the same words on Sculpt and Wet. */
+export const UNDO_KEYS = 'Undo and redo: Z and Y in Studio’s window while it’s on (Ctrl+Z there is Studio’s own), Ctrl+Z and Ctrl+Y here.';
+/** The end of a confirmation for something that can be undone. */
+export const UNDOABLE = 'Ctrl+Z here undoes this (so does Z in Studio’s window while the brush is on).';
+
+/**
+ * A slider (or colour picker) dragged against the bridge: every step of one drag carries the same drag id (one undo
+ * step), the control shows the value as dragged, and only the answer to the drag's last step is applied — an older
+ * answer arriving late would otherwise jump the control back mid-drag. `every` (ms) sends at most that often (the
+ * last value always goes). Call `end` when the drag is over.
+ */
+export function useLiveDrag(onState: (s: unknown) => void) {
+  const key = useRef<string | null>(null);
+  const seq = useRef(0);
+  const stash = useRef<{ n: number; ok: boolean; s: unknown } | null>(null);
+  const timer = useRef<number | null>(null);
+  const queued = useRef<(() => void) | null>(null);
+  const [live, setLive] = useState<{ name: string; v: unknown } | null>(null);
+  const answer = (n: number, ok: boolean, s: unknown) => {
+    if (n !== seq.current) return; // a newer step is on its way
+    if (key.current) stash.current = { n, ok, s }; // still dragging: kept for the end
+    else {
+      if (ok) onState(s);
+      setLive(null);
+    }
+  };
+  const step = (name: string, v: unknown, send: (drag: string) => Promise<unknown>, every = 0) => {
+    if (!key.current) key.current = `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const k = key.current;
+    setLive({ name, v });
+    const go = () => {
+      const n = ++seq.current;
+      send(k).then(
+        (s) => answer(n, true, s),
+        (e) => {
+          toast(String((e as Error)?.message ?? e), 'error');
+          answer(n, false, null);
+        },
+      );
+    };
+    if (!every) return go();
+    queued.current = go;
+    if (timer.current == null)
+      timer.current = window.setTimeout(() => {
+        timer.current = null;
+        const q = queued.current;
+        queued.current = null;
+        q?.();
+      }, every);
+  };
+  const end = () => {
+    if (timer.current != null) window.clearTimeout(timer.current);
+    timer.current = null;
+    const q = queued.current;
+    queued.current = null;
+    q?.();
+    key.current = null;
+    const st = stash.current;
+    stash.current = null;
+    if (st && st.n === seq.current) {
+      if (st.ok) onState(st.s);
+      setLive(null);
+    }
+  };
+  /** what the control shows: the dragged value while this one is being dragged */
+  const value = <T,>(name: string, v: T): T => (live && live.name === name ? (live.v as T) : v);
+  return { step, end, value };
+}
+
 /** The joints a layer can follow (no fingers or toes: the body's big joints). */
 const DRIVER_JOINTS = JOINTS.filter((j) => !/thumb|index|middle|ring|little|toes/.test(j.name));
 
@@ -65,7 +134,7 @@ const DRIVER_JOINTS = JOINTS.filter((j) => !/thumb|index|middle|ring|little|toes
 export function SculptLayers({ id, layers, active, onState, isChara = true }: { id: number; layers: SculptLayer[]; active: number; onState: (s: unknown) => void; isChara?: boolean }) {
   const [prompt, setPrompt] = useState<PromptState | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const dragKey = useRef<string | null>(null);
+  const lv = useLiveDrag(onState);
 
   const op = async (args: Record<string, unknown>) => {
     try {
@@ -89,6 +158,12 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
     if (!cur) return;
     if (patch === null) return void op({ op: 'driver', layer: cur.id, driver: null });
     void op({ op: 'driver', layer: cur.id, driver: patch, ...extra });
+  };
+  /** From / To dragged: one undo step per drag */
+  const dragDriver = (field: 'from' | 'to', v: number) => {
+    if (!cur) return;
+    const layer = cur.id;
+    lv.step(field, v, (drag) => bridge.request('shape.layer', { id, op: 'driver', layer, driver: { [field]: v }, drag }));
   };
   const pickJoint = (name: string, kind: DriverKind = driver?.kind === 'move' ? 'move' : 'turn') => {
     const d = JOINT_BY_NAME[name];
@@ -179,17 +254,17 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
           </div>
           <NumRow
             label="Weight"
-            value={Math.round(cur.weight * 100)}
+            value={lv.value('weight', Math.round(cur.weight * 100))}
             min={0}
             max={100}
             step={1}
             digits={0}
             unit="%"
             onChange={(v) => {
-              if (!dragKey.current) dragKey.current = `sw-${Date.now()}`;
-              void op({ op: 'set', layer: cur.id, weight: v / 100, drag: dragKey.current });
+              const layer = cur.id;
+              lv.step('weight', v, (drag) => bridge.request('shape.layer', { id, op: 'set', layer, weight: v / 100, drag }));
             }}
-            onCommit={() => (dragKey.current = null)}
+            onCommit={lv.end}
           />
 
           {/* ---- following a joint (characters only) */}
@@ -296,7 +371,7 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
                 )}
                 <NumRow
                   label="From"
-                  value={driver.from}
+                  value={lv.value('from', driver.from)}
                   min={range.min}
                   max={range.max}
                   step={range.step}
@@ -309,11 +384,12 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
                       </button>
                     </span>
                   }
-                  onChange={(v) => setDriver({ from: v })}
+                  onChange={(v) => dragDriver('from', v)}
+                  onCommit={lv.end}
                 />
                 <NumRow
                   label="To"
-                  value={driver.to}
+                  value={lv.value('to', driver.to)}
                   min={range.min}
                   max={range.max}
                   step={range.step}
@@ -326,7 +402,8 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
                       </button>
                     </span>
                   }
-                  onChange={(v) => setDriver({ to: v })}
+                  onChange={(v) => dragDriver('to', v)}
+                  onCommit={lv.end}
                 />
                 <div className="sculpt-switches">
                   <SwitchCard on={driver.smooth} label="Ease" help="Ease in and out between From and To, instead of a straight line." onChange={(v) => setDriver({ smooth: v })} />
@@ -362,7 +439,7 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
               label: 'Delete',
               danger: true,
               action: async () => {
-                if (await ask(`Delete the layer \u201c${cur.name}\u201d?\n\nIts sculpting goes with it. Ctrl+Z undoes this.`)) void op({ op: 'delete', layer: cur.id });
+                if (await ask(`Delete the layer \u201c${cur.name}\u201d?\n\nIts sculpting goes with it. ${UNDOABLE}`)) void op({ op: 'delete', layer: cur.id });
               },
             },
           ]}

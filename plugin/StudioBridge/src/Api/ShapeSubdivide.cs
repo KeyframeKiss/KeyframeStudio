@@ -29,7 +29,11 @@ namespace StudioEX.Bridge.Api
         private static Subdivided SubdividedOf(Mesh game, int level, bool smooth)
         {
             string key = game.GetInstanceID() + (smooth ? "s" : "f");
-            if (!SubCache.TryGetValue(key, out var s) || s.Levels[0] == null) SubCache[key] = s = new Subdivided { Levels = { game } };
+            if (!SubCache.TryGetValue(key, out var s) || s.Levels[0] == null)
+            {
+                if (s != null) DropSub(s);
+                SubCache[key] = s = new Subdivided { Levels = { game } };
+            }
             while (s.Levels.Count <= level)
             {
                 var from = s.Levels[s.Levels.Count - 1];
@@ -38,6 +42,28 @@ namespace StudioEX.Bridge.Api
                 s.Parents.Add(parents);
             }
             return s;
+        }
+
+        /// <summary>A cache entry's finer meshes destroyed (the game's own is the game's), unless a part still shows one.</summary>
+        private static void DropSub(Subdivided s)
+        {
+            for (int k = 1; k < s.Levels.Count; k++)
+            {
+                var m = s.Levels[k];
+                if (m != null && !Parts.Values.Any(p => p.Original == m)) Destroy(m);
+            }
+            s.Levels.Clear();
+            s.Parents.Clear();
+        }
+
+        /// <summary>The finer meshes of game meshes that are gone (a character's, an item's), destroyed.</summary>
+        private static void PruneSubCache()
+        {
+            foreach (var kv in SubCache.Where(kv => kv.Value.Levels.Count == 0 || kv.Value.Levels[0] == null).ToList())
+            {
+                DropSub(kv.Value);
+                SubCache.Remove(kv.Key);
+            }
         }
 
         /// <summary>How many points a level would have (without building it): each edge adds one.</summary>
@@ -217,70 +243,138 @@ namespace StudioEX.Bridge.Api
             if (level == fromLevel && (level == 0 || smooth == fromSmooth)) return new Dictionary<string, object> { { "points", p.Base.Length } };
             if (level > 0 && PointsAt(game, level) > MaxPoints * 1.05f) throw new BridgeException("Too many points for one level more: Koikatsu's Unity holds at most 65,000 in a mesh");
             var before = Snap(owner);
-            int wetFrom = -1;
-            var chainTo = level > 0 ? SubdividedOf(game, level, smooth) : null;
-            if (d != null)
-            {
-                // the sculpting, from its level to the new one (a change of smoothing goes down to the game's points and up again)
-                var chainFrom = fromLevel > 0 ? SubdividedOf(game, fromLevel, fromSmooth) : null;
-                int down = smooth == fromSmooth ? Math.Min(level, fromLevel) : 0;
-                int baseCount = down == 0 ? game.vertexCount : (chainTo ?? chainFrom).Levels[down].vertexCount;
-                foreach (var map in new[] { d.Delta, d.Follow })
-                    foreach (var k in map.Keys.ToList())
-                    {
-                        var arr = map[k];
-                        if (arr.Length > baseCount) Array.Resize(ref arr, baseCount);
-                        for (int s = down; s < level; s++) arr = Extend(arr, chainTo.Parents[s]);
-                        map[k] = arr;
-                    }
-                foreach (var mid in d.Masks.Keys.ToList())
-                {
-                    // the masks the same way (a new point: its edge's ends' average)
-                    var mk = d.Masks[mid];
-                    if (mk == null) { d.Masks.Remove(mid); continue; }
-                    if (mk.Length > baseCount) Array.Resize(ref mk, baseCount);
-                    for (int s = down; s < level; s++)
-                    {
-                        var par = chainTo.Parents[s];
-                        var o = new float[mk.Length + par.Length];
-                        Array.Copy(mk, o, mk.Length);
-                        for (int k2 = 0; k2 < par.Length; k2++) o[mk.Length + k2] = (mk[par[k2][0]] + mk[par[k2][1]]) * 0.5f;
-                        mk = o;
-                    }
-                    d.Masks[mid] = mk;
-                }
-                d.MaskStamp = d.TintStamp = -1;
-                // wetness: per point from before, made a texture first (moved to the new layout once the part is read again)
-                if (p.Data == d) UpgradeOldWet(p, d);
-                else { d.WetsOld.Clear(); d.Wets.Clear(); }
-                wetFrom = down;
-                var hidden = new HashSet<int>();
-                foreach (int h in d.Hidden)
-                {
-                    int f = h;
-                    for (int s = fromLevel; s > down; s--) f /= 4;
-                    var fs = new List<int> { f };
-                    for (int s = down; s < level; s++) fs = fs.SelectMany(x => new[] { 4 * x, 4 * x + 1, 4 * x + 2, 4 * x + 3 }).ToList();
-                    foreach (int x in fs) hidden.Add(x);
-                }
-                d.Hidden = hidden;
-                d.NormalD.Clear();
-            }
-            else cs.Data[key] = d = new PartData();
-            d.Subdiv = level;
-            d.SubSmooth = smooth;
-            d.Vertices = level > 0 ? chainTo.Levels[level].vertexCount : game.vertexCount;
+            var chainTo = level > 0 ? SubdividedOf(game, level, smooth) : null; // (too many points: refused before anything changes)
+            // the sculpting, from its level to the new one; data that isn't this mesh's (another point count) can't come along
+            if (d == null || !Relevel(cs, key, d, game, kind, level, smooth))
+                cs.Data[key] = d = new PartData { Subdiv = level, SubSmooth = smooth, Vertices = level > 0 ? chainTo.Levels[level].vertexCount : game.vertexCount };
             // the part is read again, at its new level
             Drop(p);
-            Parts.Remove(r);
+            Forget(p);
             Followers.Clear();
             var q = PartOf(owner, r);
-            if (wetFrom >= 0) ResampleWet(p, q, d, fromLevel, level, wetFrom);
             Build(q);
             if (level == 0 && !d.Any() && !d.AnyMask() && !d.AnyWet()) cs.Data.Remove(key);
             Push(owner, before, level > fromLevel ? "Subdivide a part" : "Fewer points");
             Changed(owner);
+            WetChanged();
             return new Dictionary<string, object> { { "points", q.Base.Length } };
+        }
+
+        /// <summary>
+        /// A part's sculpting taken from its level of subdivision (and smoothing) to another — a change of smoothing goes
+        /// down to the game's points and up again: offsets and masks (a new point takes its edge's ends' average; going
+        /// down, the finer points go), hidden faces and drips (a face's four, or the face it came from), and wetness (into
+        /// the new level's layout). game: the game's own mesh; kind: the part's (its wetness layout). False: the data
+        /// isn't this mesh's (its point count differs), and is left as it was.
+        /// </summary>
+        private static bool Relevel(CharaShape cs, string key, PartData d, Mesh game, string kind, int level, bool smooth)
+        {
+            int fromLevel = d.Subdiv;
+            bool fromSmooth = d.SubSmooth;
+            var chainFrom = fromLevel > 0 ? SubdividedOf(game, fromLevel, fromSmooth) : null;
+            var fromMesh = chainFrom != null ? chainFrom.Levels[fromLevel] : game;
+            if (d.Vertices != fromMesh.vertexCount) return false;
+            if (level == fromLevel && (level == 0 || smooth == fromSmooth)) return true;
+            var chainTo = level > 0 ? SubdividedOf(game, level, smooth) : null;
+            var toMesh = chainTo != null ? chainTo.Levels[level] : game;
+            int down = smooth == fromSmooth ? Math.Min(level, fromLevel) : 0;
+            int baseCount = down == 0 ? game.vertexCount : (chainTo ?? chainFrom).Levels[down].vertexCount;
+            // wetness: per point from before made a texture first, in the old level's layout
+            WetLayout wetFrom = null;
+            Vector3[] FB = null;
+            int[] FT = null;
+            if (d.Wets.Count > 0 || d.WetsOld.Count > 0)
+            {
+                FB = fromMesh.vertices;
+                FT = fromMesh.triangles;
+                wetFrom = MakeLayout(FB, FT, WetBudget(kind));
+                UpgradeOldWet(wetFrom, FT, FB.Length, d);
+            }
+            foreach (var map in new[] { d.Delta, d.Follow })
+                foreach (var k in map.Keys.ToList())
+                {
+                    var arr = map[k];
+                    if (arr.Length > baseCount) Array.Resize(ref arr, baseCount);
+                    for (int s = down; s < level; s++) arr = Extend(arr, chainTo.Parents[s]);
+                    map[k] = arr;
+                }
+            foreach (var mid in d.Masks.Keys.ToList())
+            {
+                // the masks the same way
+                var mk = d.Masks[mid];
+                if (mk == null) { d.Masks.Remove(mid); continue; }
+                if (mk.Length > baseCount) Array.Resize(ref mk, baseCount);
+                for (int s = down; s < level; s++)
+                {
+                    var par = chainTo.Parents[s];
+                    var o = new float[mk.Length + par.Length];
+                    Array.Copy(mk, o, mk.Length);
+                    for (int k2 = 0; k2 < par.Length; k2++) o[mk.Length + k2] = (mk[par[k2][0]] + mk[par[k2][1]]) * 0.5f;
+                    mk = o;
+                }
+                d.Masks[mid] = mk;
+            }
+            d.MaskStamp = d.TintStamp = -1;
+            // each level splits face f into 4f … 4f+3 (see Split): a hidden face's four, or the one it came from
+            var hidden = new HashSet<int>();
+            foreach (int h in d.Hidden)
+            {
+                int f = h;
+                for (int s = fromLevel; s > down; s--) f /= 4;
+                var fs = new List<int> { f };
+                for (int s = down; s < level; s++) fs = fs.SelectMany(x => new[] { 4 * x, 4 * x + 1, 4 * x + 2, 4 * x + 3 }).ToList();
+                foreach (int x in fs) hidden.Add(x);
+            }
+            d.Hidden = hidden;
+            // a drip: the face it starts on and where on it, down to the face that face came from, then up into the
+            // one of the four the spot is in
+            foreach (var dr in cs.Drips)
+            {
+                if (dr.Key != key || dr.Face < 0) continue;
+                int f = dr.Face;
+                var b = dr.Bary;
+                for (int s = fromLevel; s > down; s--) { b = ParentBary(f & 3, b); f >>= 2; }
+                for (int s = down; s < level; s++) f = f * 4 + ChildBary(ref b);
+                dr.Face = f;
+                dr.Bary = b;
+            }
+            d.NormalD.Clear();
+            d.Subdiv = level;
+            d.SubSmooth = smooth;
+            d.Vertices = toMesh.vertexCount;
+            if (wetFrom != null)
+            {
+                var TB = toMesh.vertices;
+                var TT = toMesh.triangles;
+                ResampleWet(wetFrom, FB, FT, MakeLayout(TB, TT, WetBudget(kind)), TB, TT, d, fromLevel, level, down);
+            }
+            return true;
+        }
+
+        // A face (a, b, c) split by Split into (a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca): a spot's shares of
+        // the face's corners as shares of the child's, and back.
+
+        /// <summary>Which of a face's four children a spot (its shares of a, b, c) is in; its shares become the child's.</summary>
+        private static int ChildBary(ref Vector3 b)
+        {
+            float u = b.x, v = b.y, w = b.z;
+            if (u >= 0.5f) { b = new Vector3(2 * u - 1, 2 * v, 2 * w); return 0; }
+            if (v >= 0.5f) { b = new Vector3(2 * u, 2 * v - 1, 2 * w); return 1; }
+            if (w >= 0.5f) { b = new Vector3(2 * u, 2 * v, 2 * w - 1); return 2; }
+            b = new Vector3(1 - 2 * w, 1 - 2 * u, 1 - 2 * v);
+            return 3;
+        }
+
+        /// <summary>A spot's shares of child c's corners as shares of its parent's.</summary>
+        private static Vector3 ParentBary(int c, Vector3 b)
+        {
+            switch (c)
+            {
+                case 0: return new Vector3((b.x + 1) * 0.5f, b.y * 0.5f, b.z * 0.5f);
+                case 1: return new Vector3(b.x * 0.5f, (b.y + 1) * 0.5f, b.z * 0.5f);
+                case 2: return new Vector3(b.x * 0.5f, b.y * 0.5f, (b.z + 1) * 0.5f);
+                default: return new Vector3((b.x + b.z) * 0.5f, (b.x + b.y) * 0.5f, (b.y + b.z) * 0.5f);
+            }
         }
     }
 }

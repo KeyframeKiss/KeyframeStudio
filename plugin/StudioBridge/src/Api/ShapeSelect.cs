@@ -43,6 +43,44 @@ namespace StudioEX.Bridge.Api
 
         private bool SelectBlocks => Set.Mode == "select" && (_boxing || _tf != null || _handleHot >= 0 || _hover != null || (!_simMouse.HasValue && ShiftKey));
 
+        /// <summary>The picked points' part is the one read now, of the one being sculpted (not read again since).</summary>
+        private bool SelLive => Live(_selPart) && _selPart.Cha == _cha;
+
+        /// <summary>
+        /// The picked points' part, made sure of: still the one read for its renderer, of the one being sculpted (read
+        /// again now if it's out of date — subdivided, reloaded — which drops the pick). Null: nothing picked.
+        /// </summary>
+        private Part SelPartNow()
+        {
+            var p = _selPart;
+            if (p == null) return null;
+            Part now = null;
+            if (p.Cha == _cha && p.Renderer != null)
+                try { now = PartOf(p.Cha, p.Renderer); }
+                catch { /* unreadable now */ }
+            if (now == p && _selPart == p) return p;
+            if (_selPart != null) { ClearSelection(); SendSelection(); }
+            return null;
+        }
+
+        /// <summary>Nothing picked (its part was read again, or another character is being sculpted).</summary>
+        private void ClearSelection()
+        {
+            _sel.Clear();
+            _selFaces.Clear();
+            _selPart = null;
+            _selW = null;
+        }
+
+        /// <summary>The one being sculpted: another one's pick (and a move of it) doesn't carry over.</summary>
+        private void SetCha(Component cha)
+        {
+            if (_cha == cha) return;
+            if (_tf != null) EndTransform(true);
+            if (_selPart != null) { ClearSelection(); SendSelection(); }
+            _cha = cha;
+        }
+
         // ------------------------------------------------------------------ picking
 
         private void Pick(Part p, IEnumerable<int> vertices, int how /* 0 replace, 1 add, -1 remove */)
@@ -207,7 +245,7 @@ namespace StudioEX.Bridge.Api
         {
             if (_tf != null && _tf.Axis >= 0)
             {
-                if (!Held) { EndTransform(true); return; }
+                if (!Held || !Live(_tf.Part)) { EndTransform(true); return; }
                 Vector3 move;
                 if (_tf.Axis >= 0 && _tf.Axis < 3)
                 {
@@ -263,12 +301,12 @@ namespace StudioEX.Bridge.Api
                 int how = ctrl ? -1 : shift ? 1 : 0;
                 if ((m - _boxFrom).magnitude < 4f)
                 {
-                    if (_pressAim != null && Set.Pick == "faces" && _pressAim.Face >= 0) { _cha = _pressAim.Part.Cha; PickFaces(_pressAim.Part, new[] { _pressAim.Face }, how); }
-                    else if (_pressAim != null && _pressAim.Vertex >= 0) { _cha = _pressAim.Part.Cha; Pick(_pressAim.Part, new[] { _pressAim.Vertex }, how); }
+                    if (_pressAim != null && Set.Pick == "faces" && _pressAim.Face >= 0) { SetCha(_pressAim.Part.Cha); PickFaces(_pressAim.Part, new[] { _pressAim.Face }, how); }
+                    else if (_pressAim != null && _pressAim.Vertex >= 0) { SetCha(_pressAim.Part.Cha); Pick(_pressAim.Part, new[] { _pressAim.Vertex }, how); }
                     else if (how == 0) { _sel.Clear(); _selFaces.Clear(); _selW = null; SendSelection(); }
                     return;
                 }
-                var p = _pressAim?.Part ?? _selPart ?? (Set.Part != null ? Parts.Values.FirstOrDefault(x => x.Cha == _cha && x.Renderer != null && PathOf(_cha, x.Renderer) == Set.Part) : null);
+                var p = _pressAim?.Part ?? (SelLive ? _selPart : null) ?? (Set.Part != null ? Parts.Values.FirstOrDefault(x => x.Cha == _cha && x.Renderer != null && PathOf(_cha, x.Renderer) == Set.Part) : null);
                 if (p == null) return;
                 Pose(p);
                 var rect = Rect.MinMaxRect(Mathf.Min(_boxFrom.x, m.x), Mathf.Min(_boxFrom.y, m.y), Mathf.Max(_boxFrom.x, m.x), Mathf.Max(_boxFrom.y, m.y));
@@ -339,8 +377,8 @@ namespace StudioEX.Bridge.Api
 
         private Transforming Start(string key)
         {
-            var p = _selPart;
-            if (p == null || _sel.Count == 0 || p.Renderer == null) throw new BridgeException("Pick some points first");
+            var p = SelPartNow();
+            if (p == null || _sel.Count == 0) throw new BridgeException("Pick some points first");
             var before = Snap(_cha);
             var layer = Target(_cha, out float scale, out string why) ?? throw new BridgeException(why);
             if (Set.Follow && p.Kind == "body") FollowersOf(p);
@@ -411,7 +449,8 @@ namespace StudioEX.Bridge.Api
         private object SelectCommand(Dictionary<string, object> a)
         {
             var cha = ChaOf(a);
-            if (_cha != cha) { _cha = cha; _sel.Clear(); _selPart = null; }
+            SetCha(cha);
+            if (_selPart != null && !SelLive) ClearSelection(); // its part was read again
             string op = a.GetString("op") ?? "";
             Part PartArg()
             {
@@ -425,7 +464,7 @@ namespace StudioEX.Bridge.Api
                     {
                         var p = PartArg();
                         Pose(p);
-                        var at = V3(a.GetList("at"));
+                        var at = V3(a, "at");
                         float r2 = Mathf.Pow(a.GetFloat("radius", 0.03f), 2);
                         if (Set.Pick == "faces")
                         {
@@ -481,10 +520,10 @@ namespace StudioEX.Bridge.Api
         {
             ChaOf(a);
             string key = a.GetString("drag") ?? "cmd-" + Time.frameCount;
-            if (_tf != null && _tf.Key != key) EndTransform(true);
+            if (_tf != null && (_tf.Key != key || !Live(_tf.Part))) EndTransform(true);
             if (_tf == null) _tf = Start(key);
             var t = _tf;
-            var move = a.Has("move") ? V3(a.GetList("move")) : Vector3.zero;
+            var move = a.Has("move") ? V3(a, "move") : Vector3.zero;
             Quaternion turn = Quaternion.identity;
             if (a.Has("turn") && a["turn"] is Dictionary<string, object> tu) turn = Quaternion.AngleAxis(tu.GetFloat("angle"), AxisDir(Mathf.Clamp(tu.GetInt("axis"), 0, 2)));
             float scale = a.Has("scale") ? a.GetFloat("scale") : 1f;
@@ -498,7 +537,8 @@ namespace StudioEX.Bridge.Api
         private object FacesCommand(Dictionary<string, object> a)
         {
             var cha = ChaOf(a);
-            var p = _selPart ?? throw new BridgeException("Pick some points first");
+            // (a pick of a part read again since, or of another character, isn't this part's)
+            var p = (cha == _cha ? SelPartNow() : null) ?? throw new BridgeException("Pick some points first");
             var before = Snap(cha);
             var cs = ShapeOf(cha, true);
             if (!cs.Data.TryGetValue(p.Key, out var d) || d.Vertices != p.Base.Length) cs.Data[p.Key] = d = new PartData { Vertices = p.Base.Length };

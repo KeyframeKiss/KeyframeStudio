@@ -47,6 +47,7 @@ namespace StudioEX.Bridge.Api
             {
                 case "add":
                     {
+                        if (cs.Masks.Count >= FileMasksMax) throw new BridgeException("That's the most masks a character can have (" + FileMasksMax + ")");
                         var ml = NewMask(cs, a.GetString("name"));
                         cs.MaskActive = ml.Id;
                         label = "New mask";

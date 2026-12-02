@@ -54,16 +54,21 @@ export function DragNumber(props: {
     props.onPreview?.(v, d.first);
     d.first = false;
   };
-  const onPointerUp = () => {
+  /**
+   * The end of a press: a click opens the box to type; a drag ends with onCommit — always once it previewed, even back
+   * at its start value (callers that opened something in onPreview, an undo step, close it there). A cancelled or
+   * lost pointer ends a drag the same way, without opening the box.
+   */
+  const endDrag = (click: boolean) => {
     const d = drag.current;
     drag.current = null;
     if (!d) return;
     if (!d.moved) {
-      setText(editText());
+      if (click) setText(editText());
       return;
     }
     setLive(null);
-    if (d.last !== d.v0) props.onCommit(d.last);
+    if (!d.first || d.last !== d.v0) props.onCommit(d.last);
   };
   const commitText = () => {
     if (text === null) return;
@@ -102,7 +107,9 @@ export function DragNumber(props: {
           aria-label={label}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
+          onPointerUp={() => endDrag(true)}
+          onPointerCancel={() => endDrag(false)}
+          onLostPointerCapture={() => endDrag(false)}
           onKeyDown={(e) => {
             if (props.disabled) return;
             if (e.key === 'Enter') setText(editText());
@@ -156,6 +163,13 @@ export function RangeNumber(props: {
     props.onChange(v);
     props.onCommit?.(v);
   };
+  // the track: "done" only after it actually moved (not a Tab into it, not a click that changed nothing)
+  const moved = useRef(false);
+  const trackDone = (e: React.SyntheticEvent<HTMLInputElement>) => {
+    if (!moved.current) return;
+    moved.current = false;
+    props.onCommit?.(Number(e.currentTarget.value));
+  };
   return (
     <div className={`rangenum ${props.disabled ? 'disabled' : ''}`} onDoubleClick={props.onDoubleClick}>
       <input
@@ -167,9 +181,14 @@ export function RangeNumber(props: {
         disabled={props.disabled}
         aria-label={props.label}
         title={props.title}
-        onChange={(e) => props.onChange(Number(e.target.value))}
-        onPointerUp={(e) => props.onCommit?.(Number((e.target as HTMLInputElement).value))}
-        onKeyUp={(e) => props.onCommit?.(Number((e.target as HTMLInputElement).value))}
+        onChange={(e) => {
+          moved.current = true;
+          props.onChange(Number(e.target.value));
+        }}
+        onPointerUp={trackDone}
+        onPointerCancel={trackDone}
+        onKeyUp={trackDone}
+        onBlur={trackDone}
       />
       <DragNumber
         value={value}

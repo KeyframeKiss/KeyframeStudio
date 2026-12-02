@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FLUID_TRIAL } from '../features';
 import { openLibrary, setWorkspace, showTab, type LibraryPage, type Workspace } from '../state/store';
 
 export const ISSUES = 'https://github.com/KeyframeKiss/KeyframeStudio/issues/new/choose';
@@ -360,7 +361,7 @@ export const TOPICS: Topic[] = [
         <ul>
           <li>Click a pose to apply it. <K>Ctrl</K>+click two poses to compare them side by side.</li>
           <li><b>⇋ Mirror pose</b> (<K>M</K>) swaps left and right. <b>Copy pose from…</b> takes another character's pose.</li>
-          <li>Type a name and press <b>Save pose</b>. Poses are Studio's own files, in <code>UserData/studio/pose</code>.</li>
+          <li>Type a name and press <b>Save pose</b>. Poses are Studio's own files, in <code>UserData\studio\pose</code>.</li>
           <li>Search by name or tag, sort, star favourites, filter by body type and folder. Right-click a pose for tags and its picture.</li>
         </ul>
         <h4>Animations</h4>
@@ -391,7 +392,8 @@ export const TOPICS: Topic[] = [
             <b>Let the animation play</b> lets go again.
           </li>
           <li>
-            Each limb is posed by its <b>Joints</b> or by a <b>Target</b> (IK). Switch it on the figure; the key button keys that limb.
+            Each limb is posed by its <b>Joints</b> or by a <b>Target</b> (IK). Pick one of its joints and switch it in the pose editor's title
+            bar, beside the joint's name; the key button keys that limb.
           </li>
         </ul>
         <h4>The pose editor</h4>
@@ -476,7 +478,7 @@ export const TOPICS: Topic[] = [
             strength.
           </li>
         </ul>
-        <p>Face edits are saved with the scene. Saved faces and expressions are in <code>UserData/StudioEX/faces</code> and <code>expressions</code>.</p>
+        <p>Face edits are saved with the scene. Saved faces and expressions are in <code>UserData\StudioEX\faces</code> and <code>expressions</code>.</p>
       </>
     ),
   },
@@ -490,7 +492,7 @@ export const TOPICS: Topic[] = [
       <ul>
         <li>Each piece of clothing can be on, half off (two states) or off. <b>All on</b> and <b>All off</b> do the lot.</li>
         <li>
-          <b>Save this outfit as…</b> saves a Koikatsu outfit card in <code>UserData/coordinate</code>, with hidden accessories and half-off
+          <b>Save this outfit as…</b> saves a Koikatsu outfit card in <code>UserData\coordinate</code>, with hidden accessories and half-off
           states, and the clothes' sculpting. It opens in the character maker too.
         </li>
         <li><b>Choose an outfit…</b> puts a saved outfit on.</li>
@@ -527,7 +529,8 @@ export const TOPICS: Topic[] = [
       <>
         <p>
           Turn on <b>Sculpting</b> at the top of the page, then work in Studio's window: the brush follows the mouse there. Drag off the
-          character to move the camera as usual. <K>Z</K> and <K>Y</K> undo and redo while you sculpt.
+          character to move the camera as usual. While it's on, <K>Z</K> and <K>Y</K> undo and redo in Studio's window (<K>Ctrl</K>+<K>Z</K>
+          there is Studio's own); in Keyframe Studio it's <K>Ctrl</K>+<K>Z</K> and <K>Ctrl</K>+<K>Y</K>.
         </p>
         <h4>Brush</h4>
         <ul>
@@ -558,7 +561,10 @@ export const TOPICS: Topic[] = [
         </p>
         <h4>Parts and sharing</h4>
         <ul>
-          <li>Pick a part on the left to work on it alone; double-click to bring it into view. A part can be subdivided for finer detail.</li>
+          <li>
+            Pick a part on the left to work on it alone; double-click to bring it into view. <b>More points</b> gives the picked part a finer
+            surface for detail.
+          </li>
           <li>
             <b>Save as preset</b> keeps the sculpting as a file to put on other characters; it can also be copied straight to another character.
           </li>
@@ -599,7 +605,8 @@ export const TOPICS: Topic[] = [
         <ul>
           <li>
             <b>Wet</b> paints it on, <b>Dry</b> takes it off, <b>Soften</b> blends the edges (<K>Shift</K>: the opposite, <K>Ctrl</K>:
-            soften). <K>[</K> <K>]</K> change the size, <K>Z</K> and <K>Y</K> undo and redo.
+            soften). <K>[</K> <K>]</K> change the size. While it's on, <K>Z</K> and <K>Y</K> undo and redo in Studio's window; in Keyframe
+            Studio it's <K>Ctrl</K>+<K>Z</K> and <K>Ctrl</K>+<K>Y</K>.
           </li>
           <li>Pick a part on the left to paint it alone, <b>Cover</b> one part, or <b>Dry off all</b>.</li>
         </ul>
@@ -623,8 +630,8 @@ export const TOPICS: Topic[] = [
             starts. <b>Start again here</b> restarts them all at the playhead. <b>Run</b> (◆ keys it) scales how far they've got.
           </li>
         </ul>
-        <h4>Flowing liquid (a trial)</h4>
-        <ul>
+        {FLUID_TRIAL && <h4>Flowing liquid (a trial)</h4>}
+        {FLUID_TRIAL && <ul>
           <li>
             Pick the <b>Pour</b> brush and click on the character: the picked liquid pours onto that spot and runs over the body and
             clothes as they're posed, clings, drips off and pools on the floor, in the liquid's own look.
@@ -635,7 +642,7 @@ export const TOPICS: Topic[] = [
             liquid (Ctrl+Z takes that off with the pour).
           </li>
           <li>It runs live in Studio's view. It isn't on the timeline yet and isn't saved with the scene.</li>
-        </ul>
+        </ul>}
         <h4>The game's own liquid</h4>
         <p>
           Also on the Wet page (for characters): Koikatsu's built-in liquid on the face, chest, stomach, back and buttocks, at none, some or
@@ -661,7 +668,7 @@ export const TOPICS: Topic[] = [
           <li>Click a look to apply it. <K>Ctrl Z</K> undoes it.</li>
           <li>To save, type a name in <b>Save current look as…</b> and press <b>Save</b>. It takes a picture of the current view.</li>
         </ol>
-        <p>Right-click a look to retake its picture, tag it, overwrite it or delete it. Looks are kept in <code>UserData/StudioEX/looks</code>.</p>
+        <p>Right-click a look to retake its picture, tag it, overwrite it or delete it. Looks are kept in <code>UserData\StudioEX\looks</code>.</p>
       </>
     ),
   },
@@ -686,7 +693,7 @@ export const TOPICS: Topic[] = [
           <li>
             <b>Grading</b>: curves (click the line to add a point, double-click one to remove it), colour by colour, split toning and film.
           </li>
-          <li>LUTs: put .cube or PNG files in <code>UserData/StudioEX/luts</code>. Two can be used, one after the other or mixed.</li>
+          <li>LUTs: put .cube or PNG files in <code>UserData\StudioEX\luts</code>. Two can be used, one after the other or mixed.</li>
           <li><b>Scopes</b>: histogram, waveform, parade and vectorscope of Studio's view.</li>
           <li>◆ beside a value adds a timeline track for it.</li>
           <li><b>Save as a look…</b> keeps the whole thing as a saved look.</li>
@@ -721,7 +728,7 @@ export const TOPICS: Topic[] = [
             them with Studio's handles.
           </li>
         </ul>
-        <p>All of it is saved with the scene. Rigs are kept in <code>UserData/StudioEX/light-rigs</code>.</p>
+        <p>All of it is saved with the scene. Rigs are kept in <code>UserData\StudioEX\light-rigs</code>.</p>
       </>
     ),
   },
@@ -791,7 +798,7 @@ export const TOPICS: Topic[] = [
     body: (
       <>
         <ol>
-          <li><b>+ Add a WAV…</b> copies a file into <code>UserData/audio</code> and places it at the playhead.</li>
+          <li><b>+ Add a WAV…</b> copies a file into <code>UserData\audio</code> and places it at the playhead.</li>
           <li>Set where it starts, fades and trims, then its volume, balance and speed.</li>
           <li><K>Space</K> plays it with the animation. <b>Mute while animating</b> keeps it quiet while you work; renders still include it.</li>
         </ol>
@@ -905,12 +912,14 @@ export const TOPICS: Topic[] = [
           <li><b>Blur pictures</b> blurs the thumbnails, for example while sharing your screen.</li>
           <li>
             <b>Move or share</b> packs the open scene with its audio, poses and motion clips into one zip, and imports such a zip on another PC.{' '}
-            <b>Back up my library</b> zips your looks, rigs, clips, faces, outfits, templates and translations.
+            <b>Back up my library</b> zips everything in <code>UserData\StudioEX</code> (looks, rigs, LUTs, clips, faces, expressions,
+            templates, sculpt presets, liquid looks) and your translations. Outfit cards and poses are the game's own files (
+            <code>UserData\coordinate</code>, <code>UserData\studio\pose</code>) and aren't in it.
           </li>
         </ul>
         <h4>Characters</h4>
         <p>
-          Character cards from <code>UserData/chara</code>. <b>Add</b> (or double-click) puts one in the scene. <b>Swap</b> replaces the selected
+          Character cards from <code>UserData\chara</code>. <b>Add</b> (or double-click) puts one in the scene. <b>Swap</b> replaces the selected
           character, keeping its pose and animation (it can't be undone).
         </p>
         <h4>Objects</h4>
@@ -978,10 +987,10 @@ export const TOPICS: Topic[] = [
       <ul>
         <li>
           <K>Ctrl S</K> saves. The scene menu decides whether it saves over the open scene (the old version goes to{' '}
-          <code>UserData/StudioEX/scene-backups</code>, the last 10 per scene) or as a new file. <K>Ctrl Shift S</K> always saves a new file.
+          <code>UserData\StudioEX\scene-backups</code>, the last 10 per scene) or as a new file. <K>Ctrl Shift S</K> always saves a new file.
         </li>
         <li>
-          While the scene has unsaved changes, it's backed up every 10 minutes to <code>UserData/StudioEX/recovery</code> (Mod settings ›
+          While the scene has unsaved changes, it's backed up every 10 minutes to <code>UserData\StudioEX\recovery</code> (Mod settings ›
           Recovery changes how often, or turns it off).
         </li>
         <li>
@@ -1077,8 +1086,9 @@ export const TOPICS: Topic[] = [
           so other people can open it.
         </li>
         <li>
-          <b>Presets</b> (looks, rigs, easings, faces, clips, templates, sculpt presets) are in <code>Koikatsu\UserData\StudioEX</code>. Poses are
-          Studio's own, in <code>UserData\studio\pose</code>.
+          <b>Presets</b> (looks, rigs, LUTs, easings, faces, expressions, clips, templates, sculpt presets, liquid looks) are in{' '}
+          <code>Koikatsu\UserData\StudioEX</code>. Poses are Studio's own, in <code>UserData\studio\pose</code>; outfits are Koikatsu outfit
+          cards, in <code>UserData\coordinate</code>.
         </li>
         <li>
           <b>App settings</b> and the bridge's key are in <code>%APPDATA%\studio-ex</code>. Updating the app keeps both.
@@ -1086,7 +1096,8 @@ export const TOPICS: Topic[] = [
         <li>
           <b>Moving to another PC, or sharing a scene?</b> A scene's audio files, and the poses and motion clips the Motion builder used, are
           separate files. Library › Scenes › <b>Move or share</b> packs them with the scene into one zip, and <b>Import</b> puts a zip's files in
-          the right folders. <b>Back up my library</b> zips your presets; import it on the new PC.
+          the right folders. <b>Back up my library</b> zips your presets and translations (not outfit cards or poses: copy those folders
+          yourself); import it on the new PC.
         </li>
       </ul>
     ),

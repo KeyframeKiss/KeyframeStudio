@@ -86,6 +86,7 @@ namespace StudioEX.Bridge.Api
             {
                 case "add":
                     {
+                        if (cs.WetLayers.Count >= FileLiquidsMax) throw new BridgeException("That's the most liquids a character can have (" + FileLiquidsMax + ")");
                         var l = NewWet(cs, a.GetString("name"));
                         Look(l);
                         cs.WetActive = l.Id;
@@ -114,6 +115,7 @@ namespace StudioEX.Bridge.Api
                         var l = L0();
                         foreach (var d in cs.Data.Values) { d.Wets.Remove(l.Id); d.WetsOld.Remove(l.Id); }
                         cs.Drips.RemoveAll(x => x.Layer == l.Id);
+                        ClearFluid(owner, l.Id); // its flowing liquid too (it would paint the liquid back on)
                         int at = cs.WetLayers.IndexOf(l);
                         cs.WetLayers.Remove(l);
                         if (cs.WetActive == l.Id) cs.WetActive = cs.WetLayers.Count > 0 ? cs.WetLayers[Mathf.Clamp(at - 1, 0, cs.WetLayers.Count - 1)].Id : -1;
@@ -149,6 +151,7 @@ namespace StudioEX.Bridge.Api
                                 else { p.Data.Wets.Remove(layer.Id); p.Data.WetsOld.Remove(layer.Id); }
                                 continue;
                             }
+                            if (p.Data == null && op != "fill") continue; // nothing on it to soften
                             if (p.Data != null) UpgradeOldWet(p, p.Data);
                             foreach (var lid in all ? p.Data.Wets.Keys.ToList() : new List<int> { layer.Id })
                                 WholeWet(p, lid, op == "fill", steps);
@@ -200,7 +203,19 @@ namespace StudioEX.Bridge.Api
         {
             _wetVer++;
             _wantFrame = -1;
+            // nothing wet any more: the effects go off, and with them WetDraws' own clean-up, so what's on the graphics
+            // card for it goes now
+            if (!WetWanted()) ReleaseWetGpu();
             try { FxApi.Refresh(); } catch { /* effects unavailable: the tint still shows */ }
+        }
+
+        /// <summary>The wetness textures, materials and layouts on the graphics card, and the drips' meshes, gone.</summary>
+        private static void ReleaseWetGpu()
+        {
+            foreach (var g in _wetGpu.Values) g.Release();
+            _wetGpu.Clear();
+            ReleaseGeo();
+            ReleaseDrips();
         }
 
         /// <summary>Whether anything in the scene is wet (the picture effects stay on for it).</summary>
@@ -292,7 +307,11 @@ namespace StudioEX.Bridge.Api
                     for (int s = 0; s < subs; s++)
                     {
                         var m = g.Mats[s];
-                        if (m == null || m.shader != surface) g.Mats[s] = m = new Material(surface) { hideFlags = HideFlags.HideAndDontSave };
+                        if (m == null || m.shader != surface)
+                        {
+                            if (m != null) Destroy(m);
+                            g.Mats[s] = m = new Material(surface) { hideFlags = HideFlags.HideAndDontSave };
+                        }
                         m.SetTexture("_KfWetTex", tex);
                         m.SetVector("_KfWetTexSize", new Vector4(1f / w.W, 1f / w.H, s < geo.SubFirst.Length ? geo.SubFirst[s] : 0, 0));
                         m.SetBuffer("_KfRest", geo.Rest);
@@ -347,9 +366,7 @@ namespace StudioEX.Bridge.Api
         /// <summary>A new scene: the graphics card's copies go.</summary>
         private static void ClearWet()
         {
-            foreach (var g in _wetGpu.Values) g.Release();
-            _wetGpu.Clear();
-            ReleaseGeo();
+            ReleaseWetGpu();
             _wetParts.Clear();
             _wetVer++;
         }

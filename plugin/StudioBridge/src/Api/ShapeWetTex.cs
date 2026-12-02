@@ -26,6 +26,9 @@ namespace StudioEX.Bridge.Api
 
             public WetMap(int w, int h, byte[] data) { W = w; H = h; _data = data; }
 
+            /// <summary>One as saved (packed): unpacked when it's first used.</summary>
+            public static WetMap FromPacked(int w, int h, byte[] packed) => new WetMap(w, h, null) { _packed = packed };
+
             public byte[] Data
             {
                 get
@@ -47,6 +50,18 @@ namespace StudioEX.Bridge.Api
 
             public bool Any()
             {
+                if (_data == null && _packed != null)
+                {
+                    // read from the packed bytes (see PackBytes), not unpacked for it
+                    var p = _packed;
+                    for (int i = 0; i < p.Length;)
+                    {
+                        int h = p[i++];
+                        if (h >= 128) { if (i < p.Length && p[i] > 0) return true; i++; }
+                        else for (int k = 0; k <= h && i < p.Length; k++) if (p[i++] > 0) return true;
+                    }
+                    return false;
+                }
                 var d = Data;
                 for (int i = 0; i < d.Length; i++) if (d[i] > 0) return true;
                 return false;
@@ -127,13 +142,13 @@ namespace StudioEX.Bridge.Api
         private static readonly Dictionary<Part, WetLayout> _layouts = new Dictionary<Part, WetLayout>();
 
         /// <summary>How many texels a part's wetness may have (the body and clothes more: they're big).</summary>
-        private static int WetBudget(Part p) => p.Kind == "body" || p.Kind == "clothes" ? 2400000 : 600000;
+        private static int WetBudget(string kind) => kind == "body" || kind == "clothes" ? 2400000 : 600000;
 
         private static WetLayout LayoutOf(Part p)
         {
             if (_layouts.TryGetValue(p, out var L)) return L;
-            foreach (var k in _layouts.Keys.Where(k => k.Renderer == null).ToList()) _layouts.Remove(k);
-            return _layouts[p] = MakeLayout(p.Base, p.Tris, WetBudget(p));
+            foreach (var k in _layouts.Keys.Where(k => !Live(k)).ToList()) _layouts.Remove(k);
+            return _layouts[p] = MakeLayout(p.Base, p.Tris, WetBudget(p.Kind));
         }
 
         private static WetLayout MakeLayout(Vector3[] B, int[] T, int budget)
@@ -210,12 +225,17 @@ namespace StudioEX.Bridge.Api
         private static void UpgradeOldWet(Part p, PartData d)
         {
             if (d.WetsOld.Count == 0) return;
-            var L = LayoutOf(p);
-            var T = p.Tris;
+            UpgradeOldWet(LayoutOf(p), p.Tris, p.Base.Length, d);
+        }
+
+        /// <summary>The same, by a mesh's triangles and point count and its layout.</summary>
+        private static void UpgradeOldWet(WetLayout L, int[] T, int points, PartData d)
+        {
+            if (d.WetsOld.Count == 0) return;
             foreach (var kv in d.WetsOld)
             {
                 var w = kv.Value;
-                if (w == null || w.Length != p.Base.Length) continue;
+                if (w == null || w.Length != points) continue;
                 var data = new byte[L.W * L.H];
                 for (int t = 0; t < L.Tris; t++)
                 {
@@ -262,10 +282,11 @@ namespace StudioEX.Bridge.Api
         /// <summary>Every texel of a triangle's square, with the point at rest it stands for.</summary>
         private delegate void TexelVisit(int index, Vector3 pos);
 
-        private static void Texels(Part p, WetLayout L, int t, TexelVisit visit)
+        private static void Texels(Part p, WetLayout L, int t, TexelVisit visit) => Texels(p.Base, p.Tris, L, t, visit);
+
+        private static void Texels(Vector3[] B, int[] T, WetLayout L, int t, TexelVisit visit)
         {
-            var B = p.Base;
-            Vector3 a = B[p.Tris[t * 3]], e1 = B[p.Tris[t * 3 + 1]] - a, e2 = B[p.Tris[t * 3 + 2]] - a;
+            Vector3 a = B[T[t * 3]], e1 = B[T[t * 3 + 1]] - a, e2 = B[T[t * 3 + 2]] - a;
             int n = L.N[t];
             float k = 1f / (n - 1);
             for (int j = 0; j < n; j++)
@@ -408,15 +429,12 @@ namespace StudioEX.Bridge.Api
 
         /// <summary>
         /// The part subdivided (or less): its wetness moved into the new layout — each new triangle reads the old
-        /// triangles it came from (or that came from it) at the same place on the surface.
+        /// triangles it came from (or that came from it) at the same place on the surface. A, FB, FT: the old level's
+        /// layout, points and triangles; Z, TB, TT: the new level's.
         /// </summary>
-        private static void ResampleWet(Part from, Part to, PartData d, int fromLevel, int toLevel, int down)
+        private static void ResampleWet(WetLayout A, Vector3[] FB, int[] FT, WetLayout Z, Vector3[] TB, int[] TT, PartData d, int fromLevel, int toLevel, int down)
         {
             if (d.Wets.Count == 0) return;
-            var A = LayoutOf(from);
-            var Z = LayoutOf(to);
-            var FB = from.Base;
-            var FT = from.Tris;
             foreach (var lid in d.Wets.Keys.ToList())
             {
                 var m = d.Wets[lid];
@@ -429,7 +447,7 @@ namespace StudioEX.Bridge.Api
                     int first = anc << (2 * (fromLevel - down)), count = 1 << (2 * (fromLevel - down));
                     if (first >= A.Tris) continue;
                     count = Math.Min(count, A.Tris - first);
-                    Texels(to, Z, t, (i, q) => dst[i] = Sample(A, FB, FT, src, first, count, q));
+                    Texels(TB, TT, Z, t, (i, q) => dst[i] = Sample(A, FB, FT, src, first, count, q));
                 }
                 d.Wets[lid] = new WetMap(Z.W, Z.H, dst);
             }
