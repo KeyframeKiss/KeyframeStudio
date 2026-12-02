@@ -623,6 +623,19 @@ export const TOPICS: Topic[] = [
             starts. <b>Start again here</b> restarts them all at the playhead. <b>Run</b> (◆ keys it) scales how far they've got.
           </li>
         </ul>
+        <h4>Flowing liquid (a trial)</h4>
+        <ul>
+          <li>
+            Pick the <b>Pour</b> brush and click on the character: the picked liquid pours onto that spot and runs over the body and
+            clothes as they're posed, clings, drips off and pools on the floor, in the liquid's own look.
+          </li>
+          <li>
+            <b>Thickness</b> goes from runny like water to slow like honey; <b>Drop size</b> sets how fine it is (smaller is smoother but
+            slower); <b>Flow</b> and <b>Pour for</b> set how much comes out. With <b>Leaves it wet</b>, where it runs gets wet with the
+            liquid (Ctrl+Z takes that off with the pour).
+          </li>
+          <li>It runs live in Studio's view. It isn't on the timeline yet and isn't saved with the scene.</li>
+        </ul>
         <h4>The game's own liquid</h4>
         <p>
           Also on the Wet page (for characters): Koikatsu's built-in liquid on the face, chest, stomach, back and buttocks, at none, some or

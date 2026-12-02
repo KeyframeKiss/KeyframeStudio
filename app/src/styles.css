@@ -12595,6 +12595,13 @@ a.btn {
 .sculpt-wet-brushes.four {
   grid-template-columns: repeat(4, 1fr);
 }
+.sculpt-wet-brushes.five {
+  grid-template-columns: repeat(5, 1fr);
+}
+.wet-pour-pick {
+  width: 100%;
+  margin-bottom: 4px;
+}
 .wet-drips {
   display: grid;
   gap: 4px;

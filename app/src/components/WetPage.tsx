@@ -9,7 +9,7 @@ import { Icon } from './Icon';
 import { PromptDialog, type PromptState } from './PromptDialog';
 import { labels, type PartInfo } from './SculptPage';
 
-type WetBrush = 'wet' | 'dry' | 'soften' | 'drip';
+type WetBrush = 'wet' | 'dry' | 'soften' | 'drip' | 'pour';
 type Falloff = 'smooth' | 'sphere' | 'linear' | 'sharp' | 'constant';
 
 interface Settings {
@@ -58,6 +58,7 @@ const BRUSHES: { id: WetBrush; label: string; hint: string }[] = [
   { id: 'dry', label: 'Dry', hint: 'Take the picked liquid off (Shift: paint it on)' },
   { id: 'soften', label: 'Soften', hint: 'Blend wet and dry edges together (also: hold Ctrl with any brush)' },
   { id: 'drip', label: 'Drip', hint: 'Click to start a drip of the picked liquid (Shift-click: remove the drips under the brush)' },
+  { id: 'pour', label: 'Pour', hint: 'Click to pour the picked liquid onto that spot: it runs over the body and clothes (a trial)' },
 ];
 const FALLOFFS: { id: Falloff; label: string }[] = [
   { id: 'smooth', label: 'Smooth' },
@@ -310,7 +311,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                 Brush
                 <Help text="Paints the picked liquid. Every stroke is one undo step. Size is in the scene's units, the same at any zoom." />
               </h4>
-              <div className="seg sculpt-wet-brushes four" role="group" aria-label="Brush">
+              <div className="seg sculpt-wet-brushes five" role="group" aria-label="Brush">
                 {BRUSHES.map((b) => (
                   <button key={b.id} className={(s.wetBrush ?? 'wet') === b.id ? 'on' : ''} title={b.hint} onClick={() => set({ wetBrush: b.id })}>
                     {b.label}
@@ -599,6 +600,9 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
               )}
             </section>
 
+            {/* ---- flowing liquid (a trial) */}
+            <FluidPanel liquid={cur?.name ?? 'Water'} pouring={s.wetBrush === 'pour'} onPick={() => set({ wetBrush: 'pour' })} />
+
             {/* ---- the picked part, or what's wet */}
             <section className="pe-card sculpt-panel" aria-label="Part">
               {only ? (
@@ -606,7 +610,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                   <div className="sculpt-panel-head">
                     <div className="ed-title">
                       <b>{names.get(only.path)}</b>
-                      <span className="sub">{only.wet ? `${only.wet < 1 ? '<1' : Math.round(only.wet)}% wet` : 'Dry'}</span>
+                      <span className="sub">{only.wet ? `${only.wet < 1 ? 'under 1' : Math.round(only.wet)}% wet` : 'Dry'}</span>
                     </div>
                     <span className="spacer" />
                     <button className="btn icon solid" title="Studio’s camera to this part" aria-label="Camera to this part" onClick={() => bridge.request('shape.focus', { id, path: only.path }).catch(fail)}>
@@ -643,7 +647,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                         <div key={p.path} className="ed-item">
                           <button className="ed-jump" onClick={() => set({ part: p.path })} title="Paint this part only">
                             <b>{names.get(p.path)}</b>
-                            <span className="sub">{p.wet.toLocaleString()} points</span>
+                            <span className="sub">{p.wet < 1 ? 'under 1' : Math.round(p.wet)}% wet</span>
                           </button>
                           <button className="btn small solid" onClick={() => void wet({ op: 'clear', path: p.path, all: true })}>
                             Dry off
@@ -767,5 +771,73 @@ function GameLiquid({ id }: { id: number }) {
         ))}
       </div>
     </div>
+  );
+}
+
+interface FluidState {
+  particles: number;
+  pouring: boolean;
+  ms: number;
+  size: number;
+  thick: number;
+  flow: number;
+  seconds: number;
+  wets: boolean;
+  paused: boolean;
+}
+
+/**
+ * Flowing liquid (a trial): poured with the Pour brush, it runs over the body and clothes, clings, drips off and pools
+ * on the floor, drawn in the picked liquid's look. Live only for now (not on the timeline, not saved).
+ */
+function FluidPanel({ liquid, pouring, onPick }: { liquid: string; pouring: boolean; onPick: () => void }) {
+  const status = useStore((s) => s.status);
+  const [f, setF] = useState<FluidState | null>(null);
+  const fail = (e: unknown) => toast(String((e as Error)?.message ?? e), 'error');
+  const send = (args: Record<string, unknown>) => bridge.request<FluidState>('shape.fluid', args).then(setF, fail);
+  // how many drops there are, kept up to date while there are some
+  useEffect(() => {
+    if (status !== 'open') return;
+    let gone = false;
+    const tick = () => bridge.request<FluidState>('shape.fluid', { op: 'state' }).then((r) => !gone && setF(r), () => {});
+    void tick();
+    const t = window.setInterval(() => void tick(), 600);
+    return () => {
+      gone = true;
+      window.clearInterval(t);
+    };
+  }, [status]);
+  if (!f) return null;
+  return (
+    <section className="pe-card sculpt-panel" aria-label="Flowing liquid">
+      <div className="sculpt-panel-head">
+        <div className="ed-title">
+          <b>Flowing liquid</b>
+          <span className="sub">{f.particles ? `${f.particles.toLocaleString()} drops${f.paused ? ' · paused' : ''}` : 'A trial: pour it on and watch it run'}</span>
+        </div>
+        <Help text={'Pick the Pour brush, turn on Painting and click on the character: the picked liquid pours onto that spot and runs over the body and clothes as they are posed, clings, drips off and pools on the floor, in the liquid’s own look. Where it touches gets wet if Leaves it wet is on.\n\nA trial: it runs live in Studio’s view (not on the timeline yet) and isn’t saved with the scene.'} />
+        <span className="spacer" />
+        <button className="btn small solid" disabled={!f.particles} onClick={() => void send({ op: 'set', paused: !f.paused })}>
+          {f.paused ? 'Go on' : 'Pause'}
+        </button>
+        <button className="btn small solid" disabled={!f.particles} onClick={() => void send({ op: 'clear' })}>
+          Clear
+        </button>
+      </div>
+      <div className="sculpt-group">
+        {!pouring && (
+          <button className="btn solid wet-pour-pick" onClick={onPick}>
+            Pour {liquid.toLowerCase()} with the brush
+          </button>
+        )}
+        <NumRow label="Thickness" help="How it moves: runny like water at 0 %, thick and slow like honey at 100 %." value={Math.round(f.thick * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => void send({ op: 'set', thick: v / 100 })} />
+        <NumRow label="Drop size" help="How fine the liquid is: smaller drops look smoother but there are more of them to work out." value={Math.round(f.size * 20000) / 10} min={3} max={16} step={0.5} digits={1} unit=" mm" onChange={(v) => void send({ op: 'set', size: v / 2000 })} />
+        <NumRow label="Flow" help="How much comes out a second while pouring." value={Math.round(f.flow)} min={20} max={1500} step={10} digits={0} unit="/s" onChange={(v) => void send({ op: 'set', flow: v })} />
+        <NumRow label="Pour for" help="How long a click pours." value={f.seconds} min={0.1} max={10} step={0.1} digits={1} unit=" s" onChange={(v) => void send({ op: 'set', seconds: v })} />
+        <div className="ed-options">
+          <SwitchCard on={f.wets} label="Leaves it wet" help="Where it runs gets wet with the picked liquid (painted on, saved; Ctrl+Z takes it off with the pour)." onChange={(v) => void send({ op: 'set', wets: v })} />
+        </div>
+      </div>
+    </section>
   );
 }

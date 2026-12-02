@@ -122,6 +122,7 @@ namespace StudioEX.Bridge.Api
             r.Add("shape.mask", a => Instance.MaskCommand(a));
             r.Add("shape.wet", WetCommand);
             r.Add("shape.drip", DripCommand);
+            r.Add("shape.fluid", FluidCommand);
             r.Add("shape.wetDebug", a => FxApi.WetDebugNow());
             r.Add("shape.presets", a => PresetList());
             r.Add("shape.presetSave", PresetSave);
@@ -184,7 +185,7 @@ namespace StudioEX.Bridge.Api
             if (a.Has("wetBrush"))
             {
                 string wb = a.GetString("wetBrush");
-                if (wb != "wet" && wb != "dry" && wb != "soften" && wb != "drip") throw new BridgeException("No such brush");
+                if (wb != "wet" && wb != "dry" && wb != "soften" && wb != "drip" && wb != "pour") throw new BridgeException("No such brush");
                 Set.WetBrush = wb;
             }
             if (a.Has("maskTint")) Set.MaskTint = a.GetBool("maskTint");

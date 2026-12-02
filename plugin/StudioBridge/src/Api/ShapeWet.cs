@@ -206,6 +206,7 @@ namespace StudioEX.Bridge.Api
         /// <summary>Whether anything in the scene is wet (the picture effects stay on for it).</summary>
         internal static bool WetWanted()
         {
+            if (FluidWanted()) return true;
             if (Time.frameCount == _wantFrame) return _want;
             _wantFrame = Time.frameCount;
             _want = false;

@@ -544,6 +544,7 @@ namespace StudioEX.Bridge.Api
             {
                 RenderChara();
                 RenderWet();
+                RenderFluid();
             }
 
             // ---- wetness: the wet parts' surface direction, distance and wetness, and their look, before the camera renders
@@ -558,6 +559,38 @@ namespace StudioEX.Bridge.Api
                 if (_wtOn != null && _wtCb != null) _wtOn.RemoveCommandBuffer(UnityEngine.Rendering.CameraEvent.AfterForwardOpaque, _wtCb);
                 _wtOn = null;
                 _wtDraws = 0;
+            }
+
+            // ---- flowing liquid: after the camera's transparent things, shaded over the picture
+            private static UnityEngine.Rendering.CommandBuffer _flCb;
+            private Camera _flOn;
+
+            private void ReleaseFluid()
+            {
+                if (_flOn != null && _flCb != null) _flOn.RemoveCommandBuffer(UnityEngine.Rendering.CameraEvent.AfterForwardAlpha, _flCb);
+                _flOn = null;
+            }
+
+            private void RenderFluid()
+            {
+                if (_flCb == null) _flCb = new UnityEngine.Rendering.CommandBuffer { name = "Keyframe Studio flowing liquid" };
+                _flCb.Clear();
+                if (!ShapeApi.FluidWanted() || !Shaders.TryGetValue("Hidden/KeyframeStudio/Fluid", out var fluid) || fluid == null || !fluid.isSupported) return;
+                try
+                {
+                    ShapeApi.FluidDraw(_flCb, _cam, fluid, default(ShapeApi.WetLights));
+                    if (_flOn != _cam)
+                    {
+                        ReleaseFluid();
+                        _cam.AddCommandBuffer(UnityEngine.Rendering.CameraEvent.AfterForwardAlpha, _flCb);
+                        _flOn = _cam;
+                    }
+                }
+                catch (Exception e)
+                {
+                    StudioBridgePlugin.Logger.LogDebug("Flowing liquid: " + e.Message);
+                    _flCb.Clear();
+                }
             }
 
             private void RenderWet()
@@ -763,6 +796,7 @@ namespace StudioEX.Bridge.Api
             {
                 ReleaseChara();
                 ReleaseWet();
+                ReleaseFluid();
             }
 
             internal object CharaDebug(int width)

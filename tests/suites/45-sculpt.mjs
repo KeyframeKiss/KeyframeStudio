@@ -705,6 +705,30 @@ export default async function (t) {
     check('a drip with nothing under it is refused', !(await req('shape.drip', { id, op: 'add', path: body.path, at: [sh[0] + 6, sh[1] + 6, sh[2] + 6], from: [sh[0] + 5, sh[1] + 5, sh[2] + 5] })).ok);
     await ok('shape.wet', { id, op: 'delete', layer: water.id });
     check('deleting a liquid takes its drips', (await state()).drips.length === 0);
+    // flowing liquid (a trial): poured above the shoulder it falls, lands on the character, runs and wets it
+    await ok('shape.fluid', { op: 'clear' });
+    await ok('shape.fluid', { op: 'set', seconds: 0.5, flow: 300, wets: true, paused: false });
+    await ok('shape.fluid', { op: 'pour', id, at: [sh[0], sh[1] + 0.08, sh[2]] });
+    let fl = null;
+    let touched = 0;
+    for (let k = 0; k < 6; k++) {
+      await t.sleep(250);
+      fl = await ok('shape.fluid', { op: 'state' });
+      touched = Math.max(touched, fl.touching);
+    }
+    check('poured liquid falls onto the character and runs', fl.particles > 50 && touched > 0 && fl.bounds && fl.bounds.min[1] < sh[1], JSON.stringify({ n: fl.particles, touched, ms: fl.ms, b: fl.bounds }));
+    await t.sleep(600);
+    check('… and wets where it runs', (await state()).parts.some((p) => p.wet > 0));
+    await ok('shape.fluid', { op: 'set', paused: true });
+    const p1 = (await ok('shape.fluid', { op: 'state' })).bounds;
+    await t.sleep(300);
+    check('paused, it stays put', JSON.stringify((await ok('shape.fluid', { op: 'state' })).bounds) === JSON.stringify(p1));
+    await ok('shape.fluid', { op: 'set', paused: false });
+    await ok('shape.fluid', { op: 'clear' });
+    check('clear takes it all away', (await ok('shape.fluid', { op: 'state' })).particles === 0);
+    check('an unknown liquid action is refused', !(await req('shape.fluid', { op: 'stir' })).ok);
+    await ok('shape.fluid', { op: 'set', seconds: 1.5, flow: 360 });
+    for (const l of (await state()).wetLayers) await ok('shape.wet', { id, op: 'delete', layer: l.id });
     for (const l of (await state()).wetLayers) await ok('shape.wet', { id, op: 'delete', layer: l.id });
     await ok('shape.drip', { id, op: 'flow', on: true });
     await ok('shape.brush', { tool: 'sculpt' });

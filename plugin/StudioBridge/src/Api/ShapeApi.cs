@@ -392,6 +392,7 @@ namespace StudioEX.Bridge.Api
             foreach (var p in Parts.Values.ToList()) if (p.Copy != null) Destroy(p.Copy);
             Parts.Clear();
             ClearWet();
+            ClearFluid();
             Followers.Clear();
             _mapPending = null;
             foreach (var cs in Shapes.Keys.ToList()) if (cs == null) Shapes.Remove(cs);
@@ -1558,6 +1559,8 @@ namespace StudioEX.Bridge.Api
                 EndStroke(false);
             }
             if (_simMouse.HasValue) { _simDown = false; _simUp = false; }
+            try { FluidTick(); }
+            catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Flowing liquid: " + e.Message); }
             try { KeepUp(); }
             catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("sculpt upkeep: " + e.Message); }
         }
@@ -1744,6 +1747,7 @@ namespace StudioEX.Bridge.Api
                 // wet paints it on, dry takes it off (Shift: the other), soften (Ctrl too) evens it out
                 if (ctrl || Set.WetBrush == "soften") return "soften";
                 if (Set.WetBrush == "drip") { sign = shift ? -1f : 1f; return "drip"; }
+                if (Set.WetBrush == "pour") return "pour";
                 sign = Set.WetBrush == "dry" ? -1f : 1f;
                 if (shift) sign = -sign;
                 return "wet";
@@ -1762,6 +1766,13 @@ namespace StudioEX.Bridge.Api
             if (aim.Part.Cha != _cha) { _cha = aim.Part.Cha; Changed(_cha); }
             string brush = CurrentBrush(out float sign);
             var before = Snap(_cha);
+            if (Set.Tool == "wet" && brush == "pour")
+            {
+                // a click pours the picked liquid onto that spot (not an edit; what it wets is, see Trail)
+                Push(_cha, before, "Pour");
+                StartPour(_cha, aim.Point, aim.Normal);
+                return;
+            }
             if (Set.Tool == "wet" && brush == "drip")
             {
                 // a click adds a drip there; Shift-click takes away the drips inside the brush
