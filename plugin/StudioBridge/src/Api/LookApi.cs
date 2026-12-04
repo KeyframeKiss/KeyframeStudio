@@ -25,7 +25,7 @@ namespace StudioEX.Bridge.Api
     /// </summary>
     internal static class LookApi
     {
-        public static readonly string[] Groups = { "effects", "toon", "lights", "materials", "fx", "projectors", "xukmi" };
+        public static readonly string[] Groups = { "effects", "toon", "lights", "materials", "fx", "projectors", "xukmi", "atmos" };
 
         private static string Folder => Path.GetFullPath(Path.Combine(UserData.Path, "StudioEX/looks"));
 
@@ -337,7 +337,7 @@ namespace StudioEX.Bridge.Api
         // effects (all but depth of field, which belongs to the shot) off unless the look uses them, so one look
         // applied after another doesn't stack. New built-ins reach existing installs; one the user deleted stays
         // deleted (".starters" lists the ones this install has had), and one they saved over (no "builtin") is theirs.
-        private const int StarterVersion = 4;
+        private const int StarterVersion = 5;
         private static readonly string[] FirstStarters = { "Studio Default", "Soft Pastel", "Cinematic Warm", "Moonlight", "Punchy Anime", "Dreamy Glow" };
         private static bool _startersChecked;
 
@@ -400,8 +400,9 @@ namespace StudioEX.Bridge.Api
             List<object> rot(double x, double y) => new List<object> { x, y };
             float[] f(float r, float g, float b, float a = 1f) => new[] { r, g, b, a };
             var def = Defaults();
-            Dictionary<string, object> L(string name, string note, string swatch, Dictionary<string, object> effects, Dictionary<string, object> toon, Dictionary<string, object> lights, Dictionary<string, Dictionary<string, object>> fx) =>
-                new Dictionary<string, object>
+            Dictionary<string, object> L(string name, string note, string swatch, Dictionary<string, object> effects, Dictionary<string, object> toon, Dictionary<string, object> lights, Dictionary<string, Dictionary<string, object>> fx, List<object> atmos = null)
+            {
+                var d = new Dictionary<string, object>
                 {
                     { "version", 1 }, { "name", name }, { "note", note }, { "builtin", true }, { "starter", StarterVersion },
                     { "swatch", swatch.Split(' ').Cast<object>().ToList() },
@@ -410,6 +411,19 @@ namespace StudioEX.Bridge.Api
                     { "lights", Merge(def.GetObject("lights"), lights) },
                     { "fx", FxApi.LookEffects(fx) },
                 };
+                if (atmos != null) d["atmos"] = atmos;
+                return d;
+            }
+            // a fog bank / steam / smoke placed around the look's character (x right, y up, z in front, in metres)
+            object Atm(string type, string kind, Dictionary<string, object> values, float x, float y, float z, bool followsChara = false)
+            {
+                var v = new Dictionary<string, object>(values) { { "type", type }, { "kind", kind } };
+                return new Dictionary<string, object>
+                {
+                    { "values", v }, { "followsChara", followsChara }, { "visible", true }, { "relative", true },
+                    { "pos", new List<object> { (double)x, (double)y, (double)z } }, { "rot", new List<object> { 0.0, 0.0, 0.0 } },
+                };
+            }
             var none = new Dictionary<string, Dictionary<string, object>>();
             Dictionary<string, Dictionary<string, object>> Fx(params object[] kv)
             {
@@ -526,6 +540,55 @@ namespace StudioEX.Bridge.Api
                     D("ramp", 1, "lineColor", 1.0, "lineWidth", 0.8, "ambientShadowG", 0.6),
                     D("charaIntensity", 1.15),
                     Fx("grade", D("saturation", 1.2, "contrast", 1.12), "sharpen", D("amount", 0.6))),
+
+                // ---- atmosphere: fog, haze, steam and skies (Look › Atmosphere) ----
+                L("Misty Morning", "Low ground fog in cool morning light, a soft breeze", "#e9eef2 #b8c4cf #6d7a86",
+                    D("bloomIntensity", 0.6, "bloomThreshold", 0.65, "bloomBlur", 2.2, "ssaoColor", col(150, 160, 175)),
+                    D("ambientShadow", col(150, 160, 180), "ambientShadowG", 0.4),
+                    D("charaColor", col(240, 238, 230), "charaIntensity", 0.95, "charaRot", rot(20, -40)),
+                    Fx("grade", D("contrast", 0.92, "saturation", 0.85, "temperature", -0.05, "lift", f(0.04f, 0.04f, 0.05f)),
+                       "mist", D("density", 0.7, "thickness", 0.9, "falloff", 1.2, "wisps", 0.8, "color", f(0.9f, 0.92f, 0.96f)),
+                       "wind", D("speed", 0.35, "gusts", 0.3))),
+                L("Night Fog", "Dark, thick fog lit by the lights, deep blue", "#7f93c4 #2d3a5c #0b0f1c",
+                    D("bloomIntensity", 0.9, "bloomThreshold", 0.6, "ssaoColor", col(40, 50, 80)),
+                    D("ambientShadow", col(70, 85, 130), "ambientShadowG", 0.75),
+                    D("charaColor", col(160, 180, 240), "charaIntensity", 0.75, "charaRot", rot(35, 40)),
+                    Fx("grade", D("exposure", -0.3, "temperature", -0.35, "saturation", 0.8, "contrast", 1.05),
+                       "mist", D("density", 1.2, "thickness", 1.4, "falloff", 0.9, "wisps", 0.6, "color", f(0.45f, 0.52f, 0.7f), "lights", 1.4),
+                       "wind", D("speed", 0.25, "gusts", 0.2))),
+                L("Stage Haze", "Spotlight beams through light haze", "#fff1d6 #9a7cc8 #1a1428",
+                    D("bloomIntensity", 1.0, "bloomThreshold", 0.6, "bloomBlur", 2),
+                    D("ambientShadow", col(90, 75, 130), "ambientShadowG", 0.7),
+                    D("charaColor", col(255, 236, 210), "charaIntensity", 1.05, "charaRot", rot(55, 0)),
+                    Fx("grade", D("exposure", -0.2, "contrast", 1.12, "saturation", 1.05),
+                       "beams", D("intensity", 1.8, "haze", 0.7, "dust", 0.35), "bloom", D("intensity", 0.5, "threshold", 0.85))),
+                L("Steam Room", "Warm, wet air with steam rising around", "#fff2e6 #d7b8a8 #7a5e58",
+                    D("bloomIntensity", 1.2, "bloomThreshold", 0.55, "bloomBlur", 3),
+                    D("ambientShadow", col(190, 150, 140), "ambientShadowG", 0.4, "lineColor", 0.35),
+                    D("charaColor", col(255, 230, 215), "charaIntensity", 1.0),
+                    Fx("grade", D("contrast", 0.88, "saturation", 0.95, "temperature", 0.12, "lift", f(0.06f, 0.05f, 0.05f)),
+                       "fog", D("near", f(1f, 0.95f, 0.92f, 0.25f), "far", f(0.95f, 0.9f, 0.88f, 0.55f), "density", 0.08, "start", 0.8)),
+                    new List<object>
+                    {
+                        Atm("volume", "fog", D("density", 0.45, "softness", 0.7, "size", new List<object> { 7.0, 2.6, 7.0 }, "color", new List<object> { 1.0, 0.98, 0.96, 1.0 }), 0f, 1.2f, 0f),
+                        Atm("smoke", "steam", D("amount", 1.2), -1.2f, 0f, 0.9f),
+                        Atm("smoke", "steam", D("amount", 1.2), 1.3f, 0f, -0.6f),
+                    }),
+                L("Storm Clouds", "Heavy grey sky, wind and rain", "#c3c9d2 #6d7684 #23282f",
+                    D("bloomIntensity", 0.25, "bloomThreshold", 0.85, "vignette", true),
+                    D("ambientShadow", col(110, 118, 130), "ambientShadowG", 0.55),
+                    D("charaColor", col(200, 210, 225), "charaIntensity", 0.8, "charaRot", rot(60, -15)),
+                    Fx("grade", D("exposure", -0.3, "saturation", 0.6, "contrast", 1.08, "temperature", -0.2),
+                       "clouds", D("coverage", 0.85, "density", 1.6, "color", f(0.75f, 0.78f, 0.82f), "sky", f(0.4f, 0.44f, 0.5f), "softness", 0.5),
+                       "wind", D("speed", 1.4, "gusts", 0.7, "turbulence", 0.6),
+                       "weather", D("kind", 0.0, "amount", 0.7))),
+                L("Sunset Clouds", "Warm low sun under scattered clouds", "#ffd2a1 #e27a6a #4a3550",
+                    D("bloomIntensity", 0.9, "bloomThreshold", 0.6, "bloomBlur", 2.2, "sunShafts", true, "sunColor", col(255, 190, 140)),
+                    D("ambientShadow", col(170, 115, 130), "ambientShadowG", 0.5),
+                    D("charaColor", col(255, 200, 160), "charaIntensity", 1.0, "charaRot", rot(8, -70), "mapColor", col(255, 190, 170)),
+                    Fx("grade", D("exposure", -0.1, "temperature", 0.25, "tint", 0.08, "saturation", 1.08),
+                       "clouds", D("coverage", 0.45, "color", f(1f, 0.82f, 0.7f), "sky", f(0.75f, 0.55f, 0.55f)),
+                       "wind", D("speed", 0.4))),
             };
         }
 
@@ -594,6 +657,7 @@ namespace StudioEX.Bridge.Api
                 if (g == "fx") { d["fx"] = FxApi.Effects(); continue; }
                 if (g == "projectors") { var p = LightsApi.CaptureProjectors(Anchor(null)); if (p.Count > 0) d["projectors"] = p; continue; }
                 if (g == "xukmi") { var x = XukmiFx.CaptureItems(); if (x.Count > 0) d["xukmi"] = x; continue; }
+                if (g == "atmos") { var x = AtmosObjects.CaptureForLook(Anchor(null)); if (x.Count > 0) d["atmos"] = x; continue; }
                 if (!snap.ContainsKey(g)) continue;
                 d[g] = snap[g];
             }
@@ -647,6 +711,8 @@ namespace StudioEX.Bridge.Api
             if (filtered.GetObject("fx") is Dictionary<string, object> fx) FxApi.ApplyEffects(fx, strength);
             if (filtered.ContainsKey("projectors") && filtered["projectors"] is List<object> pl && strength >= 0.5f) LightsApi.AddProjectors(pl, Anchor(a.GetList("ids")));
             if (filtered.ContainsKey("xukmi") && filtered["xukmi"] is List<object> xl) XukmiFx.ApplyItems(xl, strength);
+            if (filtered.ContainsKey("atmos") && filtered["atmos"] is List<object> al && strength >= 0.5f) AtmosObjects.AddFromLook(al, Anchor(a.GetList("ids")));
+            filtered.Remove("atmos");
             filtered.Remove("fx");
             filtered.Remove("projectors");
             filtered.Remove("xukmi");

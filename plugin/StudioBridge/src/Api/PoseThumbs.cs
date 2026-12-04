@@ -27,7 +27,7 @@ namespace StudioEX.Bridge.Api
         // key, save or edit what it's wearing (or replace the scene under it) waits until they're done.
         private static readonly HashSet<string> BlockedWhileRunning = new HashSet<string>
         {
-            "undo", "redo", "chara.set", "chara.loadAnime", "abmx.set", "object.set", "motion.sample", "clips.apply",
+            "undo", "redo", "chara.set", "chara.loadAnime", "chara.auditionCancel", "motion.on", "abmx.set", "object.set", "motion.sample", "clips.apply",
             "face.set", "face.setShape", "face.reset", "face.resetShapes", "face.applyPreset",
             "pose.load", "pose.copy", "pose.mirror", "pose.save", "pose.preview",
             "camera.key", "camera.move", "scene.load", "scene.new", "scene.import", "cards.swap",

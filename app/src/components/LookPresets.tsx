@@ -32,6 +32,7 @@ const GROUPS = [
   { id: 'fx', label: 'Built-in effects' },
   { id: 'projectors', label: 'Projectors' },
   { id: 'xukmi', label: 'xukmi FX' },
+  { id: 'atmos', label: 'Fog banks & smoke' },
 ] as const;
 
 /** Tell every look view to re-read the scene's look after a preset/reset. */
@@ -63,7 +64,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
   const rules = useStore((s) => s.lookRules);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [strength, setStrength] = useState(1);
-  const [groups, setGroups] = useState<Set<string>>(new Set(['effects', 'toon', 'lights', 'materials', 'fx', 'projectors', 'xukmi']));
+  const [groups, setGroups] = useState<Set<string>>(new Set(['effects', 'toon', 'lights', 'materials', 'fx', 'projectors', 'xukmi', 'atmos']));
   const [saveName, setSaveName] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const deleteLook = async (p: Preset) => {

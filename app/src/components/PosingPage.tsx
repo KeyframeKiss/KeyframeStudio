@@ -198,7 +198,7 @@ export function PosingPage({ id }: { id: number }) {
               <Icon name="key" size={12} /> Key the whole pose
             </button>
           </div>
-          <PoseEditor id={id} limbs={p.limbs} fkExtras={p.fkExtras} setMode={setMode} onPosingChanged={load} />
+          <PoseEditor id={id} limbs={p.limbs} fkExtras={p.fkExtras} setMode={setMode} setExtra={setExtra} onPosingChanged={load} />
         </>
       )}
 

@@ -10,6 +10,23 @@ import { RangeNumber } from './DragNumber';
  * Styles: `.ed-*` in styles.css, all from the design tokens.
  */
 
+/** The heading of a list + editor page's editor (Picture, Lighting, Atmosphere): its name, the explanation behind ?, an
+ *  optional short line under it and buttons on the right. */
+export function EditorHead({ title, sub, help, children }: { title: ReactNode; sub?: ReactNode; help?: string; children?: ReactNode }) {
+  return (
+    <header className="pic-editor-head">
+      <div>
+        <h2>
+          {title}
+          {help && <Help text={help} />}
+        </h2>
+        {sub && <p>{sub}</p>}
+      </div>
+      {children && <div className="pic-editor-actions">{children}</div>}
+    </header>
+  );
+}
+
 /** A tinted square with an icon; `kind` colours it by what the thing is (clip, pose, light, rig…). */
 export function IconTile({ name, size = 14, kind }: { name: string; size?: number; kind?: string }) {
   return (

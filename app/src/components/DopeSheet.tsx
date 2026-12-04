@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { onThemeChange, tokenColor, tokenRgba } from '../lib/theme';
 import type { WireTrack } from '../bridge/types';
 import { curveKind, PRESETS, toFlat } from '../lib/curve';
@@ -83,14 +83,45 @@ const POP_MS = 380;
 
 /** One audio lane per clip, under the ruler. */
 const AUDIO_H = 36;
+/** The audio lanes folded into one row: every clip as a bar (remembered per machine). */
+const AUDIO_FOLD_H = 20;
+let audioFolded = (() => {
+  try {
+    return localStorage.getItem('kf.audioFolded') === '1';
+  } catch {
+    return false;
+  }
+})();
+const foldSubs = new Set<() => void>();
+const subscribeFold = (l: () => void) => {
+  foldSubs.add(l);
+  return () => {
+    foldSubs.delete(l);
+  };
+};
+export const setAudioFolded = (on: boolean) => {
+  audioFolded = on;
+  try {
+    localStorage.setItem('kf.audioFolded', on ? '1' : '0');
+  } catch {
+    /* storage unavailable */
+  }
+  foldSubs.forEach((l) => l());
+};
+const useAudioFolded = () => useSyncExternalStore(subscribeFold, () => audioFolded);
+/** How tall the audio lanes are: one per clip, or one row for all of them folded. */
+const audioH = (n: number) => (!n ? 0 : audioFolded ? AUDIO_FOLD_H : n * AUDIO_H);
 /** Top of the track rows: the ruler, plus the audio lanes. */
-const headH = () => RULER_H + useStore.getState().audio.length * AUDIO_H;
-/** The clip whose lane is at y (canvas or names column), if any. */
+const headH = () => RULER_H + audioH(useStore.getState().audio.length);
+/** The clip whose lane is at y (canvas or names column), if any (none while they're folded). */
 const laneAt = (y: number) => {
+  if (audioFolded) return null;
   const clips = useStore.getState().audio;
   const i = Math.floor((y - RULER_H) / AUDIO_H);
   return y >= RULER_H && i >= 0 && i < clips.length ? { clip: clips[i], index: i } : null;
 };
+/** y is on the folded audio row. */
+const onFoldedAudio = (y: number) => audioFolded && useStore.getState().audio.length > 0 && y >= RULER_H && y < RULER_H + AUDIO_FOLD_H;
 const PAD = 14;
 const KEY_HIT = 7;
 
@@ -311,10 +342,11 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
   const shotsList = useStore((s) => s.shots);
   const selShot = useStore((s) => s.selShotId);
   const audioListen = useStore((s) => s.audioListen);
+  const folded = useAudioFolded();
   useEffect(() => {
     dirty.current = true;
-  }, [audioPeaks, audioInfo, shotsList, selShot, audioListen]);
-  const HEAD = RULER_H + audioInfo.length * AUDIO_H;
+  }, [audioPeaks, audioInfo, shotsList, selShot, audioListen, folded]);
+  const HEAD = RULER_H + audioH(audioInfo.length);
   const fitted = useRef(false);
   const lastAnchor = useRef<number | null>(null);
 
@@ -721,8 +753,25 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
         }
       }
 
+      // audio lanes folded: one row, each clip a bar in its lane's colour
+      if (audioFolded && st.audio.length) {
+        const y0 = RULER_H;
+        ctx.fillStyle = colors.bg1;
+        ctx.fillRect(0, y0, w, AUDIO_FOLD_H);
+        const n = st.audio.length;
+        const bh = Math.max(2, Math.floor((AUDIO_FOLD_H - 6) / n));
+        st.audio.forEach((au, li) => {
+          const xa = xOf(au.offset),
+            xb = xOf(au.offset + clipSpan(au));
+          if (xb <= 0 || xa >= w) return;
+          ctx.fillStyle = `rgba(${laneRgb(li)},${au.muted ? 0.25 : 0.75})`;
+          ctx.fillRect(Math.round(xa), y0 + 3 + li * bh, Math.max(2, Math.round(xb - xa)), Math.max(1, bh - 1));
+        });
+        ctx.fillStyle = colors.lineSoft;
+        ctx.fillRect(0, y0 + AUDIO_FOLD_H - 1, w, 1);
+      }
       // audio lanes: one per clip, with its waveform; drag a clip to move where it starts
-      st.audio.forEach((au, li) => {
+      if (!audioFolded) st.audio.forEach((au, li) => {
         const y0 = RULER_H + li * AUDIO_H;
         const rgb = laneRgb(li);
         ctx.fillStyle = colors.bg1;
@@ -1074,6 +1123,13 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       seek(snapT(tOf(x), e, { noPlayhead: true }));
       return;
     }
+    if (onFoldedAudio(y)) {
+      // the folded audio row: it scrubs like the ruler
+      inter.current = { mode: 'scrub' };
+      seek(snapT(tOf(x), e, { noPlayhead: true }));
+      dirty.current = true;
+      return;
+    }
     const lane = laneAt(y);
     if (lane) {
       // on the clip: drag it (a plain click moves the playhead there); off it: scrub
@@ -1220,6 +1276,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
     if (y < RULER_H) return;
+    if (onFoldedAudio(y)) return setAudioFolded(false);
     const lane = laneAt(y);
     if (lane) {
       listenAudio(lane.clip.id, fileTimeAt(lane.clip, tOf(x)));
@@ -1548,13 +1605,39 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                 <Icon name={(groupMode === 'folders' ? groups.some((g) => g.expanded) : rows.some((r) => r.kind === 'track')) ? 'collapseAll' : 'expandAll'} size={12} />
               </button>
             )}
+            {audioInfo.length > 0 && (
+              <button
+                className="sheet-head-btn"
+                aria-pressed={!folded}
+                onClick={() => setAudioFolded(!folded)}
+                title={folded ? 'Show the audio lanes' : 'Fold the audio lanes into one row'}
+                aria-label={folded ? 'Show the audio lanes' : 'Fold the audio lanes'}
+              >
+                <span className="sheet-audio-fold">
+                  ♪<Icon name={folded ? 'chevronRight' : 'chevronDown'} size={10} />
+                </span>
+              </button>
+            )}
             {window.studioEx?.openAudio && (
               <button className="sheet-add-audio" onClick={() => pickAudio(Math.round(liveTime() * 1000) / 1000)} title="Add a WAV at the playhead (or drop one onto the timeline where it should start)">
                 + Audio
               </button>
             )}
           </div>
-          {audioInfo.map((au, li) => {
+          {folded && audioInfo.length > 0 && (
+            <div
+              {...pressable}
+              className="sheet-audio-row folded"
+              style={{ top: RULER_H, height: AUDIO_FOLD_H }}
+              onClick={() => setAudioFolded(false)}
+              title={`${audioInfo.length} audio clip${audioInfo.length > 1 ? 's' : ''}: ${audioInfo.map((au) => audioName(au)).join(', ')}\nClick to show their lanes`}
+            >
+              <Icon name="chevronRight" size={11} />
+              <span className="name">Audio</span>
+              <span className="count">{audioInfo.length}</span>
+            </div>
+          )}
+          {!folded && audioInfo.map((au, li) => {
             const listening = audioListen?.id === au.id;
             return (
               <div

@@ -33,8 +33,12 @@ Shader "Hidden/KeyframeStudio/Fog"
                 if (sky && _KfHeight.z < 0.5) return src;
 
                 // view ray to the far plane, scaled by depth → view-space position → world
+                // along the view ray to the depth buffer's own eye depth (the camera's projection gives only the ray's
+                // direction: its far plane can differ from the one the depth was written with)
                 float4 farView = mul(_KfInvProj, float4(i.uvDepth * 2 - 1, 1, 1));
-                float3 viewPos = (farView.xyz / farView.w) * (sky ? min(1, _KfHeight.w / _ProjectionParams.z) : d01);
+                float3 farV = farView.xyz / farView.w;
+                float3 ray1 = farV / max(1e-5, -farV.z); // the ray to depth 1
+                float3 viewPos = ray1 * (sky ? _KfHeight.w : LinearEyeDepth(raw));
                 float3 worldPos = mul(_KfCamToWorld, float4(viewPos, 1)).xyz;
                 float dist = length(viewPos);
 

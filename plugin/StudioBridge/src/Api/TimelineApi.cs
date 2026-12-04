@@ -63,6 +63,9 @@ namespace StudioEX.Bridge.Api
         public static float Duration() => Available ? DurationImpl() : 10f;
         [MethodImpl(MethodImplOptions.NoInlining)] private static float DurationImpl() => TimelineImpl.IsReady ? TL.duration : 10f;
         public static bool Playing() => Available && PlayingImpl();
+        /// <summary>The timeline's frame rate (30 without Timeline).</summary>
+        public static int Fps() => Available ? FpsImpl() : 30;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int FpsImpl() => TimelineImpl.IsReady ? TimelineImpl.FrameRate() : 30;
         [MethodImpl(MethodImplOptions.NoInlining)] private static bool PlayingImpl() => TimelineImpl.IsReady && TL.isPlaying;
         public static void SeekTo(float t) { if (Available) SeekToImpl(t); }
         /// <summary>Stop playback and put the playhead at t.</summary>
@@ -109,6 +112,15 @@ namespace StudioEX.Bridge.Api
         /// <summary>The character's clip is driven by the timeline (Animation Time keys).</summary>
         public static bool ClipDriven(OCIChar c) => Available && ClipDrivenImpl(c);
         [MethodImpl(MethodImplOptions.NoInlining)] private static bool ClipDrivenImpl(OCIChar c) => TimelineImpl.IsReady && TimelineImpl.ClipDriven(c);
+        /// <summary>The character's Motion builder result: 0 none, 1 there but switched off, 2 playing.</summary>
+        public static int MotionState(OCIChar c) => Available ? MotionStateImpl(c) : 0;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int MotionStateImpl(OCIChar c) => !TimelineImpl.IsReady ? 0 : TimelineImpl.MotionOn(c) ? 2 : TimelineImpl.HasMotion(c) ? 1 : 0;
+        /// <summary>Switch the character's Motion builder result off / on, inside the caller's undo group.</summary>
+        public static int SetMotionOnIn(OCIChar c, bool on) => Available ? SetMotionOnInImpl(c, on) : 0;
+        [MethodImpl(MethodImplOptions.NoInlining)] private static int SetMotionOnInImpl(OCIChar c, bool on) => TimelineImpl.IsReady ? TimelineImpl.SetMotionOnIn(c, on) : 0;
+        /// <summary>Tracks were switched on / off from outside Timeline's own commands: its view and the app catch up.</summary>
+        public static void TracksSwitched() { if (Available) TracksSwitchedImpl(); }
+        [MethodImpl(MethodImplOptions.NoInlining)] private static void TracksSwitchedImpl() { if (TimelineImpl.IsReady) TimelineImpl.TracksSwitched(); }
         public static bool InterfaceVisible() => Available && InterfaceVisibleImpl();
         [MethodImpl(MethodImplOptions.NoInlining)] private static bool InterfaceVisibleImpl() => TimelineImpl.IsReady && TL.InterfaceVisible;
         public static void SetInterfaceVisible(bool on) { if (Available) SetInterfaceVisibleImpl(on); }
@@ -451,6 +463,8 @@ namespace StudioEX.Bridge.Api
         // =====================================================================
         // State / read
         // =====================================================================
+
+        internal static int FrameRate() => Mathf.Max(1, (int)F_fps.GetValue(Ready));
 
         public static Dictionary<string, object> State()
         {
@@ -913,20 +927,26 @@ namespace StudioEX.Bridge.Api
         /// </summary>
         private static int MuteTracks(List<Interpolable> targets, bool on)
         {
-            var change = targets.Where(ip => ip.enabled != on).ToList();
-            if (change.Count == 0) return 0;
+            if (!targets.Any(ip => ip.enabled != on)) return 0;
             string label = on ? "Unmute tracks" : "Mute tracks";
+            int n;
             UndoStack.BeginGroup();
-            try
-            {
-                UndoStack.Push(new MuteUndo(change.ToDictionary(ip => ip, ip => ip.enabled), label));
-                foreach (var ip in change) ip.enabled = on;
-                try { FollowMute(change, on); }
-                catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Mute: " + e); }
-            }
+            try { n = MuteTracksIn(targets, on); }
             finally { UndoStack.EndGroup(label); }
             RefreshView();
             AfterEdit();
+            return n;
+        }
+
+        /// <summary>The mute itself, inside an undo group the caller has open (its parts go into that step).</summary>
+        private static int MuteTracksIn(List<Interpolable> targets, bool on)
+        {
+            var change = targets.Where(ip => ip.enabled != on).ToList();
+            if (change.Count == 0) return 0;
+            UndoStack.Push(new MuteUndo(change.ToDictionary(ip => ip, ip => ip.enabled), on ? "Unmute tracks" : "Mute tracks"));
+            foreach (var ip in change) ip.enabled = on;
+            try { FollowMute(change, on); }
+            catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Mute: " + e); }
             return change.Count;
         }
 

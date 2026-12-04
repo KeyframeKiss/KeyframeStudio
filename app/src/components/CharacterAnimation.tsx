@@ -3,6 +3,7 @@ import { bridge } from '../bridge/client';
 import { displayName, useStore } from '../state/store';
 import { openAnimations } from '../lib/animation';
 import { listenMotion, loadSeq, seqEnd, useMotion } from '../lib/motionSeq';
+import { motionBackOn, useMotionOff } from '../lib/motionOff';
 
 interface Anime {
   name: string;
@@ -32,19 +33,35 @@ export function CharacterAnimationPanel({ id }: { id: number }) {
     };
   }, [id, status, revision]);
 
+  // its Motion builder motion switched off: a Studio clip plays instead (picked on Character › Animations)
+  const off = useMotionOff().includes(id);
+  const built = !!seq?.blocks.length && !off;
+
   return (
     <div className="char-anim">
       <div className="char-anim-clip">
         <div className="char-anim-name" title={anime?.name}>
-          {seq?.blocks.length ? `Motion · ${seq.blocks.length} block${seq.blocks.length > 1 ? 's' : ''}` : anime ? displayName(anime) : '…'}
+          {built ? `Motion · ${seq!.blocks.length} block${seq!.blocks.length > 1 ? 's' : ''}` : anime ? displayName(anime) : '…'}
           <span className="char-anim-state">
-            {seq?.blocks.length ? `Motion builder, ${seqEnd(seq).toFixed(2)} s` : anime && anime.speed > 0.001 ? 'Studio clip, playing' : 'Studio clip'}
+            {built
+              ? `Motion builder, ${seqEnd(seq!).toFixed(2)} s`
+              : off
+                ? 'Studio clip, playing · its Motion builder motion is off'
+                : anime && anime.speed > 0.001
+                  ? 'Studio clip, playing'
+                  : 'Studio clip'}
           </span>
         </div>
-        {!seq?.blocks.length && (
-          <button className="btn small solid" disabled={status !== 'open'} onClick={() => openAnimations([id])} title="Pick another Studio animation for this character">
-            Change…
+        {off ? (
+          <button className="btn small solid" disabled={status !== 'open'} onClick={() => void motionBackOn([id])} title="Switch the Motion builder's motion back on (Ctrl+Z switches it off again)">
+            Use the motion
           </button>
+        ) : (
+          !built && (
+            <button className="btn small solid" disabled={status !== 'open'} onClick={() => openAnimations([id])} title="Pick another Studio animation for this character">
+              Change…
+            </button>
+          )
         )}
       </div>
     </div>

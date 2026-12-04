@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { NumRow } from './EditorBits';
+import { EditorHead, NumRow } from './EditorBits';
 import { bridge } from '../bridge/client';
 import { call, displayName, selectedCharacters, setNodeVisible, studioSelect, toast, useStore } from '../state/store';
 import { ask } from './Dialogs';
@@ -39,6 +39,9 @@ interface CharaLit {
   type: string;
   lightsChara: boolean;
   byUs: boolean;
+  /** its own flare and beam (Look › Picture's Flares on lights / Light beams) */
+  flare?: boolean;
+  beam?: boolean;
 }
 interface StudioLights {
   charaColor: RGBA;
@@ -346,10 +349,7 @@ export function LightingPage() {
 function Editor({ title, help, children }: { title: string; help: string; children: React.ReactNode }) {
   return (
     <>
-      <header className="pic-editor-head">
-        <h2>{title}</h2>
-        <p>{help}</p>
-      </header>
+      <EditorHead title={title} help={help} />
       <div className="pic-editor-cards">{children}</div>
     </>
   );
@@ -453,6 +453,30 @@ function LightEditor(props: {
             </label>
             <span>
               <Switch label="Lights characters" on={props.lit.lightsChara} onChange={(on) => call<CharaLit[]>('light.lightsChara', { ids: [id], on }).then((r) => r && props.onLit(r))} />
+            </span>
+            <span className="fx-tools" />
+          </div>
+        )}
+        {props.lit && props.lit.flare !== undefined && (
+          <div className="fx-row">
+            <label>
+              Flare
+              <Help text="Its own flare, when Flares on lights is on (Look › Picture › Lens). Off leaves this light out." />
+            </label>
+            <span>
+              <Switch label="Flare" on={props.lit.flare} onChange={(flare) => call<CharaLit[]>('light.fx', { ids: [id], flare }).then((r) => r && props.onLit(r))} />
+            </span>
+            <span className="fx-tools" />
+          </div>
+        )}
+        {props.lit && props.lit.beam !== undefined && st?.kind !== 'Directional' && (
+          <div className="fx-row">
+            <label>
+              Beam
+              <Help text="A beam in the haze, when Light beams is on (Look › Atmosphere; point lights need its Point lights setting above 0). Off leaves this light out." />
+            </label>
+            <span>
+              <Switch label="Beam" on={props.lit.beam} onChange={(beam) => call<CharaLit[]>('light.fx', { ids: [id], beam }).then((r) => r && props.onLit(r))} />
             </span>
             <span className="fx-tools" />
           </div>

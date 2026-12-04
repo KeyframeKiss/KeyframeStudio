@@ -132,6 +132,41 @@ export default async function (t) {
     check('…and the same motion', worstIn(got, again, () => true) < 1e-3, `${worstIn(got, again, () => true).toFixed(5)} at ${where}`);
   });
 
+  await t.step('a Studio clip picked over the motion: the motion switches off (kept), the clip plays; back on with one click', async () => {
+    const st = await ok('chara.get', { id });
+    check('the Motion builder plays (motion 2)', st.anime.motion === 2, String(st.anime.motion));
+    const lr = await ok('chara.loadAnime', { ids: [id], ...run });
+    await sleep(400);
+    const a = await ok('chara.get', { id });
+    const tl = await ok('timeline.get');
+    const f = (tl.groups ?? []).find((g) => g.name.startsWith('Motion: '));
+    const inF = tl.tracks.filter((x) => x.group === f?.id);
+    check('picked: the motion is switched off, not removed', lr.motionOff?.length === 1 && a.anime.motion === 1 && inF.length === built.tracks && inF.every((x) => !x.enabled), JSON.stringify({ off: lr.motionOff, motion: a.anime.motion, on: inF.filter((x) => x.enabled).length }));
+    check('…and the clip plays: FK off, speed 1', !a.kinematics.fk && a.anime.speed > 0.5 && a.anime.no === run.no, JSON.stringify({ fk: a.kinematics.fk, speed: a.anime.speed, no: a.anime.no }));
+    const p0 = (await sample(0, 0.01, 15, ['cf_j_foot_L'])).bones.cf_j_foot_L[0];
+    await sleep(500);
+    const p1 = (await sample(0, 0.01, 15, ['cf_j_foot_L'])).bones.cf_j_foot_L[0];
+    check('the feet move while the timeline is still (the clip runs by itself)', dist(p0, p1) > 0.01, dist(p0, p1).toFixed(4));
+    await ok('undo');
+    await sleep(400);
+    const u = await ok('chara.get', { id });
+    check('one undo: the motion back on, FK on, playback stopped', u.anime.motion === 2 && u.kinematics.fk && u.anime.speed === 0, JSON.stringify({ motion: u.anime.motion, fk: u.kinematics.fk, speed: u.anime.speed }));
+    // picked again, then switched back on from the Animations page
+    await ok('chara.loadAnime', { ids: [id], ...run });
+    await sleep(300);
+    check('motion.on switches it back on', (await ok('motion.on', { id, on: true })) === built.tracks);
+    await sleep(400);
+    const b = await ok('chara.get', { id });
+    check('…FK on and playback stopped again', b.anime.motion === 2 && b.kinematics.fk && b.anime.speed === 0, JSON.stringify({ motion: b.anime.motion, fk: b.kinematics.fk, speed: b.anime.speed }));
+    await ok('timeline.seek', { t: 0.5 });
+    await sleep(300);
+    const again = await sample(0, 4);
+    check('…and the motion plays as built', worstIn(got, again, () => true) < 1e-3, `${worstIn(got, again, () => true).toFixed(5)} at ${where}`);
+    await ok('undo'); // motion.on
+    await ok('undo'); // the clip
+    await sleep(300);
+  });
+
   await t.step('an edit rebuilds: the run twice as fast', async () => {
     const fast = { ...seq, blocks: seq.blocks.map((b) => (b.id === 'r' ? { ...b, speed: 2 } : b)) };
     await build(fast, 'Change speed');

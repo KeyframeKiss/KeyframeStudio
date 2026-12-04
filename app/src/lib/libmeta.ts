@@ -10,10 +10,20 @@ export interface LibMeta {
 }
 
 const cache: Partial<Record<LibKind, Record<string, LibMeta>>> = {};
+/** Every open view of a kind's meta: a star set in one (a list row) shows in the others (a side panel). */
+const views = new Set<{ kind: LibKind; set: (m: Record<string, LibMeta>) => void }>();
 
 export function useLibMeta(kind: LibKind) {
   const status = useStore((s) => s.status);
   const [meta, setMeta] = useState<Record<string, LibMeta>>(cache[kind] ?? {});
+
+  useEffect(() => {
+    const view = { kind, set: setMeta };
+    views.add(view);
+    return () => {
+      views.delete(view);
+    };
+  }, [kind]);
 
   useEffect(() => {
     if (status !== 'open') return;
@@ -28,13 +38,11 @@ export function useLibMeta(kind: LibKind) {
     async (key: string, patch: { favorite?: boolean; tags?: string[]; used?: boolean }) => {
       const r = await call<LibMeta | null>('lib.setMeta', { kind, key, ...patch });
       if (r === undefined) return;
-      setMeta((m) => {
-        const n = { ...m };
-        if (r) n[key] = r;
-        else delete n[key];
-        cache[kind] = n;
-        return n;
-      });
+      const n = { ...(cache[kind] ?? {}) };
+      if (r) n[key] = r;
+      else delete n[key];
+      cache[kind] = n;
+      for (const v of views) if (v.kind === kind) v.set(n);
     },
     [kind],
   );

@@ -46,6 +46,7 @@ namespace StudioEX.Bridge.Api
             r.Add("aim.set", SetAim);
             r.Add("light.charaList", a => CharaLightList());
             r.Add("light.lightsChara", SetLightsChara);
+            r.Add("light.fx", SetLightFxCmd);
             if (TimelineApi.Available)
             {
                 try { RegisterTracks(); }
@@ -663,6 +664,7 @@ namespace StudioEX.Bridge.Api
                 var mark = l.light.GetComponent<KfLightsChara>();
                 if (mark != null || (l.light.cullingMask & (1 << CharaLayer)) != 0) list.Add(l.light);
             }
+            list.AddRange(AtmosObjects.FireLights()); // campfires' flickering light
             return list;
         }
 
@@ -694,8 +696,65 @@ namespace StudioEX.Bridge.Api
                     {
                         { "id", kv.Key }, { "name", SceneApi.DisplayName(l) }, { "type", l.lightType.ToString() },
                         { "lightsChara", LightsChara(l) }, { "byUs", l.light.GetComponent<KfLightsChara>() != null },
+                        { "flare", FlareOf(l) }, { "beam", BeamOf(l) },
                     });
             return list;
+        }
+
+        // ================================================================== a light's own flare and beam
+        // Look › Picture's "Flares on lights" and "Light beams" use every light that's on; a light can be left out of
+        // either. Saved with the scene (only the ones left out).
+
+        internal sealed class KfLightFx : MonoBehaviour
+        {
+            public bool Flare = true, Beam = true;
+        }
+
+        internal static bool FlareOf(OCILight l) => l?.light?.GetComponent<KfLightFx>()?.Flare ?? true;
+        internal static bool BeamOf(OCILight l) => l?.light?.GetComponent<KfLightFx>()?.Beam ?? true;
+
+        private static void SetLightFx(OCILight l, bool? flare, bool? beam)
+        {
+            if (l?.light == null) return;
+            var fx = l.light.GetComponent<KfLightFx>() ?? l.light.gameObject.AddComponent<KfLightFx>();
+            if (flare.HasValue) fx.Flare = flare.Value;
+            if (beam.HasValue) fx.Beam = beam.Value;
+            if (fx.Flare && fx.Beam) UnityEngine.Object.DestroyImmediate(fx);
+        }
+
+        /// <summary>The scene's lights that are on and shown (for flares and beams), with their own settings.</summary>
+        private static readonly List<OCILight> _lightsOn = new List<OCILight>();
+        private static int _lightsOnFrame = -1;
+
+        /// <summary>The scene's lights that are on (looked up once a frame; read only).</summary>
+        internal static List<OCILight> LightsOn()
+        {
+            if (_lightsOnFrame == Time.frameCount && _lightsOn.All(l => l.light != null)) return _lightsOn;
+            _lightsOnFrame = Time.frameCount;
+            _lightsOn.Clear();
+            var s = Singleton<Studio.Studio>.Instance;
+            if (s == null) return _lightsOn;
+            foreach (var kv in s.dicObjectCtrl.OrderBy(x => x.Key))
+                if (kv.Value is OCILight l && l.light != null && l.light.enabled && l.light.gameObject.activeInHierarchy && l.light.intensity > 0f) _lightsOn.Add(l);
+            return _lightsOn;
+        }
+
+        /// <summary>args: {ids | id, flare?, beam?} — a light's own flare / beam on or off. One undo step.</summary>
+        private static object SetLightFxCmd(Dictionary<string, object> a)
+        {
+            var ids = a.GetList("ids");
+            if (ids.Count == 0 && a.Has("id")) ids.Add(a["id"]);
+            var lights = ids.Select(i => SceneApi.FindOci(Convert.ToInt32(i)) as OCILight).Where(l => l?.light != null).ToList();
+            if (lights.Count == 0) throw new BridgeException("No light");
+            bool? flare = a.Has("flare") ? a.GetBool("flare") : (bool?)null;
+            bool? beam = a.Has("beam") ? a.GetBool("beam") : (bool?)null;
+            UndoStack.Push(new SnapUndo(flare.HasValue ? (flare.Value ? "Light's flare on" : "Light's flare off") : (beam == true ? "Light's beam on" : "Light's beam off"), null, () =>
+            {
+                var was = lights.ToDictionary(l => l, l => new[] { FlareOf(l), BeamOf(l) });
+                return () => { foreach (var kv in was) SetLightFx(kv.Key, kv.Value[0], kv.Value[1]); };
+            }));
+            foreach (var l in lights) SetLightFx(l, flare, beam);
+            return CharaLightList();
         }
 
         private static object SetLightsChara(Dictionary<string, object> a)
@@ -733,8 +792,12 @@ namespace StudioEX.Bridge.Api
                 var chara = new List<object>();
                 foreach (var kv in Objs)
                     if (kv.Value is OCILight l && l.light != null && l.light.GetComponent<KfLightsChara>() != null) chara.Add(kv.Key);
-                if (projs.Count == 0 && aims.Count == 0 && chara.Count == 0) { SetExtendedData(null); return; }
-                SetExtendedData(new PluginData { version = 1, data = new Dictionary<string, object> { { "json", Json.Serialize(new Dictionary<string, object> { { "projectors", projs }, { "aims", aims }, { "lightsChara", chara } }) } } });
+                var lfx = new List<object>();
+                foreach (var kv in Objs)
+                    if (kv.Value is OCILight l && l.light != null && l.light.GetComponent<KfLightFx>() is KfLightFx f)
+                        lfx.Add(new Dictionary<string, object> { { "id", kv.Key }, { "flare", f.Flare }, { "beam", f.Beam } });
+                if (projs.Count == 0 && aims.Count == 0 && chara.Count == 0 && lfx.Count == 0) { SetExtendedData(null); return; }
+                SetExtendedData(new PluginData { version = 1, data = new Dictionary<string, object> { { "json", Json.Serialize(new Dictionary<string, object> { { "projectors", projs }, { "aims", aims }, { "lightsChara", chara }, { "lightFx", lfx } }) } } });
             }
 
             protected override void OnSceneLoad(SceneOperationKind operation, ReadOnlyDictionary<int, ObjectCtrlInfo> loadedItems)
@@ -760,6 +823,16 @@ namespace StudioEX.Bridge.Api
                         foreach (var o in ll)
                             if (loadedItems.TryGetValue(Convert.ToInt32(o), out var oci) && oci is OCILight l)
                                 ApplyLightsChara(l, true);
+                    if (all.TryGetValue("lightFx", out var lf) && lf is List<object> lfl)
+                        foreach (var o in lfl.OfType<Dictionary<string, object>>())
+                        {
+                            try
+                            {
+                                if (o.TryGetValue("id", out var idv) && loadedItems.TryGetValue(Convert.ToInt32(idv), out var oci) && oci is OCILight l)
+                                    SetLightFx(l, !(o.TryGetValue("flare", out var fv) && fv is bool fb) || fb, !(o.TryGetValue("beam", out var bv) && bv is bool bb) || bb);
+                            }
+                            catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Couldn't restore a light's flare / beam: " + e.Message); }
+                        }
                     if (all.TryGetValue("aims", out var ai) && ai is List<object> al)
                         foreach (var o in al.OfType<Dictionary<string, object>>())
                             if (loadedItems.TryGetValue(Convert.ToInt32(o["id"]), out var oci) && oci is OCILight l

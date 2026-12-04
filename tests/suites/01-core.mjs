@@ -101,6 +101,31 @@ export default async function (t) {
     await sleep(300);
     const back = await ok('chara.get', { id: chara.id });
     check('one undo: the old clip and FK back', back.kinematics.fk && back.anime.no === clip.no, JSON.stringify({ fk: back.kinematics.fk, no: back.anime.no }));
+
+    // an audition (clips tried one after another, slowly): one undo step; cancelling it puts back what was there
+    const tries = c.clips.slice(0, 4).filter((x) => x.no !== clip.no);
+    const aud = `suite-aud-${Date.now()}`;
+    for (const x of tries) {
+      await ok('chara.loadAnime', { ids: [chara.id], group: g.id, category: c.id, no: x.no, audition: aud });
+      await sleep(1100); // longer than the usual merge window
+    }
+    const mid = await ok('chara.get', { id: chara.id });
+    check('auditioning: the last clip tried plays, FK went off', mid.anime.no === tries[tries.length - 1].no && !mid.kinematics.fk, JSON.stringify({ no: mid.anime.no, fk: mid.kinematics.fk }));
+    check('cancelling the audition', (await ok('chara.auditionCancel', { audition: aud })) === true);
+    await sleep(300);
+    const undone = await ok('chara.get', { id: chara.id });
+    check('…puts the clip and FK from before back', undone.kinematics.fk && undone.anime.no === clip.no, JSON.stringify({ fk: undone.kinematics.fk, no: undone.anime.no }));
+    check('…and only once (a second cancel does nothing)', (await ok('chara.auditionCancel', { audition: aud })) === false);
+    // kept: one undo step for the whole audition
+    const aud2 = `suite-aud2-${Date.now()}`;
+    for (const x of tries) {
+      await ok('chara.loadAnime', { ids: [chara.id], group: g.id, category: c.id, no: x.no, audition: aud2 });
+      await sleep(1100);
+    }
+    await ok('undo');
+    await sleep(300);
+    const kept = await ok('chara.get', { id: chara.id });
+    check('a kept audition is one undo step', kept.kinematics.fk && kept.anime.no === clip.no, JSON.stringify({ fk: kept.kinematics.fk, no: kept.anime.no }));
     await ok('chara.set', { ids: [chara.id], fk: false });
   });
 

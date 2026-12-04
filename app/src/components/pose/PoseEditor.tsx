@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bridge } from '../../bridge/client';
 import { Euler, MathUtils, Quaternion } from 'three';
-import { editTimeline, liveTime, toast, useStore } from '../../state/store';
+import { displayName, editTimeline, liveTime, toast, useStore } from '../../state/store';
 import { DragNumber, RangeNumber } from '../DragNumber';
 import { CURL_SHARE, FINGER_NAMES, canonical, restOf, wrap, GRIPS, JOINT_BY_NAME, REGIONS, mirrorAngles, mirrorName, shown, store, type JointDef, type RegionId } from '../../lib/poseJoints';
 import { EmptyState, NumRow, SwitchCard } from '../EditorBits';
@@ -109,9 +109,14 @@ export interface PoseEditorProps {
   limbs: { limb: Limb; mode: Mode }[];
   fkExtras: { part: string; on: boolean }[];
   setMode: (limb: Limb | null, mode: Mode) => void;
+  /** a part posed by its joints or not (neck, fingers, hair…) */
+  setExtra: (part: string, on: boolean) => void;
   /** posing switched (FK / IK taken over): read the modes again */
   onPosingChanged: () => void;
 }
+
+/** Studio's ready-made hand shapes, per hand (0 left, 1 right): what the fingers do while they aren't posed by joints. */
+type HandShapes = { ptn: number; options: { name: string; nameEn?: string; no: number }[] }[];
 
 const REGION_LIMB: Partial<Record<RegionId, Limb>> = { armR: 'armR', armL: 'armL', legR: 'legR', legL: 'legL', back: 'body' };
 const REGION_EXTRA: Partial<Record<RegionId, string>> = { head: 'neck', handR: 'handR', handL: 'handL' };
@@ -173,6 +178,25 @@ export function PoseEditor(props: PoseEditorProps) {
   const [limits, setLimits] = useFlag('kf.pose.limits');
   /** The finger shown in the Fingers card when the wrist is picked (a picked finger shows itself). */
   const [fingerSel, setFingerSel] = useState<(typeof FINGER_NAMES)[number]>('index');
+  // Studio's hand shapes, read again when the character or how its fingers are posed changes
+  const [handShapes, setHandShapes] = useState<HandShapes | null>(null);
+  const handsRev = useStore((s) => s.revision); // undo / redo / scene changes: read again
+  const [handsAgain, setHandsAgain] = useState(0);
+  const fingersKey = props.fkExtras.filter((x) => x.part === 'handL' || x.part === 'handR').map((x) => `${x.part}${x.on}`).join();
+  useEffect(() => {
+    let live = true;
+    bridge
+      .request<{ hands: HandShapes }>('chara.get', { id })
+      .then((c) => live && setHandShapes(c.hands))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [id, fingersKey, handsRev, handsAgain]);
+  const setHandShape = (side: 0 | 1, no: number) => {
+    setHandShapes((h) => (h ? h.map((x, i) => (i === side ? { ...x, ptn: no } : x)) : h));
+    bridge.request('chara.set', { ids: [id], [side === 0 ? 'handLeft' : 'handRight']: no, undoLabel: 'Hand shape' }).catch((e) => (toast(String(e?.message ?? e), 'error'), setHandsAgain((n) => n + 1)));
+  };
   /** Joints turned along with the picked one (Ctrl- or Shift-clicked): the same change in body terms. */
   const [group, setGroup] = useState<string[]>([]);
   /** Each joint's Timeline turn track, where it has one (its keys in the lane under the figure). */
@@ -773,7 +797,7 @@ export function PoseEditor(props: PoseEditorProps) {
                   ))}
                 </div>
               )}
-              {!limbOfRegion && extraOfRegion && <small className="pe-mode">{extraOn(extraOfRegion) ? 'Joints' : 'Animation'}</small>}
+              {!limbOfRegion && extraOfRegion && <small className="pe-mode">{extraOn(extraOfRegion) ? 'Joints' : hand ? 'Hand shape' : 'Animation'}</small>}
               <button
                 className="btn icon solid"
                 title={group.length ? `Key these ${group.length + 1} joints at the playhead` : 'Key this joint at the playhead (a track is made if it has none)'}
@@ -866,8 +890,42 @@ export function PoseEditor(props: PoseEditorProps) {
               <div className="pe-card">
                 <div className="pe-card-head">
                   <b>Fingers</b>
-                  <Help text="The grips set every finger at once. Then fine-tune one finger at a time: Curl bends it at all three joints together; Spread moves it toward or away from the thumb." />
+                  <Help text="Joints: the fingers hold the pose you give them. The grips set every finger at once, then fine-tune one finger at a time: Curl bends it at all three joints together; Spread moves it toward or away from the thumb. Hand shape: one of Studio's ready-made hand shapes instead (the fingers aren't posed by their joints)." />
+                  <span className="spacer" />
+                  <div className="seg" role="group" aria-label="How the fingers are posed">
+                    <button className={extraOn(hand) ? 'on' : ''} aria-pressed={extraOn(hand)} onClick={() => !extraOn(hand) && props.setExtra(hand, true)} title="The fingers hold the pose you give them here, from where they are now">
+                      Joints
+                    </button>
+                    <button className={!extraOn(hand) ? 'on' : ''} aria-pressed={!extraOn(hand)} onClick={() => extraOn(hand) && props.setExtra(hand, false)} title="One of Studio's ready-made hand shapes">
+                      Hand shape
+                    </button>
+                  </div>
                 </div>
+                {!extraOn(hand) ? (
+                  <div className="fx-row">
+                    <label>Hand shape</label>
+                    <span className="fx-slider">
+                      {handShapes?.[hand === 'handL' ? 0 : 1] ? (
+                        <select
+                          className="input"
+                          aria-label={`${hand === 'handL' ? 'Left' : 'Right'} hand shape`}
+                          value={handShapes[hand === 'handL' ? 0 : 1].ptn}
+                          onChange={(e) => setHandShape(hand === 'handL' ? 0 : 1, Number(e.target.value))}
+                        >
+                          {handShapes[hand === 'handL' ? 0 : 1].options.map((o) => (
+                            <option key={o.no} value={o.no}>
+                              {displayName(o) || `Shape ${o.no}`}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="hint">…</span>
+                      )}
+                    </span>
+                    <span className="fx-tools" />
+                  </div>
+                ) : (
+                <>
                 <div className="pe-grips">
                   {GRIPS.map((g) => (
                     <button key={g.label} className="btn small solid" onClick={() => grip(g)}>
@@ -893,6 +951,8 @@ export function PoseEditor(props: PoseEditorProps) {
                 </div>
                 <NumRow label="Curl" value={curlOf(finger) / CURL_SHARE[1]} min={-20} max={100} step={0.5} digits={1} unit="°" limit={[-180, 180]} onChange={(v) => setCurl(finger, v)} onCommit={() => done()} />
                 <NumRow label={JOINT_BY_NAME[fingerJoint(finger, 1)]?.axes[1].label ?? 'Spread'} value={spreadOf(finger)} min={-30} max={30} step={0.5} digits={1} unit="°" limit={[-180, 180]} onChange={(v) => setSpread(finger, v)} onCommit={() => done()} />
+                </>
+                )}
               </div>
             )}
 

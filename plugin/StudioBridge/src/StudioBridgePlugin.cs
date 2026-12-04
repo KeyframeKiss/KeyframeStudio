@@ -100,6 +100,7 @@ namespace StudioEX.Bridge
             XukmiFx.Register(_router);
             CameraTools.Register(_router);
             LightsApi.Register(_router);
+            AtmosObjects.Register(_router);
             StillsApi.Register(_router);
             SceneApi.Register(_router);
             TimelineApi.Register(_router);

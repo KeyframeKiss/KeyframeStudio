@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bridge } from '../../bridge/client';
 import { call, displayName, liveTime, seek, setClipShelf, useStore } from '../../state/store';
 import { appended, blockEnd, blockName, clearSeq, listenMotion, loadAll, newId, plays, seqEnd, setSeq, useMotion, type Block, type Seq } from '../../lib/motionSeq';
+import { placeMoved, resolveOverlaps } from '../../lib/motionLane';
 import { MClipPicker } from './MClipPicker';
+import { MotionOffChip } from './MotionOffChip';
 import { AnimationBrowser } from '../AnimationBrowser';
 import { Help } from '../Help';
 import { Icon } from '../Icon';
@@ -100,7 +102,8 @@ export function MotionPage() {
 
   const pick = (c: number, block: string | null) => useMotion.setState({ sel: { chara: c, block } });
   const blocksOf = (c: number) => (draft?.chara === c ? draft.blocks : (seqs[c]?.blocks ?? []));
-  const save = (c: number, blocks: Block[], label: string) => setSeq(c, { ...(seqs[c] ?? { blocks: [] }), blocks }, label);
+  // blocks never stack: whatever the edit, a block overlapping the one before it moves along to its end
+  const save = (c: number, blocks: Block[], label: string) => setSeq(c, { ...(seqs[c] ?? { blocks: [] }), blocks: resolveOverlaps(blocks) }, label);
   const update = (patch: Partial<Block>, label = 'Edit motion') => {
     if (chara == null || !seq || !selBlock) return;
     void save(chara, seq.blocks.map((b) => (b.id === selBlock.id ? { ...b, ...patch } : b)), label);
@@ -188,25 +191,40 @@ export function MotionPage() {
       return snapT(cands[0]) - cands[0];
     };
     const o = d.orig;
+    // the other blocks in its lane, in order, and the ones either side of it now
+    const order = [...d.all].sort((x, y) => x.start - y.start);
+    const own = order.findIndex((x) => x.id === d.id);
+    const others = order.filter((x) => x.id !== d.id);
+    const prevB = others[own - 1];
+    const nextB = others[own];
     let b = o;
     let shift = 0;
     let text = '';
     if (d.kind === 'move') {
-      const start = Math.max(0, o.start + dt);
-      const off = snap([start, start + o.len]);
-      b = { ...o, start: Math.max(0, start + off) };
-      text = `${fmtT(b.start)} – ${fmtT(blockEnd(b))}`;
+      const raw = Math.max(0, o.start + dt);
+      const want = Math.max(0, raw + snap([raw, raw + o.len]));
+      // past the middle of another block it goes on its other side; the lane makes room (see placeMoved)
+      const { blocks: laid, start, moved, after } = placeMoved(d.all, d.id, want, ripple);
+      text = `${fmtT(start)} – ${fmtT(start + o.len)}${moved ? ` · goes ${after ? `after ${blockName(after)}` : 'first'}` : ''}`;
+      const s0 = snapped as { t: number; what: string } | null;
+      if (s0 && Math.abs(start - want) < 1e-6) text += ` · snapped to ${s0.what}`;
+      setDraft({ chara: d.chara, blocks: laid });
+      const box = wrap.current?.getBoundingClientRect();
+      setGuide({ t: s0 && Math.abs(start - want) < 1e-6 ? s0.t : null, text, x: box ? e.clientX - box.left + (wrap.current?.scrollLeft ?? 0) : 0 });
+      return;
     } else if (d.kind === 'len') {
       const endRaw = blockEnd(o) + dt;
-      const end = Math.max(o.start + 1 / fps, endRaw + snap([endRaw]));
+      // with Ripple off it stops at the next block
+      const cap = !ripple && nextB ? nextB.start : Infinity;
+      const end = Math.min(cap, Math.max(o.start + 1 / fps, endRaw + snap([endRaw])));
       b = { ...o, len: end - o.start, blend: Math.min(o.blend, end - o.start) };
       shift = end - blockEnd(o);
       text = `Length ${fmtT(b.len)}${follows.length ? ` · ${follows.length} after it move along` : ''}`;
     } else if (d.kind === 'trim') {
       const end = blockEnd(o);
       const speed = o.speed ?? 1;
-      // a clip can't start before its own beginning
-      const earliest = plays(o) ? Math.max(0, o.start - (o.offset ?? 0) / speed) : 0;
+      // a clip can't start before its own beginning, nor before the block before it ends
+      const earliest = Math.max(prevB ? blockEnd(prevB) : 0, plays(o) ? Math.max(0, o.start - (o.offset ?? 0) / speed) : 0);
       const raw = o.start + dt;
       const start = Math.min(end - 1 / fps, Math.max(earliest, raw + snap([raw])));
       b = { ...o, start, len: end - start, blend: Math.min(o.blend, end - start) };
@@ -271,7 +289,10 @@ export function MotionPage() {
       e.preventDefault();
       e.stopPropagation();
       const by = ((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)) / fps;
-      update({ start: Math.max(0, snapT(selBlock.start + by)) }, 'Move block');
+      // it stops at the block before; moving into the one after pushes that along
+      const before = seq.blocks.filter((x) => x.id !== selBlock.id && x.start < selBlock.start + 1e-6 && x.start + x.len <= selBlock.start + 1e-6);
+      const lo = Math.max(0, ...before.map(blockEnd));
+      update({ start: Math.max(lo, snapT(selBlock.start + by)) }, 'Move block');
     }
   };
 
@@ -341,6 +362,7 @@ export function MotionPage() {
           </button>
         )}
         <span className="spacer" />
+        {chara != null && <MotionOffChip only={[chara]} compact />}
         <button className={`btn solid ${clipShelf ? 'on' : ''}`} aria-pressed={clipShelf} onClick={() => setClipShelf(!clipShelf)} title="Your motion clips beside the lanes: save the selected keys as a clip, apply one to a character, rename or delete">
           <Icon name="scissors" size={13} /> Clips
         </button>
@@ -353,7 +375,7 @@ export function MotionPage() {
         <button className="btn solid" disabled={!seq} onClick={() => chara != null && clearSeq(chara)} title="Remove this character's motion and its keys (Ctrl+Z brings them back)">
           Clear
         </button>
-        <Help text="Add Studio clips and poses: they play one after another on the character's lane. Drag a block to move it, either edge to trim it, and the handle at the top of its ramp to blend in from the block before. Edges snap to other blocks, the playhead and the start (hold Shift to drag freely); ← / → nudge the selected block a frame (Shift: ten); Ctrl + wheel zooms. With Ripple on, the blocks after one move along when it gets longer or shorter or is removed. Every change is built into keys in the timeline's “Motion” folder, so it plays, scrubs and renders like any animation. Edit those keys by hand (in the dope sheet, or posing with FK) and your edits are kept with their block through later changes (✎ on the block). Ctrl+Z undoes each change." />
+        <Help text="Add Studio clips and poses: they play one after another on the character's lane, one at a time. Drag a block to move it, or past the middle of another block to put it on the other side (the blocks after it move along to make room; blocks never overlap). Drag either edge to trim it, and the handle at the top of its ramp to blend in from the block before. Edges snap to other blocks, the playhead and the start (hold Shift to drag freely); ← / → nudge the selected block a frame (Shift: ten); Ctrl + wheel zooms. With Ripple on, the blocks after one move along when it gets longer or shorter or is removed. Every change is built into keys in the timeline's “Motion” folder, so it plays, scrubs and renders like any animation. Edit those keys by hand (in the dope sheet, or posing with FK) and your edits are kept with their block through later changes (✎ on the block). Ctrl+Z undoes each change." />
       </div>
 
       <div className="mo-lanes" ref={wrap} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}>

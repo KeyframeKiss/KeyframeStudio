@@ -65,6 +65,19 @@ namespace StudioEX.Bridge.Api
             var sw = new Stopwatch();
             try
             {
+                // stirred fog, smoke and weather settle first: the timeline plays up to two seconds before the first frame
+                // (not recorded), so a wake or a plume is already there at the start instead of growing from nothing
+                float start = TimelineApi.PlaybackTime();
+                int pre = Atmos.WantsSettle() && TimelineApi.Available ? Mathf.Min(2 * fps, Mathf.FloorToInt(start * fps + 1e-3f)) : 0;
+                if (pre > 0)
+                {
+                    TimelineApi.SeekTo(start - pre / (float)fps);
+                    yield return null;
+                    Time.captureFramerate = fps;
+                    TimelineApi.Play();
+                    for (int j = 0; j < pre - 1 && !cancelled(); j++) yield return null;
+                    yield return new WaitForEndOfFrame(); // the first frame captured whole (bones, smoke, after LateUpdate)
+                }
                 for (int i = 0; i < n; i++)
                 {
                     if (i > 0) yield return new WaitForEndOfFrame();

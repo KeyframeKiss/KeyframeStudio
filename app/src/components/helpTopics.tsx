@@ -184,7 +184,7 @@ export const TOPICS: Topic[] = [
           <li>
             <b>Mini mode</b> (<K>Ctrl Shift M</K>) shrinks the app to the timeline, kept on top of Studio. <b>Full window</b> brings it back.
           </li>
-          <li>Drag a panel's edge to resize it; double-click the edge to hide it.</li>
+          <li>Drag a panel's edge to resize it. Click the small tab in the middle of the edge to hide the panel, and again to bring it back.</li>
         </ul>
       </>
     ),
@@ -230,7 +230,10 @@ export const TOPICS: Topic[] = [
           <K>Tab</K> (pointer over the timeline) switches to the curves. Drag a key up or down to change its value (<K>Shift</K>: finer).
           Click a channel to show or hide it, <K>Alt</K>+click to show it alone. <b>Normalise</b> scales every channel to the same height.
         </p>
-        <p>WAV clips show as lanes at the top. Drop a WAV onto the timeline to add one at that time (see Audio).</p>
+        <p>
+          WAV clips show as lanes at the top. Drop a WAV onto the timeline to add one at that time (see Audio). <b>♪</b> beside{' '}
+          <b>+ Audio</b> folds them into one thin row (each clip a bar in its colour); click that row to open them again.
+        </p>
       </>
     ),
   },
@@ -291,7 +294,8 @@ export const TOPICS: Topic[] = [
             last one and blends in from it.
           </li>
           <li>
-            Drag a block to move it, its right edge to change its length and its left edge to trim its start. Drag the ramp at its start to
+            Drag a block to move it; drag it past the middle of another to put it on the other side (the blocks after it move along, and
+            blocks never overlap). Drag its right edge to change its length and its left edge to trim its start. Drag the ramp at its start to
             blend in more slowly. Edges snap to the other blocks, the playhead and the ends: hold <K>Shift</K> to drag freely.
           </li>
           <li>
@@ -305,6 +309,11 @@ export const TOPICS: Topic[] = [
         </ol>
         <ul>
           <li>Every change is built into ordinary keys in a <b>Motion</b> folder on the timeline, as one undo step. The blocks are saved with the scene.</li>
+          <li>
+            Picking a Studio clip for the character on <b>Character › Animations</b> switches its motion off so the clip plays (the Motion
+            folder shows muted). The status bar, the Motion builder and Animate's side panel then say so; <b>Use the motion</b> in any of them
+            switches it back on. Changing the motion here switches it on too.
+          </li>
           <li>
             You can fine-tune those keys in the dope sheet. Your edits stay with their block when the motion is built again (blocks with edits
             show ✎; <b>Clear them</b> in the block's settings).
@@ -367,11 +376,22 @@ export const TOPICS: Topic[] = [
         <h4>Animations</h4>
         <ul>
           <li>
-            Search every animation, mods included. Click one to apply it: it plays at once (joints or targets that would hold the body still
-            are switched off). <K>Ctrl Z</K> undoes it.
+            Search every animation, mods included; results are grouped by where they live (click a heading to open it). Click one to apply
+            it: it plays at once (joints or targets that would hold the body still are switched off). <K>Ctrl Z</K> undoes it.
           </li>
           <li>
-            <b>Hold this frame as a pose</b> freezes the current frame so you can fine-tune it in Posing.
+            <b>Try clips with the keyboard</b>: with the list focused, <K>↑</K> <K>↓</K> play each clip as you land on it,{' '}
+            <K>Enter</K> keeps it and <K>Esc</K> puts back what was there before. Trying any number of clips is one undo step.{' '}
+            <K>←</K> <K>→</K> go to the category before or after.
+          </li>
+          <li>
+            On the left: <b>Favourites</b>, <b>Recently used</b> (with who it went on), <b>In this scene</b> (what each character is playing,
+            also marked with a green dot), then the game's groups and the ones <b>From mods</b>. Right-click a group to hide it.
+          </li>
+          <li>
+            <b>Now playing</b> on the right: the clip, its speed and options, tags, <b>Hold this frame as a pose</b> (freezes the frame to
+            fine-tune in Posing), <b>Add to the Motion builder</b> (the clip goes at the end of the character's motion), and{' '}
+            <b>Put it on all selected</b> when the others play something else.
           </li>
         </ul>
       </>
@@ -407,12 +427,17 @@ export const TOPICS: Topic[] = [
             <b>Mirror</b> poses both sides at once and <b>Limits</b> keeps joints in their natural range. <b>Straighten</b>,{' '}
             <b>Mirror to the other side</b> and <b>Copy the whole arm across</b> work on the picked part.
           </li>
-          <li><b>Fingers</b>: grips (Open, Relaxed, Fist, Point, Holding, Pinch), then each finger's curl and spread.</li>
+          <li>
+            <b>Fingers</b> (pick a hand or a finger): <b>Joints</b> poses them yourself, with grips (Open, Relaxed, Fist, Point, Holding,
+            Pinch), then each finger's curl and spread; <b>Hand shape</b> uses one of Studio's ready-made hand shapes instead.
+          </li>
           <li><b>Mix in a saved pose</b> blends a library pose into the whole body or the picked part.</li>
           <li><b>Save to the pose library</b> saves it as Studio's own pose file, with a picture, in the folder you choose.</li>
         </ol>
         <p>
-          The lane under the figure shows the picked joint's keys: jump between them, key at the playhead, delete. Keys: <K>↑</K>
+          The lane under the figure shows the picked joint's keys: jump between them, key at the playhead, delete. Drag on it to move the
+          playhead (it snaps to keys; <K>Shift</K> moves freely); the wheel zooms the lane in, <K>Shift</K>+wheel pans, and the thin strip
+          above it is the whole timeline (press to jump, double-click to see all of it). Keys: <K>↑</K>
           <K>↓</K> <K>←</K> <K>→</K> <K>Page Up</K> <K>Page Down</K> turn the joint, <K>Tab</K> moves to the next joint. Drag to orbit,
           right-drag to pan, wheel to zoom.
         </p>
@@ -682,9 +707,25 @@ export const TOPICS: Topic[] = [
       <>
         <p>
           One list of everything that shapes the final picture: colour grade and correction, bloom, depth of field, vignette, lens effects,
-          sharpen, film grain, fog, sun shafts, ambient occlusion and toon shading. Click one for its settings. Changes show live, can be undone,
-          and are saved with the scene.
+          sharpen, film grain, lens flare, lens dirt, motion blur, distance fog, ground fog, weather, sun shafts, light beams, sky clouds,
+          ambient occlusion and toon shading. Click one for
+          its settings. Changes show live, can be undone, and are saved with the scene.
         </p>
+        <ul>
+          <li>
+            <b>Lens flare</b>: bright spots throw ghosts and a halo across the frame. <b>Flares on lights</b>: a flare at each light that's on
+            (a spotlight only when it faces the camera), fading when the light is hidden. <b>Bloom</b> has anamorphic <b>Streaks</b>.
+          </li>
+          <li>
+            <b>Lens dirt</b> shows where bloom or a flare crosses it: built-in dust and smudges, or your own PNG / JPG in{' '}
+            <code>UserData\StudioEX\lensdirt</code> (white is dirt).
+          </li>
+          <li>
+            <b>Light beams</b>: the haze in spotlights' cones (point lights too, if asked) lights up. <b>Motion blur</b> smears moving things
+            while the timeline plays and in renders, by the shutter you set.
+          </li>
+          <li>Each light's own flare and beam can be switched off on Look › Lighting.</li>
+        </ul>
         <ul>
           <li>
             Where Studio and Keyframe Studio both have an effect, both are listed (Studio's are tagged). When both are on they stack: use one.{' '}
@@ -697,6 +738,56 @@ export const TOPICS: Topic[] = [
           <li><b>Scopes</b>: histogram, waveform, parade and vectorscope of Studio's view.</li>
           <li>◆ beside a value adds a timeline track for it.</li>
           <li><b>Save as a look…</b> keeps the whole thing as a saved look.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'atmosphere',
+    group: 'Look',
+    title: 'Atmosphere: fog, wind, clouds, smoke',
+    summary: 'Ground fog characters wade through, wind, light beams, sky clouds, fog banks, steam and smoke.',
+    where: { label: 'Look › Atmosphere', ws: 'look', tab: 'atmosphere' },
+    body: (
+      <>
+        <ul>
+          <li>
+            <b>Ground fog</b>: real fog from the floor up — thick low, thinning above, wispy and drifting. With <b>Reacts to characters</b>{' '}
+            on, feet, legs, hips and hands push it aside and swirl it as they move, and it fills back in behind them (<b>Fills back in</b>
+            sets how slowly). Every light shines in it: spotlights make beams, lamps glow, more so looking towards them.
+          </li>
+          <li>
+            <b>Shadows in the fog</b> (under More): the sun and up to two spotlights cast shadows into the fog and the light beams — rays
+            through a window, a silhouette cutting a beam. It draws the scene again for each light, so it's slower.
+          </li>
+          <li>
+            <b>Wind</b> moves the fog, the clouds and the smoke together, with gusts and turbulence. <b>Light beams</b> is a thin haze that
+            only shows where a light shines through it. <b>Sky clouds</b> cover the sky over the map, lit by the scene's sun light.
+          </li>
+          <li>
+            <b>Fog banks, clouds and steam</b> are placed in the scene as folders: move, turn and resize them with Studio's handles or their
+            sizes. <b>Smoke and steam</b> come from presets (cigarette, incense, a cup of tea, breath, a chimney, a campfire, a fog
+            machine). <b>Follows</b> attaches one to anything: a character's mouth, head, hand, fingertip or hips (breath from the mouth,
+            a cigarette at the fingertip), or an item or folder (steam off a cup, smoke from a chimney). Characters moving through smoke
+            swirl it. A <b>campfire</b> gives a warm flickering light and embers (<b>Firelight</b>). Selected in Studio, a fog bank or a
+            plume's source is outlined in the view.
+          </li>
+          <li>
+            <b>Weather</b>: rain, snow, dust drifting in the light or falling petals around the view, in the same wind. <b>Soak the
+            characters</b> gives everyone the Rain liquid (Wet page): with Rain soaks on they get wetter the longer it rains on the
+            timeline.
+          </li>
+          <li>
+            <b>Animate</b> (◆): the fog bank's or smoke's values — density, size, amount, colour, on / off — get Timeline tracks on that
+            object, like the effects. <b>Looks</b> can keep fog banks and smoke too (Fog banks &amp; smoke when saving); the built-in
+            Misty Morning, Night Fog, Stage Haze, Steam Room, Storm Clouds and Sunset Clouds show what the air can do.
+          </li>
+          <li>
+            <b>Quality</b>: Fast or Normal while you work; stills and videos use Best by themselves. The fog drifts while you edit and
+            follows the timeline when it plays, so renders match. Smoke and weather show the same at any moment. A stirred-up wake is
+            rebuilt as the timeline plays and kept through small scrubs; videos play two seconds before their first frame so wakes,
+            plumes and rain are already there.
+          </li>
         </ul>
       </>
     ),

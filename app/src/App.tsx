@@ -7,6 +7,7 @@ import { AnimationsOverlay } from './components/AnimationsOverlay';
 import { RecordingBadge } from './components/QuickActions';
 import { MessagesButton, ToastItem } from './components/Messages';
 import { CameraTakeoverChip, toggleGuides } from './components/CameraToolsCards';
+import { MotionOffChip } from './components/motion/MotionOffChip';
 import { Header, MiniHeader, TransportBar } from './components/Shell';
 import { DopeSheet } from './components/DopeSheet';
 import { ShortcutList } from './components/ShortcutList';
@@ -282,6 +283,7 @@ export function App() {
           <span>{status === 'connecting' ? 'Connecting to CharaStudio…' : 'Waiting for CharaStudio'}</span>
         )}
         <div className="spacer" />
+        <MotionOffChip />
         <CameraTakeoverChip />
         <MessagesButton />
         <span>

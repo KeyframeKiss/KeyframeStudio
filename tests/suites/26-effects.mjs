@@ -165,6 +165,10 @@ export default async function (t) {
 
   await t.step('saved with the scene', async () => {
     await ok('fx.set', { effect: 'fog', values: { on: true, density: 0.123, far: [0.2, 0.3, 0.9, 0.5] } });
+    await ok('fx.set', { effect: 'beams', values: { on: true, haze: 0.42 } });
+    // a light left out of flares (kept by the scene, by its object)
+    const lightOut = t.hello.commands.includes('light.fx') ? (await ok('light.charaList'))[0] : null;
+    if (lightOut) await ok('light.fx', { ids: [lightOut.id], flare: false });
     const sceneDir = path.join(t.paths.userData, 'studio', 'scene');
     const before = new Set(fs.readdirSync(sceneDir));
     await ok('scene.save');
@@ -195,6 +199,12 @@ export default async function (t) {
       last = d;
     }
     check('loaded back', fog.on === true && near(fog.density, 0.123) && near(fog.far[2], 0.9), JSON.stringify(fog));
+    const beams = (await ok('fx.get')).effects.beams;
+    check('… new effects too (light beams)', beams.on === true && near(beams.haze, 0.42), JSON.stringify(beams));
+    if (lightOut) {
+      const back = (await ok('light.charaList')).find((l) => l.name === lightOut.name);
+      check('… and a light left out of flares stays out', back?.flare === false && back?.beam === true, JSON.stringify(back));
+    }
     await ok('fx.reset');
   });
 
@@ -220,6 +230,89 @@ export default async function (t) {
       const st = await ok('timeline.get');
       check('reaches the key', near(end, 0.25), JSON.stringify({ end, time: st.time, duration: st.duration, keys: st.tracks.find((x) => x.id === tr)?.keys }));
       await ok('timeline.removeTracks', { tracks: [tr] });
+      await ok('fx.reset');
+    });
+
+  if (t.hello.commands.includes('fx.dirts') && t.hello.commands.includes('light.fx'))
+    await t.step('lens flare, flares on lights, streaks, lens dirt, light beams, motion blur', async () => {
+      const lum = async () => {
+        const m = await ok('camera.mean', { width: 96 });
+        return m[0] * 0.2126 + m[1] * 0.7152 + m[2] * 0.0722;
+      };
+      const settle = () => sleep(300);
+      await ok('fx.reset');
+      // the sample's point light just in front of what the view turns around, and its spotlight above it shining down
+      const cam = await ok('camera.get');
+      const lights = await ok('light.charaList');
+      const point = lights.find((l) => l.type === 'Point');
+      const spot = lights.find((l) => l.type === 'Spot');
+      // (the scene saved and loaded above left one light out of flares)
+      if (lights.length) await ok('light.fx', { ids: lights.map((l) => l.id), flare: true, beam: true });
+      if (!point || !spot || !cam.position) return check('the sample has a point light and a spotlight', false, JSON.stringify(lights.map((l) => l.type)));
+      const towards = (k) => cam.target.map((v, i) => v + (cam.position[i] - v) * k);
+      await ok('object.set', { ids: [point.id], pos: towards(0.4), light: { intensity: 1, range: 3 } });
+      const above = towards(0.25);
+      await ok('object.set', { ids: [spot.id], pos: [above[0], above[1] + 1.4, above[2]], rot: [90, 0, 0], light: { intensity: 1, range: 4, spotAngle: 45 } });
+      check('every light has its own flare and beam (on by default)', (await ok('light.charaList')).every((l) => l.flare === true && l.beam === true));
+      await settle();
+      const base = await lum();
+
+      // lens flare from the picture's bright parts
+      await ok('fx.set', { effect: 'flare', values: { on: true, intensity: 3, threshold: 0.4, halo: 1 } });
+      await settle();
+      const flared = await lum();
+      check('lens flare adds light', flared > base + 0.002, `${base.toFixed(4)} → ${flared.toFixed(4)}`);
+      await ok('fx.reset');
+
+      // a flare at each light; left out, the picture is back as it was
+      await ok('fx.set', { effect: 'lightFlare', values: { on: true, intensity: 3, size: 2 } });
+      await settle();
+      const lit = await lum();
+      check('flares on lights show (the point light is in view)', lit > base + 0.003, `${base.toFixed(4)} → ${lit.toFixed(4)}`);
+      const listed = await ok('light.fx', { ids: lights.map((l) => l.id), flare: false });
+      check('each light can be left out', listed.every((l) => l.flare === false && l.beam === true));
+      await settle();
+      const none = await lum();
+      check('… and then no flare shows', Math.abs(none - base) < 0.002, `${base.toFixed(4)} vs ${none.toFixed(4)}`);
+      await ok('undo');
+      check('undo puts their flares back', (await ok('light.charaList')).every((l) => l.flare === true));
+      await ok('fx.reset');
+
+      // anamorphic streaks on bloom, and lens dirt lit by it
+      await ok('fx.set', { effect: 'bloom', values: { on: true, intensity: 1, threshold: 0.5 } });
+      await settle();
+      const bloomed = await lum();
+      await ok('fx.set', { effect: 'bloom', values: { streaks: 2 } });
+      await settle();
+      const streaked = await lum();
+      check('bloom streaks add light', streaked > bloomed + 0.001, `${bloomed.toFixed(4)} → ${streaked.toFixed(4)}`);
+      await ok('fx.set', { effect: 'bloom', values: { streaks: 0 } });
+      await ok('fx.set', { effect: 'dirt', values: { on: true, amount: 2, kind: 2 } });
+      await settle();
+      const dirty = await lum();
+      check('lens dirt lights up under the bloom', dirty > bloomed + 0.001, `${bloomed.toFixed(4)} → ${dirty.toFixed(4)}`);
+      const dirts = await ok('fx.dirts');
+      check('the lens dirt folder is there', typeof dirts.folder === 'string' && Array.isArray(dirts.files), JSON.stringify(dirts).slice(0, 200));
+      await ok('fx.reset');
+
+      // beams in the spotlight's haze; left out, gone
+      await ok('fx.set', { effect: 'beams', values: { on: true, intensity: 4, haze: 1 } });
+      await settle();
+      const beamed = await lum();
+      check('the spotlight’s beam shows', beamed > base + 0.002, `${base.toFixed(4)} → ${beamed.toFixed(4)}`);
+      await ok('light.fx', { ids: [spot.id], beam: false });
+      await settle();
+      const noBeam = await lum();
+      check('… and goes with its beam switched off', Math.abs(noBeam - base) < 0.002, `${base.toFixed(4)} vs ${noBeam.toFixed(4)}`);
+      await ok('undo');
+      await ok('fx.reset');
+
+      // motion blur: nothing moves with the timeline stopped, so the picture stays sharp
+      await ok('fx.set', { effect: 'motionBlur', values: { on: true, shutter: 1 } });
+      await settle();
+      const still = await lum();
+      check('motion blur leaves a still picture alone', Math.abs(still - base) < 0.002, `${base.toFixed(4)} vs ${still.toFixed(4)}`);
+      check('its values are there', near((await ok('fx.get')).effects.motionBlur.shutter, 1));
       await ok('fx.reset');
     });
 

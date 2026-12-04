@@ -335,6 +335,63 @@ select {
   width: 8px;
   background: color-mix(in srgb, var(--accent-2) 18%, transparent);
 }
+/* the tab in the middle of a panel edge: click to hide or bring back the panel */
+.ws-split-tab {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-3);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
+}
+.ws-split-tab:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-0);
+}
+.ws-split-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* a hidden panel's tab sits just inside the window edge, flat side against it */
+.ws-split.hidden .ws-split-tab {
+  transform: translateY(-50%);
+  width: 16px;
+  height: 48px;
+}
+.ws-split.left.hidden .ws-split-tab {
+  left: 3px;
+  border-left: 0;
+  border-radius: 0 7px 7px 0;
+}
+.ws-split.right.hidden .ws-split-tab {
+  left: auto;
+  right: 3px;
+  border-right: 0;
+  border-radius: 7px 0 0 7px;
+}
+/* hiding or bringing back a panel slides it (only then: dragging follows the pointer) */
+.ws-3.ws-anim {
+  transition: grid-template-columns var(--t-med) var(--ease-out);
+}
+.ws-3.ws-anim > .ws-split {
+  transition: left var(--t-med) var(--ease-out), right var(--t-med) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-3.ws-anim,
+  .ws-3.ws-anim > .ws-split {
+    transition: none;
+  }
+}
 .layout-menu {
   display: grid;
   gap: 4px;
@@ -2891,6 +2948,228 @@ button.toggle:focus-visible {
   height: 1px;
   margin: 4px 8px;
   background: var(--line-soft);
+}
+
+/* the animation browser: navigator | clips | (Now playing) */
+.ab-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.ab-head h2 {
+  margin: 0;
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.ab-head .input {
+  flex: 1;
+}
+.ab-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(190px, 250px) minmax(0, 1fr);
+}
+.ab-body.with-side {
+  grid-template-columns: minmax(190px, 250px) minmax(220px, 1fr) minmax(260px, 320px);
+}
+.ab-nav {
+  border-right: 1px solid var(--line);
+  padding: 6px 0 12px;
+}
+.ab-nav .tree-row {
+  padding-left: 10px;
+}
+.ab-nav-ic,
+.ab-nav-row > svg,
+.ab-nav-row > .anim-inuse {
+  flex: none;
+  width: 12px;
+  color: var(--text-2);
+}
+.ab-nav-row > .anim-inuse {
+  width: 7px;
+  margin: 0 2.5px;
+}
+.ab-nav-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  margin: 10px 0 2px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-3);
+  text-align: left;
+}
+.ab-nav-head.fold {
+  cursor: pointer;
+}
+.ab-nav-head.fold:hover {
+  color: var(--text-1);
+}
+.ab-nav-head .sub {
+  margin-left: auto;
+  font-weight: 400;
+}
+.ab-nav .ab-group {
+  padding-left: 4px;
+}
+.ab-nav .ab-cat {
+  padding-left: 26px;
+  color: var(--text-2);
+}
+.ab-nav .ab-cat.selected {
+  color: var(--text-0);
+}
+.ab-hidden-toggle {
+  align-self: flex-start;
+  margin: 10px 10px 0;
+}
+.dialog.ab-dialog {
+  width: min(1040px, calc(100vw - 32px));
+  height: min(660px, calc(100vh - 64px));
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.ab-list {
+  padding: 6px 6px 16px;
+  outline: none;
+}
+.ab-list .tree-row {
+  padding-left: 4px;
+  border-radius: 4px;
+}
+/* the keyboard's place in the list */
+.anim-row.cursor {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.ab-list:focus-visible .anim-row.cursor {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.anim-row.selected.cursor {
+  box-shadow: inset 2px 0 0 var(--accent-2), inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+/* playing on a character in the scene */
+.anim-inuse {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 25%, transparent);
+}
+/* search results: where they live */
+.ab-place {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 4px 2px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.ab-place:first-child {
+  margin-top: 2px;
+}
+.ab-place:hover {
+  color: var(--text-0);
+}
+.ab-place .sub {
+  font-weight: 400;
+  color: var(--text-3);
+}
+.ab-more {
+  margin: 10px 4px 0;
+}
+/* Now playing */
+.ab-side {
+  border-left: 1px solid var(--line);
+  background: var(--bg-1);
+  overflow: auto;
+  min-height: 0;
+}
+.ab-now {
+  --kind: var(--kind-clip);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 16px;
+}
+.ab-now .ed-icon {
+  --kind: inherit;
+}
+.ab-now-label {
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-3);
+}
+.ab-now-who {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.ab-now-who b {
+  color: var(--text-1);
+  font-weight: 600;
+}
+.ab-now-note {
+  justify-content: space-between;
+}
+.ab-now-note > span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.ab-now-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.ab-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  font-size: var(--fs-xs);
+  color: var(--text-1);
+}
+.ab-now-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.ab-now-group.off {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.ab-now-group .fx-row {
+  grid-template-columns: 70px minmax(0, 1fr) auto;
+}
+.ab-now-wide {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.row-star.on-panel {
+  opacity: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius);
+}
+.row-star.on-panel:hover {
+  background: var(--bg-3);
 }
 
 /* Pose library: comparison */
@@ -5815,6 +6094,31 @@ html.frameless .tooltip {
   border-bottom: 1px solid var(--line-soft);
   font-size: 12px;
   z-index: 1;
+}
+/* the audio lanes folded into one row */
+.sheet-audio-row.folded {
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.sheet-audio-row.folded:hover {
+  background: var(--bg-2);
+}
+.sheet-audio-row.folded .name {
+  color: var(--text-1);
+}
+.sheet-audio-row .count {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.sheet-audio-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: var(--fs-sm);
+}
+.sheet-head-btn:has(.sheet-audio-fold) {
+  width: 28px;
 }
 .sheet-audio-row .name {
   flex: 1;
@@ -9117,9 +9421,10 @@ a.btn {
   width: 1px;
   background: var(--line);
 }
-.ed-group h4 {
+.ed-group h4,
+.atm-group h4 {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-1);
 }
@@ -11277,9 +11582,27 @@ a.btn {
   flex-direction: column;
   gap: 12px;
 }
+.pic-editor-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.pic-editor-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
 .pic-editor-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin: 0 0 4px;
   font-size: var(--fs-lg, 16px);
+}
+.pic-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
 }
 .pic-editor-head p {
   margin: 0;
@@ -11969,6 +12292,102 @@ a.btn {
   border-radius: var(--r-3);
   background: var(--bg-1);
 }
+/* the lane itself: the whole timeline as a thin strip, and the zoomable keys under it */
+.pe-lane-strips {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.pe-lane-over {
+  position: relative;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--bg-2);
+  cursor: pointer;
+  overflow: hidden;
+}
+.pe-lane-over-mark {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 1px;
+  background: var(--text-3);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.pe-lane-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--accent-2-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-2) 70%, transparent);
+  pointer-events: none;
+}
+.pe-lane-over-ph {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--playhead);
+  pointer-events: none;
+}
+.pe-lane-keys {
+  position: relative;
+  height: 18px;
+  border-radius: 3px;
+  background: var(--bg-2);
+  cursor: ew-resize;
+  overflow: hidden;
+  touch-action: none;
+}
+.pe-lane-keys.empty {
+  background: color-mix(in srgb, var(--bg-2) 50%, transparent);
+}
+.pe-key {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  background: var(--text-1);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.pe-key.here {
+  background: var(--accent);
+}
+/* keys too close to tell apart */
+.pe-key-band {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text-1) 45%, transparent);
+  pointer-events: none;
+}
+.pe-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--playhead);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg-0) 60%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+.pe-playhead::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: var(--playhead);
+  border-bottom: 0;
+}
 .pe-lane-time {
   font-size: var(--fs-xs);
   color: var(--text-2);
@@ -12102,13 +12521,6 @@ a.btn {
   .pe {
     grid-template-columns: 160px minmax(0, 1fr) 290px;
   }
-}
-.anim-applies {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--line-soft);
 }
 /* the pose editor figure's label under the pointer */
 .pe-tip {
@@ -12878,4 +13290,99 @@ a.btn {
 .outfit-grid > .outfit-more {
   grid-column: 1 / -1;
   justify-self: center;
+}
+
+/* Look › Atmosphere: the add buttons in a section's head, and the follow pickers */
+.atm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.atm-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.atm-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.atm-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.pic-plus {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 8px;
+  color: var(--text-2);
+}
+.atm-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.atm-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  color: var(--text-0);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms, background 120ms;
+}
+.atm-tile:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-2));
+}
+.atm-tile:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.atm-tile b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.atm-tile small {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+.atm-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.atm-group + .atm-group {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.atm-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 0 4px;
+}
+.atm-card .body-ed-xyz {
+  min-width: 0;
+}
+.atm-follow {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.atm-follow .input {
+  min-width: 0;
+  flex: 1;
 }

@@ -499,7 +499,7 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
           )}
           <div className="layout-menu-h">
             Saved layouts
-            <Help text="Drag a side panel's edge to resize it (double-click to hide it). A saved layout remembers panel sizes, compact mode and the window's size and position." />
+            <Help text="Drag a side panel's edge to resize it; click the tab on the edge to hide it or bring it back. A saved layout remembers panel sizes, compact mode and the window's size and position." />
           </div>
           {list.map((l) => (
             <div key={l.name} className="layout-item">

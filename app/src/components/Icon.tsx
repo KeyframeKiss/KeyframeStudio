@@ -8,6 +8,8 @@ const paths: Record<string, string> = {
   nextKey: 'M4 4v8l5-4zM9 4v8l5-4z',
   toStart: 'M3 3.5h1.5v9H3zM13 3.5v9L6 8z',
   chevronRight: 'M6 4l4 4-4 4',
+  chevronLeft: 'M10 4l-4 4 4 4',
+  history: 'M3.4 6A5 5 0 1 1 3 8.5M3 3.5V6h2.5M8 5.5V8l1.8 1.3',
   chevronDown: 'M4 6l4 4 4-4',
   eye: 'M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8zM8 10.2a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4z',
   eyeOff: 'M2 2l12 12M6.3 6.4A2.2 2.2 0 009.6 9.7M4 4.6C2.4 5.8 1.5 8 1.5 8s2.4 4.5 6.5 4.5c1.3 0 2.4-.4 3.3-1M7 3.6c.3 0 .7-.1 1-.1 4.1 0 6.5 4.5 6.5 4.5s-.5 1-1.5 2.1',
@@ -66,6 +68,7 @@ const paths: Record<string, string> = {
   keyboard: 'M1.5 4.5h13v7h-13zM4 7h.01M6.5 7h.01M9 7h.01M11.5 7h.01M5 9.5h6',
   scenes: 'M2 3h12v10H2zM2 10l3.5-3 3 2.5L11 7l3 3',
   grid: 'M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z',
+  cloud: 'M4.5 12h7a2.5 2.5 0 00.4-5A3.6 3.6 0 005 6.6 2.7 2.7 0 004.5 12zM2 14.5h9',
 };
 
 const filled = new Set(['play', 'pause', 'stop', 'prevFrame', 'nextFrame', 'prevKey', 'nextKey', 'toStart', 'key', 'record', 'bolt']);

@@ -68,6 +68,18 @@ namespace StudioEX.Bridge.Api
             });
             r.Add("motion.seq.set", SeqSet);
             r.Add("motion.seq.clear", SeqClear);
+            // args: {id, on}. The Motion builder's result switched back on (after a Studio clip was picked) or off; one undo step
+            r.Add("motion.on", a =>
+            {
+                var c = CharaApi.Chara(a.GetInt("id"));
+                bool on = a.GetBool("on", true);
+                int n;
+                UndoStack.BeginGroup();
+                try { n = SetMotionOnIn(c, on); }
+                finally { UndoStack.EndGroup(on ? "Motion builder on" : "Motion builder off"); }
+                if (n > 0) AfterEdit(); // the timeline puts its clip and pose back (see AfterEdit)
+                return n;
+            });
             try { RegisterMotionSceneData(); }
             catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Motion sequences won't be saved with scenes (KKAPI): " + e.Message); }
         }
@@ -285,6 +297,21 @@ namespace StudioEX.Bridge.Api
         }
 
         private static string MotionFolderName(OCIChar c) => "Motion: " + SceneApi.DisplayName(c);
+
+        /// <summary>The character's Motion builder result is playing: its Motion folder has keyed tracks switched on.</summary>
+        internal static bool MotionOn(OCIChar c) => MotionTracks(c).Any(ip => ip.enabled && ip.keyframes.Count > 0);
+
+        /// <summary>The character's Motion builder result has keyed tracks (on or off).</summary>
+        internal static bool HasMotion(OCIChar c) => MotionTracks(c).Any(ip => ip.keyframes.Count > 0);
+
+        /// <summary>
+        /// Switch the character's Motion builder result off (a Studio clip can play) or back on; the sequence and its keys
+        /// stay. Inside an undo group the caller has open. The number of tracks changed.
+        /// </summary>
+        internal static int SetMotionOnIn(OCIChar c, bool on) => MuteTracksIn(MotionTracks(c).Where(ip => ip.keyframes.Count > 0).ToList(), on);
+
+        /// <summary>After SetMotionOnIn from outside: Timeline's view and the app's track list catch up (the pose is left as it is).</summary>
+        internal static void TracksSwitched() => AfterEdit(false);
 
         /// <summary>The tracks a build writes (for clearing): the Motion folder's tracks of this character.</summary>
         private static List<Interpolable> MotionTracks(OCIChar c)

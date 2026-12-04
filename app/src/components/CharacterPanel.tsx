@@ -4,8 +4,6 @@ import { pressable } from '../lib/pressable';
 import { bridge } from '../bridge/client';
 import { displayName, selectedCharacters, showTab, toast, useStore } from '../state/store';
 import { Icon } from './Icon';
-import { AnimationBrowser } from './AnimationBrowser';
-import { applyAnimation } from '../lib/animation';
 
 type Named = { name: string; nameEn?: string };
 export interface CharaState {
@@ -44,14 +42,14 @@ export interface CharaState {
 
 const CLOTH_STATES = ['On', 'Shift', 'Shift 2', 'Off'];
 
-export type CharaSection = 'anim' | 'pose' | 'face' | 'outfit' | 'abmx';
+export type CharaSection = 'face' | 'outfit' | 'abmx';
 
 /**
- * The selected character's animation, posing (with hands), expression, clothes and body sliders. `sections`
- * picks which (Pose's side panel: animation, posing, body; Pose › Outfit: clothes). `bare`: the name row is
+ * The selected character's expression, clothes and body sliders. `sections` picks which (Character › Outfit:
+ * clothes). Its Studio clip is on Character › Animations, how it's posed (hand shapes too) on Character › Posing. `bare`: the name row is
  * shown by the panel around it.
  */
-export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outfit', 'abmx'] }: { bare?: boolean; sections?: CharaSection[] } = {}) {
+export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: { bare?: boolean; sections?: CharaSection[] } = {}) {
   const has = (x: CharaSection) => sections.includes(x);
   const selection = useStore((s) => s.studioSelection);
   const nodes = useStore((s) => s.nodes);
@@ -59,9 +57,8 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
   const chars = useMemo(() => selectedCharacters(), [selection, nodes]); // eslint-disable-line react-hooks/exhaustive-deps
   const primary = chars[0];
   const [state, setState] = useState<CharaState | null>(null);
-  const [browse, setBrowse] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
-    const d = { anim: true, face: false, outfit: true, pose: true, abmx: false };
+    const d = { face: false, outfit: true, abmx: false };
     try {
       return { ...d, ...JSON.parse(localStorage.getItem('kf.charSections') ?? '{}') };
     } catch {
@@ -160,56 +157,6 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
         </div>
       )}
 
-      {has('anim') && (
-      <CollapsibleSection open={!!open.anim} onToggle={() => tog('anim')} title="Animation">
-        <div className="kv">
-          <label>Clip</label>
-          <button className="btn solid" style={{ justifyContent: 'flex-start', overflow: 'hidden' }} onClick={() => setBrowse(true)} title="Browse all animations">
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName(state.anime) || 'None'}</span>
-          </button>
-          <label>Speed</label>
-          <Slider value={state.anime.speed} min={0} max={3} step={0.01} onChange={(v) => apply({ animeSpeed: v }, (s) => ({ ...s, anime: { ...s.anime, speed: v } }))} />
-          <label>Option 1</label>
-          <Slider value={state.anime.option1} min={0} max={1} step={0.01} onChange={(v) => apply({ option1: v }, (s) => ({ ...s, anime: { ...s.anime, option1: v } }))} />
-          <label>Option 2</label>
-          <Slider value={state.anime.option2} min={0} max={1} step={0.01} onChange={(v) => apply({ option2: v }, (s) => ({ ...s, anime: { ...s.anime, option2: v } }))} />
-        </div>
-        <button className="btn solid" style={{ marginTop: 8, width: '100%' }} onClick={() => apply({ restartAnime: true })}>
-          Restart animation
-        </button>
-      </CollapsibleSection>
-      )}
-
-      {has('pose') && (
-      <CollapsibleSection
-        open={!!open.pose}
-        onToggle={() => tog('pose')}
-        title="Posing & hands"
-        extra={
-          <button className="btn small solid" title="How each part is posed, target strength, joint correction, copy a side, physics, every bone: Character › Posing" onClick={() => showTab('pose', 'posing')}>
-            Posing ›
-          </button>
-        }
-      >
-        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-          <Toggle label="FK" on={state.kinematics.fk} onChange={(v) => apply({ fk: v })} />
-          <Toggle label="IK" on={state.kinematics.ik} onChange={(v) => apply({ ik: v })} />
-        </div>
-        {state.kinematics.fk && (
-          <Chips label="FK parts" items={state.kinematics.fkParts} onToggle={(i, on) => apply({ fkPart: { index: i, on } })} />
-        )}
-        {state.kinematics.ik && (
-          <Chips label="IK parts" items={state.kinematics.ikParts} onToggle={(i, on) => apply({ ikPart: { index: i, on } })} />
-        )}
-        <div className="kv" style={{ marginTop: 10 }}>
-          <label>Left hand</label>
-          <Picker value={state.hands[0].ptn} options={state.hands[0].options.map((o) => displayName(o) || `#${o.no}`)} values={state.hands[0].options.map((o) => o.no)} onChange={(v) => apply({ handLeft: v })} />
-          <label>Right hand</label>
-          <Picker value={state.hands[1].ptn} options={state.hands[1].options.map((o) => displayName(o) || `#${o.no}`)} values={state.hands[1].options.map((o) => o.no)} onChange={(v) => apply({ handRight: v })} />
-        </div>
-      </CollapsibleSection>
-      )}
-
       {has('face') && (
       <CollapsibleSection
         open={!!open.face}
@@ -299,15 +246,6 @@ export function CharacterPanel({ bare, sections = ['anim', 'pose', 'face', 'outf
         </div>
       )}
 
-      {browse && (
-        <AnimationBrowser
-          current={state.anime}
-          onClose={() => setBrowse(false)}
-          onPick={async (g, c, n) => {
-            if (await applyAnimation(chars, g, c, n)) refresh();
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -337,23 +275,6 @@ function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange:
     <button className={`btn solid ${on ? 'on' : ''}`} style={{ flex: 1 }} onClick={() => onChange(!on)}>
       <Icon name={on ? 'check' : 'plus'} size={12} /> {label}
     </button>
-  );
-}
-
-function Chips({ label, items, onToggle }: { label: string; items: { name: string; on: boolean }[]; onToggle: (i: number, on: boolean) => void }) {
-  return (
-    <div style={{ marginBottom: 6 }}>
-      <div className="hint" style={{ marginTop: 0, marginBottom: 4 }}>
-        {label}
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-        {items.map((it, i) => (
-          <button key={i} className={`btn small solid ${it.on ? 'on' : ''}`} onClick={() => onToggle(i, !it.on)}>
-            {it.name}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

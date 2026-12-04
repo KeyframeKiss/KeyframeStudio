@@ -40,9 +40,45 @@ namespace StudioEX.Bridge.Api
             // curves, colour by colour, split toning, bleach bypass, density: baked into a colour table (GradingBake)
             { "grading", GradingBake.Defaults() },
             // bloom: threshold with a soft knee, spread = how many levels (wider glow), wide = weight of the wider ones
+            // streaks: anamorphic (horizontal) lines from bright lights, with their own length and tint
             { "bloom", new Dictionary<string, object> {
                 { "on", false }, { "intensity", 0.6f }, { "threshold", 0.8f }, { "softness", 0.5f }, { "spread", 0.6f }, { "wide", 0.8f },
-                { "saturation", 1f }, { "tint", new[] { 1f, 1f, 1f, 1f } } } },
+                { "saturation", 1f }, { "tint", new[] { 1f, 1f, 1f, 1f } },
+                { "streaks", 0f }, { "streakLength", 0.6f }, { "streakTint", new[] { 0.55f, 0.72f, 1f, 1f } } } },
+            // lens flare from the picture's bright parts: ghosts mirrored through the centre, a halo, colour fringes
+            { "flare", new Dictionary<string, object> {
+                { "on", false }, { "intensity", 1f }, { "threshold", 0.9f }, { "ghosts", 4f }, { "spacing", 0.35f },
+                { "halo", 0.35f }, { "haloSize", 0.45f }, { "chroma", 0.5f }, { "tint", new[] { 1f, 1f, 1f, 1f } } } },
+            // a flare at each light that's on (each light can be left out on Look › Lighting); hidden lights' fade
+            { "lightFlare", new Dictionary<string, object> {
+                { "on", false }, { "intensity", 1f }, { "size", 1f }, { "rays", 0.6f }, { "streak", 0.4f }, { "ghosts", 0.5f } } },
+            // lens dirt lit by bloom and flares: kind 0 dust, 1 smudges, 2 both, 3 a picture from UserData/StudioEX/lensdirt
+            { "dirt", new Dictionary<string, object> { { "on", false }, { "amount", 0.6f }, { "kind", 2f }, { "file", "" } } },
+            // motion blur while the timeline plays and in renders: shutter 0.5 = a half-frame exposure (180°); quality 0 / 1 / 2
+            { "motionBlur", new Dictionary<string, object> { { "on", false }, { "shutter", 0.5f }, { "quality", 1f } } },
+            // the ground fog (Look › Atmosphere): a layer from the floor up, wispy, drifting with the wind, parted where
+            // characters move through it (react / parting / wake), lit by the lights (and their shadows) and ambient light
+            { "mist", new Dictionary<string, object> {
+                { "on", false }, { "density", 0.6f }, { "height", 0f }, { "thickness", 0.7f }, { "falloff", 1.5f },
+                { "wisps", 0.7f }, { "wispSize", 1.2f }, { "detail", 0.5f }, { "color", new[] { 0.86f, 0.88f, 0.92f, 1f } },
+                { "ambient", 1f }, { "lights", 1f }, { "forward", 0.55f }, { "brightness", 1f },
+                { "react", true }, { "parting", 1f }, { "wake", 3f }, { "reactArea", 16f },
+                { "distance", 40f }, { "shadows", false }, { "quality", 1f }, { "renderBest", true } } },
+            // the wind: moves the fog, the clouds and the smoke (off = still air)
+            { "wind", new Dictionary<string, object> { { "on", false }, { "direction", 30f }, { "speed", 0.6f }, { "gusts", 0.4f }, { "turbulence", 0.4f } } },
+            // sky clouds over the map: height and thickness in metres, size of the shapes in km, sky = the light from the sky
+            { "clouds", new Dictionary<string, object> {
+                { "on", false }, { "coverage", 0.45f }, { "height", 600f }, { "thickness", 500f }, { "softness", 0.35f }, { "size", 3f },
+                { "density", 1f }, { "color", new[] { 1f, 1f, 1f, 1f } }, { "sky", new[] { 0.55f, 0.62f, 0.75f, 1f } },
+                { "skyDistance", 150f }, { "quality", 1f }, { "renderBest", true } } },
+            // weather around the view, in the same wind: kind 0 rain, 1 snow, 2 drifting dust, 3 falling petals; area = metres
+            // around the camera; wets = rain soaks characters given "Soak in rain" (Wet page), fully after wetTime seconds
+            { "weather", new Dictionary<string, object> {
+                { "on", false }, { "kind", 0f }, { "amount", 0.6f }, { "size", 1f }, { "speed", 1f }, { "wind", 1f }, { "area", 14f },
+                { "color", new[] { 0.85f, 0.88f, 0.95f, 1f } }, { "wets", true }, { "wetTime", 20f } } },
+            // beams in the haze of spotlights (and, with points above 0, around point lights); reach scales each light's own
+            { "beams", new Dictionary<string, object> {
+                { "on", false }, { "intensity", 1.5f }, { "haze", 0.5f }, { "dust", 0.3f }, { "reach", 1f }, { "points", 0f }, { "quality", 1f } } },
             // ambient occlusion: radius in metres, fade = distance (m) it fades out by (0 = never), colour of the shade
             { "ao", new Dictionary<string, object> {
                 { "on", false }, { "intensity", 1f }, { "radius", 0.3f }, { "contrast", 1f }, { "fade", 0f }, { "color", new[] { 0f, 0f, 0f, 1f } } } },
@@ -59,12 +95,12 @@ namespace StudioEX.Bridge.Api
 
         private static Dictionary<string, Dictionary<string, object>> _fx = Clone(Defaults);
         private static string _bundleError;
-        private static Material _fog, _grade, _sharpen, _lens, _dof, _lut, _bloom, _ao, _accum, _charaLight;
+        private static Material _fog, _grade, _sharpen, _lens, _dof, _lut, _bloom, _ao, _accum, _charaLight, _flare, _motion, _volume, _react, _clouds;
         /// <summary>A quality still with a real lens makes its own blur: our depth of field steps aside while it renders.</summary>
         internal static bool HoldDof;
 
         // values that are choices, not amounts: no Timeline tracks for them
-        private static readonly HashSet<string> NotAnimated = new HashSet<string> { "dof.autoFocus", "dof.chara", "lut.aMode", "lut.bMode", "lut.combine" };
+        private static readonly HashSet<string> NotAnimated = new HashSet<string> { "dof.autoFocus", "dof.chara", "lut.aMode", "lut.bMode", "lut.combine", "dirt.kind", "motionBlur.quality", "beams.quality", "flare.ghosts", "mist.quality", "mist.reactArea", "clouds.quality", "weather.kind", "weather.area", "weather.size", "weather.speed" };
 
         private static Dictionary<string, Dictionary<string, object>> Clone(Dictionary<string, Dictionary<string, object>> src) =>
             src.ToDictionary(kv => kv.Key, kv => CloneOne(kv.Value));
@@ -76,6 +112,9 @@ namespace StudioEX.Bridge.Api
         {
             r.Add("fx.get", a => State());
             r.Add("fx.luts", a => new Dictionary<string, object> { { "folder", LutFiles.Folder }, { "files", LutFiles.List() } });
+            r.Add("fx.dirts", a => new Dictionary<string, object> { { "folder", LensDirt.Folder }, { "files", LensDirt.List() } });
+            // tests / diagnosis: motion blur shows even with the timeline stopped (one frame's move)
+            r.Add("fx.motionDebug", a => { KfEffects.MotionDebug = a.GetBool("on"); return KfEffects.MotionDebug; });
             r.Add("fx.set", Set);
             // tests / diagnosis: what the character-lights step saw last frame (its surface and colour pictures)
             r.Add("fx.charaLightDebug", a => Camera.main?.GetComponent<KfEffects>()?.CharaDebug(a.GetInt("width", 320)));
@@ -151,7 +190,9 @@ namespace StudioEX.Bridge.Api
                 {
                     if (!Defaults[e.Key].TryGetValue(v.Key, out var def)) continue;
                     if (e.Key == "dof" && v.Key == "chara") continue; // an object id from another scene
-                    var target = Parse(def, v.Value);
+                    object target;
+                    try { target = Parse(def, v.Value); }
+                    catch { continue; } // an odd value in a shared look: left as it is
                     if (NotAnimated.Contains(e.Key + "." + v.Key)) { if (strength >= 0.5f) next[v.Key] = target; continue; }
                     if (target is float tf) next[v.Key] = Mathf.Lerp((float)next[v.Key], tf, strength);
                     else if (target is float[] tc) { var cur = (float[])next[v.Key]; next[v.Key] = Enumerable.Range(0, 4).Select(i => Mathf.Lerp(cur[i], tc[i], strength)).ToArray(); }
@@ -183,10 +224,12 @@ namespace StudioEX.Bridge.Api
         {
             if (def is bool) return Convert.ToBoolean(v);
             if (def is string) return v == null ? "" : Convert.ToString(v, CultureInfo.InvariantCulture);
-            if (def is float) return Convert.ToSingle(v, CultureInfo.InvariantCulture);
+            // numbers that aren't (NaN, endless) keep the starting value: scenes and looks are shared files
+            float Finite(float x, float fallback) => float.IsNaN(x) || float.IsInfinity(x) ? fallback : Mathf.Clamp(x, -1e6f, 1e6f);
+            if (def is float df) return Finite(Convert.ToSingle(v, CultureInfo.InvariantCulture), df);
             var l = v as List<object> ?? throw new BridgeException("Expected a colour [r, g, b, a]");
             var d = (float[])def;
-            return Enumerable.Range(0, 4).Select(i => i < l.Count ? Convert.ToSingle(l[i], CultureInfo.InvariantCulture) : d[i]).ToArray();
+            return Enumerable.Range(0, 4).Select(i => i < l.Count ? Finite(Convert.ToSingle(l[i], CultureInfo.InvariantCulture), d[i]) : d[i]).ToArray();
         }
 
         private static void Change(string effect, Dictionary<string, object> next, string undoKey)
@@ -265,6 +308,11 @@ namespace StudioEX.Bridge.Api
                 _ao = M("Ao");
                 _accum = M("Accum");
                 _charaLight = M("CharaLight");
+                _flare = M("Flare");
+                _volume = M("Volume");
+                _react = M("React");
+                _clouds = M("Clouds");
+                _motion = M("Motion");
                 return true;
             }
             catch (Exception e)
@@ -275,7 +323,13 @@ namespace StudioEX.Bridge.Api
             }
         }
 
-        private static bool AnyOn => RtShade.Active != null || _fx.Values.Any(v => (bool)v["on"]) || ShapeApi.WetWanted();
+        private static bool AnyOn => RtShade.Active != null || _fx.Any(kv => kv.Key != "wind" && kv.Key != "weather" && (bool)kv.Value["on"]) || ShapeApi.WetWanted() || AtmosObjects.AnyVolume();
+
+        // for the atmosphere (Atmos, AtmosObjects): an effect's switch and values
+        internal static bool On(string e) => (bool)_fx[e]["on"];
+        internal static float Val(string e, string k) => (float)_fx[e][k];
+        internal static bool BoolVal(string e, string k) => (bool)_fx[e][k];
+        internal static Vector4 ColorVal(string e, string k) => V(e, k);
 
         /// <summary>Tests: the wet buffer as last drawn (see KfEffects.WetDebug).</summary>
         internal static object WetDebugNow()
@@ -290,6 +344,7 @@ namespace StudioEX.Bridge.Api
 
         private static bool? _syncedOurs;
         private static Camera _addedDepth; // the camera we switched the depth texture on for
+        private static Camera _addedMotion; // ... and motion vectors
 
         /// <summary>Whether another picture effect on the camera is switched on (it may read the depth texture).</summary>
         private static bool StudioNeedsDepth(Camera cam)
@@ -312,7 +367,15 @@ namespace StudioEX.Bridge.Api
                 comp.enabled = true;
             }
             else if (comp != null) comp.enabled = false;
-            bool wantDepth = AnyOn && ((bool)_fx["fog"]["on"] || (bool)_fx["dof"]["on"] || (bool)_fx["ao"]["on"] || (bool)_fx["charaLight"]["on"] || ShapeApi.WetWanted());
+            bool wantDepth = AnyOn && ((bool)_fx["fog"]["on"] || (bool)_fx["dof"]["on"] || (bool)_fx["ao"]["on"] || (bool)_fx["charaLight"]["on"] || ShapeApi.WetWanted()
+                || (bool)_fx["lightFlare"]["on"] || (bool)_fx["beams"]["on"] || (bool)_fx["motionBlur"]["on"]
+                || (bool)_fx["mist"]["on"] || (bool)_fx["clouds"]["on"] || AtmosObjects.AnyVolume())
+                || AtmosObjects.AnyEmitter() || (bool)_fx["weather"]["on"]; // smoke and weather fade where they meet a surface
+            Atmos.SyncWeather();
+            // motion blur: Unity's per-pixel motion (the camera's, and each character's and item's own)
+            bool wantMotion = AnyOn && (bool)_fx["motionBlur"]["on"];
+            if (wantMotion && (cam.depthTextureMode & DepthTextureMode.MotionVectors) == 0) { cam.depthTextureMode |= DepthTextureMode.MotionVectors; _addedMotion = cam; }
+            else if (!wantMotion && _addedMotion == cam) { cam.depthTextureMode &= ~DepthTextureMode.MotionVectors; _addedMotion = null; }
             // the lights' masks only change when who draws them does (not on every frame an effect track plays)
             bool ours = CharaLightOurs;
             if (_syncedOurs != ours) { _syncedOurs = ours; LightsApi.SyncCharaMasks(); }
@@ -336,7 +399,7 @@ namespace StudioEX.Bridge.Api
         {
             if (Time.unscaledTime < _nextCheck) return;
             _nextCheck = Time.unscaledTime + 1f;
-            if (AnyOn) Ensure();
+            if (AnyOn || On("weather") || AtmosObjects.AnyEmitter()) Ensure();
         }
 
         private static float F(string e, string k) => (float)_fx[e][k];
@@ -509,10 +572,191 @@ namespace StudioEX.Bridge.Api
                     made.Add(up);
                     cur = up;
                 }
+                // anamorphic streaks: the bright parts spread only across, much further than the glow
+                float streaks = Mathf.Max(0f, F("bloom", "streaks"));
+                RenderTexture streakTex = null;
+                var streakMade = new List<RenderTexture>();
+                if (streaks > 0f)
+                {
+                    int sl = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(3f, 8f, Mathf.Clamp01(F("bloom", "streakLength")))), 2, 9);
+                    var down = new List<RenderTexture> { first };
+                    int sw = first.width, sh = first.height;
+                    for (int i = 1; i < sl; i++)
+                    {
+                        sw = Mathf.Max(1, sw / 2);
+                        if (sw < 2) break;
+                        var r = RenderTexture.GetTemporary(sw, sh, 0, fmt);
+                        r.filterMode = FilterMode.Bilinear;
+                        Graphics.Blit(down[down.Count - 1], r, _bloom, 4);
+                        down.Add(r);
+                        streakMade.Add(r);
+                    }
+                    _bloom.SetVector("_KfStreak", new Vector4(streaks, 0.92f, 0f, 0f));
+                    var sc = down[down.Count - 1];
+                    for (int i = down.Count - 2; i >= 0; i--)
+                    {
+                        var up = RenderTexture.GetTemporary(down[i].width, sh, 0, fmt);
+                        up.filterMode = FilterMode.Bilinear;
+                        _bloom.SetTexture("_KfBloomTex", down[i]);
+                        Graphics.Blit(sc, up, _bloom, 5);
+                        streakMade.Add(up);
+                        sc = up;
+                    }
+                    streakTex = sc;
+                }
+                _bloom.SetVector("_KfStreak", new Vector4(streakTex != null ? streaks : 0f, 0.92f, 0f, 0f));
+                _bloom.SetVector("_KfStreakTint", V("bloom", "streakTint"));
+                if (streakTex != null) _bloom.SetTexture("_KfStreakTex", streakTex);
+                SetDirt(_bloom);
                 _bloom.SetTexture("_KfBloomTex", cur);
                 Graphics.Blit(src, dst, _bloom, 3);
                 foreach (var r in rts) RenderTexture.ReleaseTemporary(r);
                 foreach (var r in made) RenderTexture.ReleaseTemporary(r);
+                foreach (var r in streakMade) RenderTexture.ReleaseTemporary(r);
+            }
+
+            /// <summary>Lens dirt for a glow's last step (amount 0 when it's off or its picture can't be read).</summary>
+            private static void SetDirt(Material m)
+            {
+                Texture2D t = null;
+                // never throws: it runs between taking and giving back the passes' temporary pictures
+                try { t = B("dirt", "on") ? LensDirt.Get(Mathf.RoundToInt(F("dirt", "kind")), _fx["dirt"]["file"] as string) : null; }
+                catch { t = null; }
+                m.SetVector("_KfDirt", new Vector4(t != null ? Mathf.Max(0f, F("dirt", "amount")) : 0f, 0f, 0f, 0f));
+                if (t != null) m.SetTexture("_KfDirtTex", t);
+            }
+
+            // ---- lens flare from the picture's bright parts
+            private void Flare(RenderTexture src, RenderTexture dst)
+            {
+                var fmt = RenderTextureFormat.ARGBHalf;
+                int w = Mathf.Max(2, src.width / 2), h = Mathf.Max(2, src.height / 2);
+                _flare.SetVector("_KfFlarePre", new Vector4(Mathf.Max(0f, F("flare", "threshold")), 0.5f, 16f, 0f));
+                _flare.SetVector("_KfFlareGhost", new Vector4(Mathf.Clamp(Mathf.Round(F("flare", "ghosts")), 0f, 8f), F("flare", "spacing"), Mathf.Max(0f, F("flare", "halo")), F("flare", "haloSize")));
+                _flare.SetVector("_KfFlareLook", new Vector4(Mathf.Max(0f, F("flare", "chroma")), Mathf.Max(0f, F("flare", "intensity")), (float)src.width / Mathf.Max(1, src.height), 0f));
+                _flare.SetVector("_KfFlareTint", V("flare", "tint"));
+                var a = RenderTexture.GetTemporary(w, h, 0, fmt);
+                var b = RenderTexture.GetTemporary(Mathf.Max(1, w / 2), Mathf.Max(1, h / 2), 0, fmt);
+                var c = RenderTexture.GetTemporary(b.width, b.height, 0, fmt);
+                a.filterMode = b.filterMode = c.filterMode = FilterMode.Bilinear;
+                Graphics.Blit(src, a, _flare, 0);
+                Graphics.Blit(a, b, _flare, 1);
+                Graphics.Blit(b, c, _flare, 2);
+                // soften the ghosts (twice across, twice down)
+                for (int k = 0; k < 2; k++)
+                {
+                    _flare.SetVector("_KfBlurDir", new Vector4(1.5f / c.width, 0f, 0f, 0f));
+                    Graphics.Blit(c, b, _flare, 3);
+                    _flare.SetVector("_KfBlurDir", new Vector4(0f, 1.5f / c.height, 0f, 0f));
+                    Graphics.Blit(b, c, _flare, 3);
+                }
+                SetDirt(_flare);
+                _flare.SetTexture("_KfFlareTex", c);
+                Graphics.Blit(src, dst, _flare, 4);
+                RenderTexture.ReleaseTemporary(a);
+                RenderTexture.ReleaseTemporary(b);
+                RenderTexture.ReleaseTemporary(c);
+            }
+
+            private readonly Vector4[] _lPos = new Vector4[8], _lCol = new Vector4[8];
+
+            /// <summary>The lights to draw flares for now (up to 8), set on the flare shader; their number.</summary>
+            private int FlareLights(RenderTexture src)
+            {
+                int n = 0;
+                var camPos = _cam.transform.position;
+                foreach (var l in LightsApi.LightsOn())
+                {
+                    if (n >= 8) break;
+                    if (!LightsApi.FlareOf(l)) continue;
+                    var lt = l.light;
+                    bool sun = lt.type == LightType.Directional;
+                    var pos = sun ? camPos - lt.transform.forward * 1000f : lt.transform.position;
+                    var vp = _cam.WorldToViewportPoint(pos);
+                    if (vp.z <= 0.05f) continue; // behind the camera
+                    // fades out past the frame's edges
+                    float fade = Mathf.Clamp01(Mathf.Min(Mathf.Min(vp.x + 0.1f, 1.1f - vp.x), Mathf.Min(vp.y + 0.1f, 1.1f - vp.y)) / 0.15f);
+                    // a spotlight shines its flare only when it faces the camera
+                    if (lt.type == LightType.Spot)
+                    {
+                        float c = Vector3.Dot(lt.transform.forward, (camPos - pos).normalized);
+                        float outer = Mathf.Cos(lt.spotAngle * 0.5f * Mathf.Deg2Rad);
+                        fade *= Mathf.Clamp01((c - outer) / Mathf.Max(1e-3f, 1f - outer) * 2.5f);
+                    }
+                    if (fade <= 0.001f) continue;
+                    var col = lt.color * lt.intensity * Mathf.Max(0f, F("lightFlare", "intensity"));
+                    _lPos[n] = new Vector4(vp.x, vp.y, sun ? -1f : vp.z, fade);
+                    _lCol[n] = new Vector4(col.r, col.g, col.b, sun ? 1.5f : 1f);
+                    n++;
+                }
+                for (int i = n; i < 8; i++) { _lPos[i] = Vector4.zero; _lCol[i] = Vector4.zero; }
+                _flare.SetVectorArray("_KfLPos", _lPos);
+                _flare.SetVectorArray("_KfLCol", _lCol);
+                float aspect = (float)src.width / Mathf.Max(1, src.height);
+                _flare.SetVector("_KfLights", new Vector4(n, Mathf.Max(0.05f, F("lightFlare", "size")), Mathf.Max(0f, F("lightFlare", "rays")), Mathf.Max(0f, F("lightFlare", "streak"))));
+                _flare.SetVector("_KfLights2", new Vector4(Mathf.Max(0f, F("lightFlare", "ghosts")), aspect, 0.008f, 0.35f));
+                return n;
+            }
+
+            // ---- a flare at each light that's on
+            private void LightFlares(RenderTexture src, RenderTexture dst)
+            {
+                if (FlareLights(src) == 0) { Graphics.Blit(src, dst); return; }
+                var occ = RenderTexture.GetTemporary(8, 1, 0, RenderTextureFormat.ARGBHalf);
+                occ.filterMode = FilterMode.Point;
+                Graphics.Blit(src, occ, _flare, 5);
+                _flare.SetTexture("_KfOccTex", occ);
+                SetDirt(_flare);
+                Graphics.Blit(src, dst, _flare, 6);
+                RenderTexture.ReleaseTemporary(occ);
+            }
+
+            // ---- the air: ground fog, light beams' haze, fog banks / clouds / steam (Atmos), at a lower resolution
+            private void Volume(RenderTexture src, RenderTexture dst)
+            {
+                if (!Atmos.SetupVolume(_volume, _react, _cam)) { Graphics.Blit(src, dst); return; }
+                int div = Atmos.VolumeDivisor();
+                var low = RenderTexture.GetTemporary(Mathf.Max(2, src.width / div), Mathf.Max(2, src.height / div), 0, RenderTextureFormat.ARGBHalf);
+                low.filterMode = FilterMode.Bilinear;
+                Graphics.Blit(src, low, _volume, 0);
+                _volume.SetTexture("_KfVolTex", low);
+                Graphics.Blit(src, dst, _volume, 1);
+                RenderTexture.ReleaseTemporary(low);
+            }
+
+            // ---- sky clouds over the map
+            private void Clouds(RenderTexture src, RenderTexture dst)
+            {
+                Atmos.SetupClouds(_clouds, _cam);
+                int div = Atmos.CloudDivisor();
+                var low = RenderTexture.GetTemporary(Mathf.Max(2, src.width / div), Mathf.Max(2, src.height / div), 0, RenderTextureFormat.ARGBHalf);
+                low.filterMode = FilterMode.Bilinear;
+                Graphics.Blit(src, low, _clouds, 0);
+                _clouds.SetTexture("_KfCloudTex", low);
+                Graphics.Blit(src, dst, _clouds, 1);
+                RenderTexture.ReleaseTemporary(low);
+            }
+
+            // shadows in the air: each shadowed light's view, before the camera renders
+            private void OnPreRender()
+            {
+                try { if (Ready()) Atmos.PreRender(_cam); }
+                catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("fog shadows: " + e.Message); }
+            }
+
+            // ---- motion blur: only while the timeline plays and in renders (scrubbing and moving the view stay sharp)
+            internal static bool MotionDebug;
+            private void Motion(RenderTexture src, RenderTexture dst)
+            {
+                bool moving = TimelineApi.Playing() || Time.captureFramerate > 0;
+                if (!moving && !MotionDebug) { Graphics.Blit(src, dst); return; }
+                // the motion vectors are this frame's move; the shutter is a share of one timeline frame
+                float frame = 1f / Mathf.Max(1, TimelineApi.Fps());
+                float scale = Mathf.Clamp(Mathf.Max(0f, F("motionBlur", "shutter")) * frame / Mathf.Max(1e-4f, Time.deltaTime), 0f, 4f);
+                if (MotionDebug && !moving) scale = 1f;
+                int q = Mathf.Clamp(Mathf.RoundToInt(F("motionBlur", "quality")), 0, 2);
+                _motion.SetVector("_KfMotion", new Vector4(scale, q == 0 ? 8 : q == 1 ? 16 : 32, 0.08f, 0f));
+                Graphics.Blit(src, dst, _motion);
             }
 
             // ---- character lights: before the camera renders, the characters' surface direction / distance and colour
@@ -888,6 +1132,7 @@ namespace StudioEX.Bridge.Api
                     if (_cgReady && _cgGeo != null && _charaLight != null) passes.Add((Action<RenderTexture, RenderTexture>)CharaLightPass);
                     if (RtShade.Active != null && _ao != null && _accum != null) passes.Add((Action<RenderTexture, RenderTexture>)RtAo);
                     else if (B("ao", "on") && _ao != null) passes.Add((Action<RenderTexture, RenderTexture>)Ao);
+                    if (B("clouds", "on") && _clouds != null) passes.Add((Action<RenderTexture, RenderTexture>)Clouds);
                     if (B("fog", "on"))
                     {
                         _fog.SetMatrix("_KfInvProj", _cam.projectionMatrix.inverse);
@@ -898,7 +1143,9 @@ namespace StudioEX.Bridge.Api
                         _fog.SetVector("_KfHeight", new Vector4(F("fog", "height"), F("fog", "heightFalloff"), B("fog", "sky") ? 1 : 0, F("fog", "skyDistance")));
                         passes.Add(_fog);
                     }
+                    if ((B("beams", "on") || B("mist", "on") || AtmosObjects.AnyVolume()) && _volume != null) passes.Add((Action<RenderTexture, RenderTexture>)Volume);
                     if (B("dof", "on") && !HoldDof) passes.Add((Action<RenderTexture, RenderTexture>)Dof);
+                    if (B("motionBlur", "on") && _motion != null) passes.Add((Action<RenderTexture, RenderTexture>)Motion);
                     if (B("sharpen", "on"))
                     {
                         _sharpen.SetFloat("_KfSharpness", F("sharpen", "amount"));
@@ -906,6 +1153,8 @@ namespace StudioEX.Bridge.Api
                         passes.Add(_sharpen);
                     }
                     if (B("bloom", "on") && _bloom != null) passes.Add((Action<RenderTexture, RenderTexture>)Bloom);
+                    if (B("flare", "on") && _flare != null) passes.Add((Action<RenderTexture, RenderTexture>)Flare);
+                    if (B("lightFlare", "on") && _flare != null) passes.Add((Action<RenderTexture, RenderTexture>)LightFlares);
                     if (B("grade", "on"))
                     {
                         _grade.SetVector("_KfGrade", new Vector4(F("grade", "exposure"), F("grade", "contrast"), F("grade", "saturation"), F("grade", "vibrance")));
@@ -987,7 +1236,7 @@ namespace StudioEX.Bridge.Api
         {
             protected override void OnSceneSave()
             {
-                if (!AnyOn) { SetExtendedData(null); return; }
+                if (!AnyOn && !On("weather") && !On("wind")) { SetExtendedData(null); return; }
                 SetExtendedData(new PluginData { version = 1, data = new Dictionary<string, object> { { "fx", Json.Serialize(State()["effects"]) } } });
             }
 
@@ -1004,7 +1253,11 @@ namespace StudioEX.Bridge.Api
                             foreach (var e in all)
                                 if (Defaults.ContainsKey(e.Key) && e.Value is Dictionary<string, object> vals)
                                     foreach (var v in vals)
-                                        if (Defaults[e.Key].TryGetValue(v.Key, out var def)) _fx[e.Key][v.Key] = Parse(def, v.Value);
+                                        if (Defaults[e.Key].TryGetValue(v.Key, out var def))
+                                        {
+                                            try { _fx[e.Key][v.Key] = Parse(def, v.Value); }
+                                            catch { /* one odd value keeps its starting value; the rest still load */ }
+                                        }
                     }
                     catch (Exception ex) { StudioBridgePlugin.Logger.LogWarning("Couldn't read the scene's effects: " + ex.Message); }
                 }

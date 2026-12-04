@@ -1,6 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { bridge } from '../bridge/client';
-import { call, toast, openLibrary, showTab, workingShot, renderShots, displayName, selectedCharacters, setOutputMode, useStore, type LibraryPage } from '../state/store';
+import { openLibrary, showTab, workingShot, renderShots, displayName, setOutputMode, useStore, type LibraryPage } from '../state/store';
 import { EmptyState } from './EditorBits';
 import { BodySliders } from './AbmxSection';
 import { PosingPage } from './PosingPage';
@@ -16,8 +15,7 @@ import { QuickActionsPage } from './QuickActions';
 import { columns, leftCss, rightCss, setPanelSizes, usePanelSizes } from '../lib/layout';
 import { CleanupPanel } from './CleanupPanel';
 import { ClipsPanel } from './ClipsPanel';
-import { AnimationBrowser } from './AnimationBrowser';
-import { applyAnimation } from '../lib/animation';
+import { AnimationsPage } from './AnimationsPage';
 import { MotionPage } from './motion/MotionPage';
 import { CharacterAnimationPanel } from './CharacterAnimation';
 import { CharacterPanel } from './CharacterPanel';
@@ -27,6 +25,7 @@ import { Inspector, useGettingStarted } from './Inspector';
 import { RenderPanel } from './RenderPanel';
 import { OutfitPanel } from './OutfitPanel';
 import { LightingPage } from './LightingPage';
+import { AtmospherePage } from './AtmospherePage';
 import { LookPanel, Switch } from './LookPanel';
 import { FrameGuidesPanel, toggleGuides, useGuidesShowing } from './CameraToolsCards';
 import { CameraMenu, useCamLoader } from './CameraPanel';
@@ -292,7 +291,7 @@ export function PoseWorkspace() {
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
           <ErrorBoundary key={tab} name={POSE_TABS.find((t) => t.id === tab)?.label ?? tab}>
             {tab === 'poses' && <PosePanel wide />}
-            {tab === 'anims' && <AnimationLibrary />}
+            {tab === 'anims' && <AnimationsPage />}
             {tab === 'face' && <FaceStudio />}
             {tab === 'outfit' && <OutfitPage />}
             {tab === 'body' && <BodyPage />}
@@ -308,6 +307,10 @@ export function PoseWorkspace() {
   );
 }
 
+/**
+ * The Character workspace's right column: an item's attachment and the transform. How the character is posed is on
+ * Character › Posing (its hand shapes in the pose editor's hand), its Studio clip on Character › Animations.
+ */
 function PoseInspector() {
   const item = useStore(s => s.studioSelection.length === 1 && s.nodes[s.studioSelection[0]]?.type === 'Item' ? s.studioSelection[0] : null);
   const any = useStore((s) => s.studioSelection.length > 0);
@@ -315,16 +318,11 @@ function PoseInspector() {
   return (
     <Stack>
       <SelectionHeader empty="Select a character in the Scene list or in Studio. With several selected, changes apply to all of them." />
-      {isChar && (
-        <Group ws="pose" id="character" icon="pose" title="Character">
-          <CharacterPanel bare sections={['anim', 'pose']} />
-        </Group>
-      )}
       {item !== null && <Group ws="pose" id="attachment" icon="target" title="Attachment">
         <AttachmentPanel key={item} id={item} />
       </Group>}
       {any && (
-        <Group ws="pose" id={isChar ? 'object' : 'object-item'} icon="target" title="Transform" defaultOpen={!isChar} pinned>
+        <Group ws="pose" id={isChar ? 'object' : 'object-item'} icon="target" title="Transform" pinned={item !== null}>
           <ObjectPanel bare />
         </Group>
       )}
@@ -462,53 +460,6 @@ function OutfitPage() {
   );
 }
 
-/** Inline animation browser that applies to the selected characters. */
-function AnimationLibrary() {
-  const selection = useStore((s) => s.studioSelection);
-  const nodes = useStore((s) => s.nodes);
-  const chars = selectedCharacters();
-  const [current, setCurrent] = useState({ group: -1, category: -1, no: -1 });
-  const primary = chars[0];
-  useEffect(() => {
-    if (primary == null) return;
-    bridge
-      .request<{ anime: { group: number; category: number; no: number } }>('chara.get', { id: primary })
-      .then((c) => setCurrent(c.anime))
-      .catch(() => {});
-  }, [primary, selection.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <>
-      <div className="anim-applies">
-        <span className="hint" style={{ margin: 0 }}>
-          {chars.length ? `Applies to: ${chars.map((id) => displayName(nodes[id])).join(', ')}` : 'Select one or more characters to apply animations.'}
-        </span>
-        <span className="spacer" />
-        {chars.length > 0 && (
-          <button
-            className="btn small solid"
-            title="Keep the frame on screen as a pose to edit: every limb by its joints, from exactly where it is now (Character › Posing › Pose to fine-tune it)"
-            onClick={async () => {
-              for (const id of chars) await call('posing.mode', { id, mode: 'fk' });
-              toast(chars.length === 1 ? 'Holding this frame as a pose — fine-tune it in Posing › Pose' : `${chars.length} characters holding this frame as a pose`, 'done');
-            }}
-          >
-            Hold this frame as a pose
-          </button>
-        )}
-      </div>
-      <AnimationBrowser
-        embedded
-        current={current}
-        onClose={() => {}}
-        onPick={async (g, c, n) => {
-          if (await applyAnimation(chars, g, c, n)) setCurrent({ group: g, category: c, no: n });
-        }}
-
-      />
-    </>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Look: scene (for material targets) | Presets / Settings / Lighting (no side panel: everything is wide)
 // ---------------------------------------------------------------------------
@@ -516,6 +467,7 @@ const LOOK_TABS: SubTab[] = [
   { id: 'presets', label: 'Presets', icon: 'look', hint: 'Saved looks: apply all or some parts, at any strength' },
   { id: 'picture', label: 'Picture', icon: 'sparkle', hint: "Colour, lens, atmosphere and character shading: Studio's settings and Keyframe Studio's effects together" },
   { id: 'lighting', label: 'Lighting', icon: 'bolt', hint: "Studio's two lights, lighting rigs around a character, projectors (window light, blinds, leaf shadows), lights that aim at a character" },
+  { id: 'atmosphere', label: 'Atmosphere', icon: 'cloud', hint: 'Ground fog that reacts to characters, wind, light beams, sky clouds, fog banks, steam and smoke' },
   { id: 'materials', label: 'Materials', icon: 'grid', hint: 'MaterialEditor: one material at a time, or one value across every material of a shader' },
 ];
 
@@ -585,6 +537,11 @@ export function LookWorkspace() {
               </div>
             )}
             {tab === 'materials' && <MaterialsTab />}
+            {tab === 'atmosphere' && (
+              <div className="subpage">
+                <AtmospherePage />
+              </div>
+            )}
             {tab === 'lighting' && (
               <div className="subpage">
                 <LightingPage />
@@ -883,15 +840,20 @@ export function SettingsWorkspace() {
   );
 }
 
-/** Drag handles on the side panels' inner edges: drag to resize, double-click to hide or bring back. */
+/**
+ * Drag handles on the side panels' inner edges: drag to resize, double-click to hide or bring back. Each has a small
+ * tab in the middle that collapses or opens its panel with a click.
+ */
 function Splitters({ ws, right = true }: { ws: string; right?: boolean }) {
   const sz = usePanelSizes(ws);
   const drag = (side: 'left' | 'right') => (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('.ws-split-tab')) return; // the tab clicks; it doesn't resize
     const el = e.currentTarget;
+    const wsEl = el.parentElement;
     el.setPointerCapture(e.pointerId);
     const x0 = e.clientX,
       // start from the width actually shown (a narrow window caps it)
-      w0 = (el.parentElement?.querySelector(side === 'left' ? 'aside.left' : 'aside.right') as HTMLElement | null)?.offsetWidth ?? (side === 'left' ? sz.left : sz.right);
+      w0 = (wsEl?.querySelector(side === 'left' ? 'aside.left' : 'aside.right') as HTMLElement | null)?.offsetWidth ?? (side === 'left' ? sz.left : sz.right);
     if (side === 'left' ? sz.leftHidden : sz.rightHidden) setPanelSizes(ws, side === 'left' ? { leftHidden: false } : { rightHidden: false });
     const move = (ev: PointerEvent) => setPanelSizes(ws, side === 'left' ? { left: w0 + (ev.clientX - x0) } : { right: w0 - (ev.clientX - x0) });
     const up = () => {
@@ -905,24 +867,45 @@ function Splitters({ ws, right = true }: { ws: string; right?: boolean }) {
     el.addEventListener('pointercancel', up);
     el.addEventListener('lostpointercapture', up);
   };
+  /** Hide or bring back a panel, sliding (only here: dragging and window resizes follow at once). */
+  const toggle = (side: 'left' | 'right', from: HTMLElement) => {
+    const wsEl = from.closest('.ws');
+    wsEl?.classList.add('ws-anim');
+    window.setTimeout(() => wsEl?.classList.remove('ws-anim'), 260);
+    setPanelSizes(ws, side === 'left' ? { leftHidden: !sz.leftHidden } : { rightHidden: !sz.rightHidden });
+  };
+  const split = (side: 'left' | 'right') => {
+    const hidden = side === 'left' ? sz.leftHidden : sz.rightHidden;
+    const name = side === 'left' ? 'the scene list' : 'the right panel';
+    // the chevron points the way the panel will go
+    const icon = (side === 'left') === !hidden ? 'chevronLeft' : 'chevronRight';
+    return (
+      <div
+        className={`ws-split ${side} ${hidden ? 'hidden' : ''}`}
+        style={side === 'left' ? { left: `calc(${leftCss(sz)} - 3px)` } : { right: `calc(${rightCss(sz)} - 3px)` }}
+        onPointerDown={drag(side)}
+        onDoubleClick={(e) => {
+          if (!(e.target as HTMLElement).closest('.ws-split-tab')) toggle(side, e.currentTarget);
+        }}
+        title="Drag to resize · double-click to hide or show the panel"
+      >
+        <button
+          type="button"
+          className="ws-split-tab"
+          onClick={(e) => toggle(side, e.currentTarget)}
+          aria-label={`${hidden ? 'Show' : 'Hide'} ${name}`}
+          aria-expanded={!hidden}
+          title={`${hidden ? 'Show' : 'Hide'} ${name}`}
+        >
+          <Icon name={icon} size={12} />
+        </button>
+      </div>
+    );
+  };
   return (
     <>
-      <div
-        className={`ws-split ${sz.leftHidden ? 'hidden' : ''}`}
-        style={{ left: `calc(${leftCss(sz)} - 3px)` }}
-        onPointerDown={drag('left')}
-        onDoubleClick={() => setPanelSizes(ws, { leftHidden: !sz.leftHidden })}
-        title="Drag to resize · double-click to hide/show the panel"
-      />
-      {right && (
-      <div
-        className={`ws-split ${sz.rightHidden ? 'hidden' : ''}`}
-        style={{ right: `calc(${rightCss(sz)} - 3px)` }}
-        onPointerDown={drag('right')}
-        onDoubleClick={() => setPanelSizes(ws, { rightHidden: !sz.rightHidden })}
-        title="Drag to resize · double-click to hide/show the panel"
-      />
-      )}
+      {split('left')}
+      {right && split('right')}
     </>
   );
 }

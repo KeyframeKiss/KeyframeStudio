@@ -28,6 +28,13 @@ namespace StudioEX.Bridge.Api
             r.Add("chara.set", Set);
             r.Add("chara.animations", a => AnimationCatalog());
             r.Add("chara.loadAnime", LoadAnime);
+            // args: {audition}. Cancel an audition: what was playing before it comes back (only if it's still the latest step)
+            r.Add("chara.auditionCancel", a =>
+            {
+                string id = a.GetString("audition");
+                if (string.IsNullOrEmpty(id)) throw new BridgeException("'audition' is missing");
+                return UndoStack.DropTop(e => e is IGestureEntry ge && ge.Gesture == id);
+            });
         }
 
         public static OCIChar Chara(int id)
@@ -125,6 +132,8 @@ namespace StudioEX.Bridge.Api
             anime["speed"] = c.animeSpeed;
             anime["option1"] = c.animeOptionParam1;
             anime["option2"] = c.animeOptionParam2;
+            // the Motion builder's result for it: 0 none, 1 switched off (a Studio clip plays), 2 playing
+            anime["motion"] = TimelineApi.MotionState(c);
 
             int neckIdx = Array.IndexOf(NeckLookValues, st.neckLookPtn);
 
@@ -228,25 +237,31 @@ namespace StudioEX.Bridge.Api
             };
         }
 
-        internal sealed class CharaUndo : IUndoEntry
+        internal sealed class CharaUndo : IUndoEntry, IGestureEntry
         {
             private readonly Dictionary<OCIChar, Dictionary<string, object>> _states;
             private readonly string _keys;
             public string Label { get; }
+            /// <summary>Clips tried one after another (the animation browser's audition): one step, however long it takes.</summary>
+            public string Gesture { get; }
 
-            private CharaUndo(Dictionary<OCIChar, Dictionary<string, object>> states, string keys, string label)
+            private CharaUndo(Dictionary<OCIChar, Dictionary<string, object>> states, string keys, string label, string gesture)
             {
                 _states = states;
                 _keys = keys;
                 Label = label;
+                Gesture = gesture;
             }
 
-            public static CharaUndo Capture(IEnumerable<OCIChar> chars, string keys, string label) =>
-                new CharaUndo(chars.ToDictionary(c => c, Snapshot), keys, label);
+            public static CharaUndo Capture(IEnumerable<OCIChar> chars, string keys, string label, string gesture = null) =>
+                new CharaUndo(chars.ToDictionary(c => c, Snapshot), keys, label, gesture);
 
-            // Same characters + same fields within the merge window = one slider drag = one undo step.
+            private bool SameCharas(CharaUndo n) => n._states.Count == _states.Count && n._states.Keys.All(_states.ContainsKey);
+
+            // Same characters + same fields within the merge window = one slider drag = one undo step. An audition
+            // keeps merging while it lasts; the first step holds everything it changed (FK / IK switched off with it).
             public bool Absorbs(IUndoEntry newer) =>
-                newer is CharaUndo n && n._keys == _keys && n._states.Count == _states.Count && n._states.Keys.All(_states.ContainsKey);
+                newer is CharaUndo n && SameCharas(n) && (Gesture != null ? n.Gesture == Gesture : n.Gesture == null && n._keys == _keys);
 
             public IUndoEntry Restore()
             {
@@ -407,7 +422,9 @@ namespace StudioEX.Bridge.Api
         /// args: {ids, group, category, no, letPlay? (default true)}. Picking a clip should show it: FK or IK hold the
         /// body still (they override the animation), so with letPlay they're switched off for those characters, and a
         /// stopped animation (speed 0) gets speed 1 — all in the same undo step as the clip.
-        /// → {applied, freed: [names whose FK / IK went off], started: [names whose speed was 0]}
+        /// A character whose motion the Motion builder makes has that switched off first (its sequence and keys stay; the
+        /// Animations page and motion.on switch it back on), or its keys would hold the body while the clip moves the hips.
+        /// → {applied, freed: [names whose FK / IK went off], started: [names whose speed was 0], motionOff: [names]}
         /// </summary>
         private static object LoadAnime(Dictionary<string, object> a)
         {
@@ -415,26 +432,43 @@ namespace StudioEX.Bridge.Api
             var targets = Targets(a).ToList();
             if (targets.Count == 0) throw new BridgeException("Select a character first");
             bool letPlay = a.GetBool("letPlay", true);
-            // FK / IK holding the body still is switched off so the clip shows; not on a character the timeline drives
-            // (its bone keys, a bake, sit on top of the clip on purpose)
-            var held = letPlay ? targets.Where(c => (c.oiCharInfo.enableFK || c.oiCharInfo.enableIK) && !TimelineApi.ClipDriven(c)).ToList() : new List<OCIChar>();
-            // a clip the timeline drives stays stopped (the timeline moves it); the others are started so it plays
-            var driven = targets.Where(c => TimelineApi.ClipDriven(c)).ToList();
-            var stopped = letPlay ? targets.Where(c => c.animeSpeed <= 0.001f && !driven.Contains(c)).ToList() : new List<OCIChar>();
-            UndoStack.Push(CharaUndo.Capture(targets, held.Count > 0 ? "anime,fk,ik,fkParts,ikParts" : "anime", "Change animation"));
-            foreach (var c in targets) c.LoadAnime(g, cat, no);
-            foreach (var c in held)
+            // an audition (clips tried one after another) is one undo step, and cancelling it puts back what was there
+            string audition = a.GetString("audition");
+            var built = letPlay ? targets.Where(c => TimelineApi.MotionState(c) == 2).ToList() : new List<OCIChar>();
+            List<OCIChar> held, driven, stopped;
+            UndoStack.BeginGroup();
+            try
             {
-                if (c.oiCharInfo.enableFK) c.ActiveKinematicMode(OICharInfo.KinematicMode.FK, false, false);
-                if (c.oiCharInfo.enableIK) c.ActiveKinematicMode(OICharInfo.KinematicMode.IK, false, false);
+                foreach (var c in built) TimelineApi.SetMotionOnIn(c, false);
+                // FK / IK holding the body still is switched off so the clip shows; not on a character the timeline drives
+                // (its bone keys, a bake, sit on top of the clip on purpose)
+                held = letPlay ? targets.Where(c => (c.oiCharInfo.enableFK || c.oiCharInfo.enableIK) && !TimelineApi.ClipDriven(c)).ToList() : new List<OCIChar>();
+                // a clip the timeline drives stays stopped (the timeline moves it); the others are started so it plays
+                driven = targets.Where(c => TimelineApi.ClipDriven(c)).ToList();
+                stopped = letPlay ? targets.Where(c => c.animeSpeed <= 0.001f && !driven.Contains(c)).ToList() : new List<OCIChar>();
+                UndoStack.Push(CharaUndo.Capture(targets, held.Count > 0 || audition != null ? "anime,fk,ik,fkParts,ikParts" : "anime", "Change animation", audition));
+                foreach (var c in targets) c.LoadAnime(g, cat, no);
+                foreach (var c in held)
+                {
+                    if (c.oiCharInfo.enableFK) c.ActiveKinematicMode(OICharInfo.KinematicMode.FK, false, false);
+                    if (c.oiCharInfo.enableIK) c.ActiveKinematicMode(OICharInfo.KinematicMode.IK, false, false);
+                }
+                foreach (var c in stopped) c.animeSpeed = 1f;
             }
-            foreach (var c in stopped) c.animeSpeed = 1f;
+            catch
+            {
+                UndoStack.AbortGroup();
+                throw;
+            }
+            UndoStack.EndGroup("Change animation");
+            if (built.Count > 0) TimelineApi.TracksSwitched();
             return new Dictionary<string, object>
             {
                 { "applied", targets.Count },
                 { "freed", held.Select(c => (object)SceneApi.DisplayName(c)).ToList() },
                 { "started", stopped.Select(c => (object)SceneApi.DisplayName(c)).ToList() },
                 { "driven", driven.Select(c => (object)SceneApi.DisplayName(c)).ToList() },
+                { "motionOff", built.Select(c => (object)SceneApi.DisplayName(c)).ToList() },
             };
         }
     }

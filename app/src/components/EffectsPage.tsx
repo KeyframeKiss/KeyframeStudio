@@ -46,7 +46,7 @@ interface Xukmi {
 export interface Param {
   key: string;
   label: string;
-  kind: 'float' | 'color' | 'bool' | 'choice' | 'chara' | 'lut';
+  kind: 'float' | 'color' | 'bool' | 'choice' | 'chara' | 'lut' | 'dirtFile';
   options?: { v: number; label: string }[];
   min?: number;
   max?: number;
@@ -168,6 +168,149 @@ const EFFECTS: EffectDef[] = [
       { key: 'wide', label: 'Wide glow', kind: 'float', min: 0, max: 1, step: 0.01, help: 'Low: tight halos around highlights. High: a wide haze across the frame' },
       { key: 'saturation', label: 'Saturation', kind: 'float', min: 0, max: 2, step: 0.01, advanced: true, help: '0 = a white glow, 1 = the colour of what glows' },
       { key: 'tint', label: 'Tint', kind: 'color', advanced: true },
+      { key: 'streaks', label: 'Streaks', kind: 'float', min: 0, max: 2, step: 0.01, help: 'Anamorphic streaks: long horizontal lines from bright lights, like a cinema lens. 0 = none' },
+      { key: 'streakLength', label: 'Streak length', kind: 'float', min: 0, max: 1, step: 0.01, advanced: true, help: 'How far across the frame the streaks reach' },
+      { key: 'streakTint', label: 'Streak colour', kind: 'color', advanced: true, help: 'Cinema lenses give a blue streak; white keeps the light’s own colour' },
+    ],
+  },
+  {
+    id: 'flare',
+    title: 'Lens flare',
+    help: 'Bright spots — lights, the sun, shiny highlights — throw ghosts and a halo across the frame, mirrored through the centre like light bouncing inside a lens. They move as the camera moves.',
+    xukmi: [],
+    params: [
+      { key: 'intensity', label: 'Intensity', kind: 'float', min: 0, max: 3, step: 0.01 },
+      { key: 'threshold', label: 'Threshold', kind: 'float', min: 0, max: 3, step: 0.01, help: 'How bright something must be to flare (1 = white). Higher: only the brightest lights' },
+      { key: 'ghosts', label: 'Ghosts', kind: 'float', min: 0, max: 8, step: 1, help: 'How many reflections line up across the frame' },
+      { key: 'spacing', label: 'Spacing', kind: 'float', min: 0.05, max: 1, step: 0.01, help: 'How far apart the ghosts are' },
+      { key: 'halo', label: 'Halo', kind: 'float', min: 0, max: 2, step: 0.01, help: 'A ring around the middle of the frame' },
+      { key: 'haloSize', label: 'Halo size', kind: 'float', min: 0.1, max: 0.9, step: 0.01, advanced: true },
+      { key: 'chroma', label: 'Colour fringes', kind: 'float', min: 0, max: 2, step: 0.01, advanced: true, help: 'Rainbow edges on the ghosts and halo' },
+      { key: 'tint', label: 'Tint', kind: 'color', advanced: true },
+    ],
+  },
+  {
+    id: 'lightFlare',
+    title: 'Flares on lights',
+    help: 'A flare at each Studio light that’s on: a glow, a starburst, a streak and small ghosts. It fades when the light goes behind something or out of the frame, and a spotlight only flares when it faces the camera. Leave a light out on Look › Lighting.',
+    xukmi: [],
+    params: [
+      { key: 'intensity', label: 'Intensity', kind: 'float', min: 0, max: 3, step: 0.01, help: 'On top of each light’s own colour and strength' },
+      { key: 'size', label: 'Size', kind: 'float', min: 0.1, max: 4, step: 0.01 },
+      { key: 'rays', label: 'Starburst', kind: 'float', min: 0, max: 2, step: 0.01, help: 'The spiky rays around the light' },
+      { key: 'streak', label: 'Streak', kind: 'float', min: 0, max: 2, step: 0.01, help: 'A thin horizontal line through the light' },
+      { key: 'ghosts', label: 'Ghosts', kind: 'float', min: 0, max: 2, step: 0.01, help: 'Small coloured discs along the line through the middle of the frame' },
+    ],
+  },
+  {
+    id: 'dirt',
+    title: 'Lens dirt',
+    help: 'Smudges and dust on the lens that light up where bloom or a flare crosses them (with neither on, it doesn’t show). Built-in dust and smudges, or your own picture from UserData/StudioEX/lensdirt — its bright parts are the dirt.',
+    xukmi: [],
+    params: [
+      { key: 'amount', label: 'Amount', kind: 'float', min: 0, max: 2, step: 0.01 },
+      { key: 'kind', label: 'Dirt', kind: 'choice', options: [{ v: 0, label: 'Dust' }, { v: 1, label: 'Smudges' }, { v: 2, label: 'Both' }, { v: 3, label: 'My picture' }] },
+      { key: 'file', label: 'Picture', kind: 'dirtFile', help: 'A PNG or JPG in UserData/StudioEX/lensdirt: black is a clean lens, white the dirtiest' },
+    ],
+  },
+  {
+    id: 'motionBlur',
+    title: 'Motion blur',
+    help: 'Moving things smear like a real camera’s, while the timeline plays and in renders (scrubbing and moving the view stay sharp). Camera moves blur everything; a character’s or item’s own move blurs just it.',
+    xukmi: [],
+    params: [
+      { key: 'shutter', label: 'Shutter', kind: 'float', min: 0, max: 1, step: 0.01, help: 'How long each frame is exposed, as a share of one frame: 0.5 (a 180° shutter) is the film look; 1 smears the most' },
+      { key: 'quality', label: 'Quality', kind: 'choice', options: [{ v: 0, label: 'Fast' }, { v: 1, label: 'Normal' }, { v: 2, label: 'Best' }], help: 'More samples along each smear: smoother long blurs, slower' },
+    ],
+  },
+  {
+    id: 'mist',
+    title: 'Ground fog',
+    help: 'Real fog in the air: a layer from the floor up, thick low and thinning above, wispy and drifting with the wind. Characters wade through it — their feet, legs and hands push it aside and stir it, and it slowly fills back in. Every light shines in it (spotlights make beams, lamps glow), and the scene’s light gives it its colour. Light beams’ haze, fog banks, clouds and steam are drawn with it.',
+    xukmi: [],
+    params: [
+      { key: 'density', label: 'Density', kind: 'float', min: 0, max: 4, step: 0.01, help: 'How thick it is' },
+      { key: 'thickness', label: 'Depth', kind: 'float', min: 0.05, max: 10, step: 0.01, help: 'How high it reaches above the ground (metres)' },
+      { key: 'height', label: 'Ground height', kind: 'float', min: -5, max: 10, step: 0.01, help: 'Where the ground is (metres): the fog starts here' },
+      { key: 'falloff', label: 'Thins out', kind: 'float', min: 0.2, max: 6, step: 0.01, advanced: true, help: 'How quickly it thins towards the top: low = a flat bank with a clean top, high = thick only right at the ground' },
+      { key: 'wisps', label: 'Wisps', kind: 'float', min: 0, max: 1, step: 0.01, help: '0 = an even fog; 1 = drifting tufts and gaps' },
+      { key: 'wispSize', label: 'Wisp size', kind: 'float', min: 0.1, max: 8, step: 0.01, advanced: true, help: 'How big the tufts are (metres)' },
+      { key: 'color', label: 'Colour', kind: 'color' },
+      { key: 'react', label: 'Reacts to characters', kind: 'bool', help: 'Characters moving through it push it aside and swirl it; it fills back in behind them' },
+      { key: 'parting', label: 'Parting', kind: 'float', min: 0, max: 3, step: 0.01, advanced: true, help: 'How much a character clears around itself as it moves' },
+      { key: 'wake', label: 'Fills back in', kind: 'float', min: 0.2, max: 20, step: 0.1, advanced: true, help: 'Seconds for a wake to settle and fill back in' },
+      { key: 'quality', label: 'Quality', kind: 'choice', options: [{ v: 0, label: 'Fast' }, { v: 1, label: 'Normal' }, { v: 2, label: 'Best' }], help: 'While you work. Renders and stills use Best by themselves (unless that’s switched off below)' },
+      { key: 'renderBest', label: 'Best in renders', kind: 'bool', advanced: true, help: 'Stills and videos always at Best quality, whatever is set for working' },
+      { key: 'shadows', label: 'Shadows in the fog', kind: 'bool', advanced: true, help: 'The sun and up to two spotlights cast shadows into the fog: rays through a window, a character’s silhouette cutting a beam. Slower: each draws the scene once more' },
+      { key: 'lights', label: 'Lights in it', kind: 'float', min: 0, max: 4, step: 0.01, advanced: true, help: 'How strongly the lights shine in the fog' },
+      { key: 'ambient', label: 'Own colour', kind: 'float', min: 0, max: 3, step: 0.01, advanced: true, help: 'How brightly its own colour shows (1 = the colour as picked; the scene’s light only tints it). Lights shining into it come on top' },
+      { key: 'forward', label: 'Glow towards lights', kind: 'float', min: 0, max: 0.9, step: 0.01, advanced: true, help: 'Fog glows more looking towards a light (0 = the same from every side)' },
+      { key: 'brightness', label: 'Brightness', kind: 'float', min: 0, max: 3, step: 0.01, advanced: true },
+      { key: 'detail', label: 'Detail', kind: 'float', min: 0, max: 1, step: 0.01, advanced: true, help: 'Finer, sharper edges on the wisps' },
+      { key: 'distance', label: 'Reaches', kind: 'float', min: 5, max: 200, step: 1, advanced: true, help: 'How far away fog is drawn (metres)' },
+      { key: 'reactArea', label: 'Reacting area', kind: 'float', min: 4, max: 40, step: 0.5, advanced: true, help: 'The square around what the view looks at where characters stir the fog (metres): larger covers more, smaller is finer' },
+    ],
+  },
+  {
+    id: 'wind',
+    title: 'Wind',
+    help: 'Moves the fog, the clouds and the smoke together. Gusts come and go; turbulence churns the fog as it drifts. Off: still air.',
+    xukmi: [],
+    params: [
+      { key: 'direction', label: 'From', kind: 'float', min: 0, max: 360, step: 1, help: 'Which way it blows, in degrees around the scene' },
+      { key: 'speed', label: 'Speed', kind: 'float', min: 0, max: 10, step: 0.01, help: 'Metres a second' },
+      { key: 'gusts', label: 'Gusts', kind: 'float', min: 0, max: 1, step: 0.01 },
+      { key: 'turbulence', label: 'Turbulence', kind: 'float', min: 0, max: 1, step: 0.01, help: 'A slow churn in the fog' },
+    ],
+  },
+  {
+    id: 'clouds',
+    title: 'Sky clouds',
+    help: 'A layer of clouds over the map, wherever the sky shows, drifting with the wind and lit by the scene’s sun light (its colour and direction — sunset light colours them). Anything further than Sky distance counts as sky, for maps with a sky dome.',
+    xukmi: [],
+    params: [
+      { key: 'coverage', label: 'Coverage', kind: 'float', min: 0, max: 1, step: 0.01, help: '0 = clear sky, 1 = overcast' },
+      { key: 'softness', label: 'Softness', kind: 'float', min: 0.02, max: 1, step: 0.01, help: 'Crisp cumulus ← → soft haze' },
+      { key: 'size', label: 'Cloud size', kind: 'float', min: 0.2, max: 20, step: 0.1, help: 'How big the shapes are (km)' },
+      { key: 'density', label: 'Density', kind: 'float', min: 0, max: 4, step: 0.01 },
+      { key: 'height', label: 'Height', kind: 'float', min: 50, max: 5000, step: 10, help: 'Their base above the ground (metres)' },
+      { key: 'thickness', label: 'Thickness', kind: 'float', min: 20, max: 3000, step: 10, advanced: true },
+      { key: 'color', label: 'Tint', kind: 'color', advanced: true },
+      { key: 'sky', label: 'Sky light', kind: 'color', advanced: true, help: 'The light their shaded sides get from the sky' },
+      { key: 'skyDistance', label: 'Sky distance', kind: 'float', min: 10, max: 2000, step: 5, advanced: true, help: 'Anything further than this counts as sky' },
+      { key: 'quality', label: 'Quality', kind: 'choice', options: [{ v: 0, label: 'Fast' }, { v: 1, label: 'Normal' }, { v: 2, label: 'Best' }], advanced: true },
+      { key: 'renderBest', label: 'Best in renders', kind: 'bool', advanced: true },
+    ],
+  },
+  {
+    id: 'weather',
+    title: 'Weather',
+    help: 'Rain, snow, dust drifting in the light or falling petals all around the view, blown by the wind (Look › Atmosphere › Wind). The timeline shows the same weather at any moment, so renders match. Rain can soak the characters: press Soak the characters (or add the Rain liquid on the Wet page) and they get wetter the longer it rains on the timeline.',
+    xukmi: [],
+    params: [
+      { key: 'kind', label: 'Kind', kind: 'choice', options: [{ v: 0, label: 'Rain' }, { v: 1, label: 'Snow' }, { v: 2, label: 'Dust' }, { v: 3, label: 'Petals' }] },
+      { key: 'amount', label: 'Amount', kind: 'float', min: 0, max: 3, step: 0.01, help: 'How heavy: a drizzle to a downpour, a few flakes to a blizzard' },
+      { key: 'size', label: 'Size', kind: 'float', min: 0.2, max: 4, step: 0.01, help: 'How big each drop, flake or petal is' },
+      { key: 'speed', label: 'Fall speed', kind: 'float', min: 0.1, max: 3, step: 0.01 },
+      { key: 'wind', label: 'Wind', kind: 'float', min: 0, max: 4, step: 0.01, help: 'How much the wind (Look › Atmosphere › Wind) blows it sideways' },
+      { key: 'color', label: 'Colour', kind: 'color', advanced: true },
+      { key: 'area', label: 'Around the view', kind: 'float', min: 4, max: 60, step: 1, advanced: true, help: 'How far around the camera it falls (metres). Wider costs more' },
+      { key: 'wets', label: 'Rain soaks', kind: 'bool', advanced: true, help: 'Characters given the Rain liquid get wetter the longer it rains' },
+      { key: 'wetTime', label: 'Soaked after', kind: 'float', min: 1, max: 120, step: 1, advanced: true, help: 'Seconds of rain on the timeline until they’re fully wet' },
+    ],
+  },
+  {
+    id: 'beams',
+    title: 'Light beams',
+    help: 'A thin haze in the air that only shows where a light shines through it: each spotlight’s cone lights up like dust in a stage light (point lights too, with Point lights above 0). It stops at what’s behind it; with Shadows in the fog on (Ground fog), characters cut it too. Leave a light out on Look › Lighting.',
+    xukmi: [],
+    params: [
+      { key: 'intensity', label: 'Intensity', kind: 'float', min: 0, max: 4, step: 0.01 },
+      { key: 'haze', label: 'Haze', kind: 'float', min: 0, max: 1, step: 0.01, help: 'How thick the air is' },
+      { key: 'dust', label: 'Dust', kind: 'float', min: 0, max: 1, step: 0.01, help: 'Uneven, drifting haze instead of an even glow' },
+      { key: 'reach', label: 'Reach', kind: 'float', min: 0.1, max: 3, step: 0.01, advanced: true, help: 'How far along the light the beam goes, as a share of the light’s own reach' },
+      { key: 'points', label: 'Point lights', kind: 'float', min: 0, max: 1, step: 0.01, advanced: true, help: 'A glow in the haze around point lights (0 = spotlights only)' },
+      { key: 'quality', label: 'Quality', kind: 'choice', options: [{ v: 0, label: 'Fast' }, { v: 1, label: 'Normal' }, { v: 2, label: 'Best' }], advanced: true },
     ],
   },
   {
@@ -410,7 +553,7 @@ function XukmiSection({ xk, reload }: { xk: Xukmi; reload: () => void }) {
 function EffectCard({ def, values, onSet, onReset, doubles, tag }: { def: EffectDef; values: Record<string, Value>; onSet: (v: Record<string, Value>) => void; onReset: () => void; doubles: string[]; tag?: string }) {
   const [more, setMore] = useState(false);
   const on = values.on === true;
-  const shown = (p: Param) => !(p.kind === 'chara' && Math.round(values.autoFocus as number) !== 2);
+  const shown = (p: Param) => !(p.kind === 'chara' && Math.round(values.autoFocus as number) !== 2) && !(p.kind === 'dirtFile' && Math.round(values.kind as number) !== 3);
   const basic = def.params.filter((p) => !p.advanced && shown(p));
   const advanced = def.params.filter((p) => p.advanced);
   return (
@@ -491,6 +634,7 @@ export function ParamRow({ effect, p, v, onSet }: { effect: string; p: Param; v:
       </div>
     );
   if (p.kind === 'lut') return <LutRow p={p} v={(v as string) ?? ''} onSet={onSet} />;
+  if (p.kind === 'dirtFile') return <LutRow p={p} v={(v as string) ?? ''} onSet={onSet} source="fx.dirts" />;
   if (p.kind === 'chara') {
     const charas = Object.values(nodes).filter((n) => n.type === 'Char');
     // nothing picked (or that character is gone): the plugin focuses on the first character in the scene
@@ -564,17 +708,17 @@ export function ParamRow({ effect, p, v, onSet }: { effect: string; p: Param; v:
   );
 }
 
-/** A LUT file from UserData/StudioEX/luts (refreshed when opened), the folder a click away. */
-function LutRow({ p, v, onSet }: { p: Param; v: string; onSet: (v: Record<string, Value>) => void }) {
-  const [files, setFiles] = useState<{ name: string; size: number; error: string | null }[]>([]);
+/** A file from UserData/StudioEX/luts (or /lensdirt), refreshed when opened, the folder a click away. */
+function LutRow({ p, v, onSet, source = 'fx.luts' }: { p: Param; v: string; onSet: (v: Record<string, Value>) => void; source?: 'fx.luts' | 'fx.dirts' }) {
+  const [files, setFiles] = useState<{ name: string; size?: number; error: string | null }[]>([]);
   const [folder, setFolder] = useState('');
   const load = useCallback(() => {
-    call<{ folder: string; files: { name: string; size: number; error: string | null }[] }>('fx.luts').then((r) => {
+    call<{ folder: string; files: { name: string; size?: number; error: string | null }[] }>(source).then((r) => {
       if (!r) return;
       setFiles(r.files);
       setFolder(r.folder);
     });
-  }, []);
+  }, [source]);
   useEffect(load, [load]);
   const missing = !!v && !files.some((f) => f.name === v);
   return (
@@ -588,14 +732,14 @@ function LutRow({ p, v, onSet }: { p: Param; v: string; onSet: (v: Record<string
           <option value="">None</option>
           {missing && <option value={v}>{v} (not found)</option>}
           {files.map((f) => (
-            <option key={f.name} value={f.name} disabled={!!f.error} title={f.error ?? `${f.size}³`}>
-              {f.name.replace(/\.(cube|png)$/i, '')}
+            <option key={f.name} value={f.name} disabled={!!f.error} title={f.error ?? (f.size ? `${f.size}³` : f.name)}>
+              {f.name.replace(/\.(cube|png|jpe?g)$/i, '')}
               {f.error ? ' (can’t read)' : ''}
             </option>
           ))}
         </select>
         {window.studioEx?.openFolder && folder && (
-          <button className="btn icon" title={`Open the LUT folder: put .cube or PNG LUTs here\n${folder}`} onClick={() => window.studioEx?.openFolder?.(folder)}>
+          <button className="btn icon" title={source === 'fx.dirts' ? `Open the lens dirt folder: put PNG or JPG pictures here\n${folder}` : `Open the LUT folder: put .cube or PNG LUTs here\n${folder}`} onClick={() => window.studioEx?.openFolder?.(folder)}>
             <Icon name="folder" size={13} />
           </button>
         )}

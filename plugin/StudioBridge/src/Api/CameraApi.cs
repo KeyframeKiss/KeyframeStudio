@@ -144,6 +144,9 @@ namespace StudioEX.Bridge.Api
                 { "cameras", cams },
                 { "active", s.ociCamera != null ? s.ociCamera.objectInfo.dicKey : -1 },
                 { "fov", s.cameraCtrl.fieldOfView },
+                // where Studio's view is, and what it turns around
+                { "position", Camera.main != null ? new List<object> { (double)Camera.main.transform.position.x, (double)Camera.main.transform.position.y, (double)Camera.main.transform.position.z } : null },
+                { "target", new List<object> { (double)s.cameraCtrl.targetPos.x, (double)s.cameraCtrl.targetPos.y, (double)s.cameraCtrl.targetPos.z } },
                 { "activeSlots", ActiveSlots() },
                 { "timeline", TimelineApi.Available },
             };

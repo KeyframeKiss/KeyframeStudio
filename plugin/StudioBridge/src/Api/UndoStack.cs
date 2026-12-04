@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace StudioEX.Bridge.Api
@@ -14,6 +15,15 @@ namespace StudioEX.Bridge.Api
         /// so the newer snapshot is dropped and one undo reverts the whole gesture.
         /// </summary>
         bool Absorbs(IUndoEntry newer);
+    }
+
+    /// <summary>
+    /// An edit made as part of a longer gesture with an id (e.g. trying clips one after another): it keeps merging into
+    /// the step with the same id however long the gesture takes, not only within the merge window.
+    /// </summary>
+    internal interface IGestureEntry
+    {
+        string Gesture { get; }
     }
 
     /// <summary>Single undo history shared by timeline, character, ABMX and object edits.</summary>
@@ -63,12 +73,22 @@ namespace StudioEX.Bridge.Api
             }
         }
 
-        private sealed class GroupUndo : IUndoEntry
+        private sealed class GroupUndo : IUndoEntry, IGestureEntry
         {
             private readonly List<IUndoEntry> _parts; // in the order they happened
-            public GroupUndo(List<IUndoEntry> parts, string label) { _parts = parts; Label = label; }
+            public GroupUndo(List<IUndoEntry> parts, string label)
+            {
+                _parts = parts;
+                Label = label;
+                foreach (var p in parts) if (p is IGestureEntry ge && ge.Gesture != null) { Gesture = ge.Gesture; break; }
+            }
             public string Label { get; }
-            public bool Absorbs(IUndoEntry newer) => false;
+            /// <summary>A part's gesture (an audition that began with more to undo, e.g. a motion switched off): it goes on merging.</summary>
+            public string Gesture { get; }
+            // the part that began the gesture decides (an audition's character step only takes the same characters)
+            public bool Absorbs(IUndoEntry newer) =>
+                Gesture != null && newer is IGestureEntry ng && ng.Gesture == Gesture
+                && _parts.FirstOrDefault(p => p is IGestureEntry ge && ge.Gesture == Gesture) is IUndoEntry first && first.Absorbs(newer);
             public IUndoEntry Restore()
             {
                 // undo last-first; the inverses happen in that order, so they redo in it too
@@ -88,7 +108,9 @@ namespace StudioEX.Bridge.Api
             RecoveryApi.Touch();
             if (_group != null) { _group.Add(e); return; }
             float now = Time.unscaledTime;
-            if (Undos.Count > 0 && now - _lastPush < MergeWindow && Undos[Undos.Count - 1].Absorbs(e))
+            var last = Undos.Count > 0 ? Undos[Undos.Count - 1] : null;
+            bool sameGesture = last is IGestureEntry lg && e is IGestureEntry eg && lg.Gesture != null && lg.Gesture == eg.Gesture;
+            if (last != null && (now - _lastPush < MergeWindow || sameGesture) && last.Absorbs(e))
             {
                 _lastPush = now;
                 Redos.Clear();
@@ -104,6 +126,21 @@ namespace StudioEX.Bridge.Api
         {
             Undos.Clear();
             Redos.Clear();
+        }
+
+        /// <summary>
+        /// Take back the latest step and forget it (no redo) — only when it's the one <paramref name="match"/> names, so a
+        /// cancelled gesture never takes back something else. True when it did.
+        /// </summary>
+        public static bool DropTop(Func<IUndoEntry, bool> match)
+        {
+            if (Undos.Count == 0 || !match(Undos[Undos.Count - 1])) return false;
+            var e = Undos[Undos.Count - 1];
+            Undos.RemoveAt(Undos.Count - 1);
+            _lastPush = -10f;
+            e.Restore();
+            if (TimelineApi.Pending() == 0) EventPump.RequestRebase();
+            return true;
         }
 
         public static object Undo() => Swap(Undos, Redos);

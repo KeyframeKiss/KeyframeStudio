@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Help } from './Help';
 import { Page } from './Page';
+import { EditorHead } from './EditorBits';
 import { LookPanel, Switch } from './LookPanel';
 import { EffectsPage } from './EffectsPage';
 import { ScopesPanel } from './ScopesPanel';
@@ -43,15 +44,23 @@ const ITEMS: Item[] = [
   { id: 'lut', title: 'Colour grade', group: 'Colour', help: "Studio's LUT tints the whole picture (a second can blend in with KK_TwoLut); LUT files (.cube / PNG) from UserData/StudioEX/luts go on top.", studio: ['lut'], ours: ['lut'] },
   { id: 'grade', title: 'Colour correction', group: 'Colour', help: 'Exposure, white balance, contrast and saturation on the final picture, after the colour grade.', ours: ['grade'], toggle: { fx: 'grade' } },
   { id: 'grading', title: 'Grading', group: 'Colour', help: 'Tone curves, each colour on its own, split toning and film looks, like a photo editor.', toggle: { fx: 'grading' } },
-  { id: 'bloom', title: 'Bloom', group: 'Colour', help: "Bright areas glow. Keyframe Studio's has threshold softness, spread, a wide glow and a tint, and works the same in stills; Studio's is simpler. Use one of them.", ours: ['bloom'], studio: ['bloom'] },
+  { id: 'bloom', title: 'Bloom', group: 'Colour', help: "Bright areas glow. Keyframe Studio's has threshold softness, spread, a wide glow, a tint and anamorphic streaks, and works the same in stills; Studio's is simpler. Use one of them.", ours: ['bloom'], studio: ['bloom'] },
   { id: 'dof', title: 'Depth of field', group: 'Lens', help: "Blur away from the focus. Keyframe Studio's follows a character's eyes and looks the same in stills; Studio's own is simpler. Use one of them.", ours: ['dof'], studio: ['dof'] },
   { id: 'vignette', title: 'Vignette', group: 'Lens', help: "Darkened corners. Keyframe Studio's has strength, roundness and colour; Studio's is on or off.", ours: ['vignette'], studio: ['vignette'] },
   { id: 'aberration', title: 'Chromatic aberration', group: 'Lens', help: 'Coloured fringes towards the edges, like a real lens.', ours: ['aberration'], toggle: { fx: 'aberration' } },
   { id: 'distortion', title: 'Lens distortion', group: 'Lens', help: 'Barrel or pincushion, refitted to fill the frame.', ours: ['distortion'], toggle: { fx: 'distortion' } },
   { id: 'sharpen', title: 'Sharpen', group: 'Lens', help: 'Crisper detail without halos.', ours: ['sharpen'], toggle: { fx: 'sharpen' } },
   { id: 'grain', title: 'Film grain', group: 'Lens', help: 'Fine moving noise, like film. Hides banding in gradients.', ours: ['grain'], toggle: { fx: 'grain' } },
-  { id: 'fog', title: 'Fog', group: 'Atmosphere', help: "Haze with distance. Keyframe Studio's two-tone fog fades from a near colour to a far one; Studio's own is one colour.", ours: ['fog'], studio: ['fog'] },
+  { id: 'flare', title: 'Lens flare', group: 'Lens', help: 'Bright spots throw ghosts and a halo across the frame, moving with the camera.', ours: ['flare'], toggle: { fx: 'flare' } },
+  { id: 'lightFlare', title: 'Flares on lights', group: 'Lens', help: "A flare at each Studio light that's on, fading when the light is hidden.", ours: ['lightFlare'], toggle: { fx: 'lightFlare' } },
+  { id: 'dirt', title: 'Lens dirt', group: 'Lens', help: 'Smudges and dust on the lens, lit up by bloom and flares.', ours: ['dirt'], toggle: { fx: 'dirt' } },
+  { id: 'motionBlur', title: 'Motion blur', group: 'Lens', help: 'Moving things smear like a real camera’s, while playing and in renders.', ours: ['motionBlur'], toggle: { fx: 'motionBlur' } },
+  { id: 'fog', title: 'Distance fog', group: 'Atmosphere', help: "Haze with distance. Keyframe Studio's two-tone fog fades from a near colour to a far one; Studio's own is one colour.", ours: ['fog'], studio: ['fog'] },
   { id: 'sun', title: 'Sun shafts', group: 'Atmosphere', help: 'Light rays from a sun caster set in Studio.', studio: ['sun'], toggle: { studio: 'sunShafts' } },
+  { id: 'mist', title: 'Ground fog', group: 'Atmosphere', help: 'Real fog from the floor up that characters wade through and stir, lit by the lights. More on Look › Atmosphere: wind, clouds, fog banks, smoke.', ours: ['mist'], toggle: { fx: 'mist' } },
+  { id: 'beams', title: 'Light beams', group: 'Atmosphere', help: "The haze in spotlights' cones lights up, like a stage light.", ours: ['beams'], toggle: { fx: 'beams' } },
+  { id: 'weather', title: 'Weather', group: 'Atmosphere', help: 'Rain, snow, dust or petals around the view, in the wind (Look › Atmosphere).', ours: ['weather'], toggle: { fx: 'weather' } },
+  { id: 'clouds', title: 'Sky clouds', group: 'Atmosphere', help: 'Clouds over the map, lit by the sun, drifting with the wind (Look › Atmosphere).', ours: ['clouds'], toggle: { fx: 'clouds' } },
   { id: 'ssao', title: 'Ambient occlusion', group: 'Atmosphere', help: "Soft shade where things meet. Keyframe Studio's is measured in metres, has a shade colour and looks the same in stills; Studio's is simpler. Use one of them.", ours: ['ao'], studio: ['ssao'] },
   { id: 'toon', title: 'Toon shading', group: 'Characters', help: 'Shadow ramp, shadow colour and outlines for every character.', studio: ['toon'] },
   { id: 'xukmi', title: 'xukmi FX', group: 'Mods', help: "Effects placed as items by the xukmi FX mod. They stack with Keyframe Studio's effects of the same kind.", ours: ['xukmi'] },
@@ -263,10 +272,7 @@ export function PicturePage() {
         {cur && (
           <section className="pic-editor" aria-label={cur.title}>
             {scopes && <ScopesPanel />}
-            <header className="pic-editor-head">
-              <h2>{cur.title}</h2>
-              <p>{cur.help}</p>
-            </header>
+            <EditorHead title={cur.title} help={cur.help} />
             <div className="pic-editor-cards">
               {cur.id === 'grading' && <GradingCard />}
               {cur.ours && <EffectsPage key={`o${cur.id}`} only={cur.ours} />}

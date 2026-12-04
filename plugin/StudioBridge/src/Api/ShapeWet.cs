@@ -198,6 +198,64 @@ namespace StudioEX.Bridge.Api
         private static int _wetVer, _wetListVer = -1, _wetListFrame = -1000, _wantFrame = -1;
         private static bool _want;
 
+        // ------------------------------------------------------------------ rain (Look › Atmosphere › Weather)
+
+        internal const string RainName = "Rain";
+
+        /// <summary>
+        /// Soak a character (or an item) in rain: a clear "Rain" liquid over every part, made once. Its amount then
+        /// follows the weather (RainAmount). One undo step. → the liquid's id
+        /// </summary>
+        internal static int SoakInRain(int id)
+        {
+            var owner = OwnerOf(id) ?? throw new BridgeException("Select a character or an item");
+            var cs = ShapeOf(owner, true);
+            var before = cs.CloneState();
+            var l = cs.WetLayers.FirstOrDefault(x => x.Name == RainName);
+            if (l == null)
+            {
+                if (cs.WetLayers.Count >= FileLiquidsMax) throw new BridgeException("That's the most liquids a character can have (" + FileLiquidsMax + ")");
+                l = NewWet(cs, RainName);
+                l.Opacity = 0f;
+                l.Gloss = 0.75f;
+                l.Darken = 0.4f;
+                l.Color = new Color32(235, 242, 255, 255);
+            }
+            foreach (var r in Renderers(owner))
+            {
+                string kind = Kind(owner, r.transform);
+                if (!Sculptable(r, kind)) continue;
+                Part p;
+                try { p = PartOf(owner, r); }
+                catch { continue; } // unreadable: left alone
+                if (p.Data != null) UpgradeOldWet(p, p.Data);
+                WholeWet(p, l.Id, true, 1);
+            }
+            Push(owner, before, "Soak in rain");
+            Changed(owner);
+            WetChanged();
+            return l.Id;
+        }
+
+        /// <summary>While it rains: every Rain liquid at this amount (following the weather, not an undo step).</summary>
+        /// <summary>Tests: how wet the rain has made anyone (-1: nobody has the Rain liquid).</summary>
+        internal static float RainNow()
+        {
+            float m = -1f;
+            foreach (var cs in Shapes.Values)
+                foreach (var l in cs.WetLayers)
+                    if (l.Name == RainName) m = Mathf.Max(m, l.Amount);
+            return m;
+        }
+
+        internal static void RainAmount(float amount)
+        {
+            amount = Mathf.Clamp01(amount);
+            foreach (var cs in Shapes.Values)
+                foreach (var l in cs.WetLayers)
+                    if (l.Name == RainName) l.Amount = amount;
+        }
+
         /// <summary>Wetness changed: uploaded again, and the picture effects switched on if they weren't.</summary>
         private static void WetChanged()
         {
