@@ -85,7 +85,7 @@ namespace StudioEX.Bridge
             CardLibrary.Register(_router);
             gameObject.AddComponent<MotionSampler>();
             MotionSampler.Register(_router);
-            gameObject.AddComponent<PreviewStream>(); // experimental live preview (roadmap Phase 3 spike)
+            gameObject.AddComponent<PreviewStream>(); // experimental live preview (a trial)
             PreviewStream.Register(_router);
             CoreApi.Register(_router);
             DiagApi.Register(_router);

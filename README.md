@@ -353,11 +353,6 @@ Commands live in `plugin/StudioBridge/src/Api/*.cs`, wire types in `app/src/brid
 
 </details>
 
-## Roadmap
-
-What's done and what's next is in [FUTURE_ROADMAP.md](FUTURE_ROADMAP.md). Next up: code signing and an uninstall
-button; click-to-light; editing a camera move's path in the viewport.
-
 ## License
 
 [MIT](LICENSE). Keyframe Studio is an unofficial fan tool and isn't affiliated with ILLUSION or the authors of the

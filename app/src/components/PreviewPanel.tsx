@@ -3,7 +3,7 @@ import { bridge } from '../bridge/client';
 import { toast, useStore } from '../state/store';
 
 /**
- * EXPERIMENTAL live preview (roadmap Phase 3 spike).
+ * EXPERIMENTAL live preview (a trial).
  * Studio renders its camera into a texture, JPEG-encodes it and pushes binary frames; dragging here moves
  * Studio's own camera, so the numbers shown are the real round trip of an interactive viewport.
  */

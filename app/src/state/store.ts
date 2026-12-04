@@ -285,7 +285,7 @@ export interface AppState {
   helpOpen: boolean;
   /** the characters the animation browser window is open for (null = closed) */
   animBrowserFor: number[] | null;
-  /** Experimental live preview window (roadmap Phase 3 spike). */
+  /** Experimental live preview window (a trial). */
   previewOpen: boolean;
   /** Material tweaks queued to be saved with the next look preset. */
   lookRules: { shader: string; prop: string; type: 'float' | 'color'; value: number | number[]; parts?: string[] }[];

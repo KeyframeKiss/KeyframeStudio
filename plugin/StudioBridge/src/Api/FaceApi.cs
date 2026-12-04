@@ -11,7 +11,7 @@ using UnityEngine;
 namespace StudioEX.Bridge.Api
 {
     /// <summary>
-    /// Face Studio (roadmap Phase 5): fine face adjustments for characters already in the scene, stored as
+    /// Face Studio: fine face adjustments for characters already in the scene, stored as
     /// KKPE bone edits so they save with the scene and stay editable in KKPE itself.
     ///
     /// KKPE has no public API: its BonesEditor keeps a private Dictionary&lt;GameObject, TransformData&gt;
