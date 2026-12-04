@@ -76,6 +76,12 @@ namespace StudioEX.Bridge.Api
             { "weather", new Dictionary<string, object> {
                 { "on", false }, { "kind", 0f }, { "amount", 0.6f }, { "size", 1f }, { "speed", 1f }, { "wind", 1f }, { "area", 14f },
                 { "color", new[] { 0.85f, 0.88f, 0.95f, 1f } }, { "wets", true }, { "wetTime", 20f } } },
+            // under water: clearness = metres until things are mostly lost in the water's colour (reds go first); surface =
+            // the water's height (world y); deeper = how much darker per metre below it; wobble = the picture moving with the
+            // water; shafts = light coming down from the surface (shaftSize: how wide)
+            { "underwater", new Dictionary<string, object> {
+                { "on", false }, { "color", new[] { 0.06f, 0.42f, 0.5f, 1f } }, { "clearness", 5f }, { "cast", 0.55f }, { "brightness", 1f }, { "surface", 3f },
+                { "deeper", 0.06f }, { "wobble", 0.4f }, { "shafts", 0.8f }, { "shaftSize", 1f } } },
             // beams in the haze of spotlights (and, with points above 0, around point lights); reach scales each light's own
             { "beams", new Dictionary<string, object> {
                 { "on", false }, { "intensity", 1.5f }, { "haze", 0.5f }, { "dust", 0.3f }, { "reach", 1f }, { "points", 0f }, { "quality", 1f } } },
@@ -95,7 +101,7 @@ namespace StudioEX.Bridge.Api
 
         private static Dictionary<string, Dictionary<string, object>> _fx = Clone(Defaults);
         private static string _bundleError;
-        private static Material _fog, _grade, _sharpen, _lens, _dof, _lut, _bloom, _ao, _accum, _charaLight, _flare, _motion, _volume, _react, _clouds;
+        private static Material _fog, _grade, _sharpen, _lens, _dof, _lut, _bloom, _ao, _accum, _charaLight, _flare, _motion, _volume, _react, _clouds, _water;
         /// <summary>A quality still with a real lens makes its own blur: our depth of field steps aside while it renders.</summary>
         internal static bool HoldDof;
 
@@ -200,6 +206,16 @@ namespace StudioEX.Bridge.Api
                 }
                 Change(e.Key, next, "look|" + e.Key);
             }
+            // a look keeps every effect there was when it was saved: one added since (weather, clouds…) wasn't in it, so
+            // it goes off rather than staying from the last look. Depth of field belongs to the shot.
+            if (strength < 0.5f || all.Count == 0) return;
+            foreach (var k in Defaults.Keys.ToList())
+            {
+                if (k == "dof" || all.ContainsKey(k) || !(_fx[k].TryGetValue("on", out var on) && on is bool b && b)) continue;
+                var next = CloneOne(_fx[k]);
+                next["on"] = false;
+                Change(k, next, "look|" + k);
+            }
         }
 
         private static object Wire(object v) => v is float[] a ? a.Select(x => (object)(double)x).ToList() : v is float f ? (double)f : v;
@@ -238,7 +254,11 @@ namespace StudioEX.Bridge.Api
             _fx[effect] = next;
             UndoStack.Push(new FxUndo(effect, prev, undoKey));
             Ensure();
+            _announce = true;
         }
+
+        /// <summary>An effect changed (from anywhere: a switch, a card, a look, undo): told to every view, once a frame.</summary>
+        private static bool _announce;
 
         private sealed class FxUndo : IUndoEntry
         {
@@ -252,6 +272,7 @@ namespace StudioEX.Bridge.Api
                 var now = CloneOne(_fx[_effect]);
                 _fx[_effect] = CloneOne(_values);
                 Ensure();
+                _announce = true;
                 return new FxUndo(_effect, now, _key + "|undo");
             }
         }
@@ -313,6 +334,7 @@ namespace StudioEX.Bridge.Api
                 _react = M("React");
                 _clouds = M("Clouds");
                 _motion = M("Motion");
+                _water = M("Water");
                 return true;
             }
             catch (Exception e)
@@ -324,6 +346,37 @@ namespace StudioEX.Bridge.Api
         }
 
         private static bool AnyOn => RtShade.Active != null || _fx.Any(kv => kv.Key != "wind" && kv.Key != "weather" && (bool)kv.Value["on"]) || ShapeApi.WetWanted() || AtmosObjects.AnyVolume();
+
+        private static int _waterLightFrame = -1;
+        private static Vector4 _waterLight;
+
+        /// <summary>
+        /// The way light comes down through the water (for its shafts): the brightest directional light that shines down
+        /// (one added to the scene, or the map's sun), else nearly straight down.
+        /// </summary>
+        internal static Vector4 WaterLight()
+        {
+            if (Time.frameCount == _waterLightFrame) return _waterLight;
+            _waterLightFrame = Time.frameCount;
+            Vector3 best = new Vector3(0.18f, -1f, 0.12f).normalized;
+            float most = 0f;
+            void Try(Light l)
+            {
+                if (l == null || !l.enabled || l.type != LightType.Directional || !l.gameObject.activeInHierarchy) return;
+                var d = l.transform.forward;
+                if (d.y > -0.2f || l.intensity <= most) return; // shining along or up: no shafts down from it
+                most = l.intensity;
+                best = d;
+            }
+            try
+            {
+                foreach (var l in LightsApi.LightsOn()) Try(l.light);
+                Try(RenderSettings.sun);
+            }
+            catch { /* Studio starting: straight down */ }
+            _waterLight = new Vector4(best.x, best.y, best.z, 0f);
+            return _waterLight;
+        }
 
         // for the atmosphere (Atmos, AtmosObjects): an effect's switch and values
         internal static bool On(string e) => (bool)_fx[e]["on"];
@@ -369,7 +422,7 @@ namespace StudioEX.Bridge.Api
             else if (comp != null) comp.enabled = false;
             bool wantDepth = AnyOn && ((bool)_fx["fog"]["on"] || (bool)_fx["dof"]["on"] || (bool)_fx["ao"]["on"] || (bool)_fx["charaLight"]["on"] || ShapeApi.WetWanted()
                 || (bool)_fx["lightFlare"]["on"] || (bool)_fx["beams"]["on"] || (bool)_fx["motionBlur"]["on"]
-                || (bool)_fx["mist"]["on"] || (bool)_fx["clouds"]["on"] || AtmosObjects.AnyVolume())
+                || (bool)_fx["mist"]["on"] || (bool)_fx["clouds"]["on"] || (bool)_fx["underwater"]["on"] || AtmosObjects.AnyVolume())
                 || AtmosObjects.AnyEmitter() || (bool)_fx["weather"]["on"]; // smoke and weather fade where they meet a surface
             Atmos.SyncWeather();
             // motion blur: Unity's per-pixel motion (the camera's, and each character's and item's own)
@@ -397,6 +450,11 @@ namespace StudioEX.Bridge.Api
         /// <summary>From the plugin's Update: follow camera changes (scene loads) cheaply.</summary>
         public static void Tick()
         {
+            if (_announce)
+            {
+                _announce = false;
+                StudioBridgePlugin.Instance?.Broadcast("fx.changed", State());
+            }
             if (Time.unscaledTime < _nextCheck) return;
             _nextCheck = Time.unscaledTime + 1f;
             if (AnyOn || On("weather") || AtmosObjects.AnyEmitter()) Ensure();
@@ -1144,6 +1202,19 @@ namespace StudioEX.Bridge.Api
                         passes.Add(_fog);
                     }
                     if ((B("beams", "on") || B("mist", "on") || AtmosObjects.AnyVolume()) && _volume != null) passes.Add((Action<RenderTexture, RenderTexture>)Volume);
+                    if (B("underwater", "on") && _water != null)
+                    {
+                        _water.SetMatrix("_KfInvProj", _cam.projectionMatrix.inverse);
+                        _water.SetMatrix("_KfCamToWorld", _cam.cameraToWorldMatrix);
+                        var wc = V("underwater", "color");
+                        _water.SetVector("_KfWaterColor", new Vector4(wc.x, wc.y, wc.z, Mathf.Max(0f, F("underwater", "brightness"))));
+                        _water.SetVector("_KfWater", new Vector4(Mathf.Max(0.2f, F("underwater", "clearness")), Mathf.Max(0f, F("underwater", "wobble")), Mathf.Max(0f, F("underwater", "shafts")), Atmos.ClockNow()));
+                        _water.SetVector("_KfWater2", new Vector4(F("underwater", "surface"), Mathf.Max(0f, F("underwater", "deeper")), Mathf.Max(0.1f, F("underwater", "shaftSize")), 60f));
+                        var wl = WaterLight();
+                        _water.SetVector("_KfSunDir", new Vector4(wl.x, wl.y, wl.z, Mathf.Clamp01(F("underwater", "cast"))));
+                        _water.SetTexture("_KfNoise", Atmos.Noise());
+                        passes.Add(_water);
+                    }
                     if (B("dof", "on") && !HoldDof) passes.Add((Action<RenderTexture, RenderTexture>)Dof);
                     if (B("motionBlur", "on") && _motion != null) passes.Add((Action<RenderTexture, RenderTexture>)Motion);
                     if (B("sharpen", "on"))

@@ -237,7 +237,6 @@ namespace StudioEX.Bridge.Api
             return l.Id;
         }
 
-        /// <summary>While it rains: every Rain liquid at this amount (following the weather, not an undo step).</summary>
         /// <summary>Tests: how wet the rain has made anyone (-1: nobody has the Rain liquid).</summary>
         internal static float RainNow()
         {
@@ -248,6 +247,7 @@ namespace StudioEX.Bridge.Api
             return m;
         }
 
+        /// <summary>While it rains: every Rain liquid at this amount (following the weather, not an undo step).</summary>
         internal static void RainAmount(float amount)
         {
             amount = Mathf.Clamp01(amount);

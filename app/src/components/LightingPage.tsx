@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EditorHead, NumRow } from './EditorBits';
+import { EditorHead, Group, NumRow, SwitchCard } from './EditorBits';
 import { bridge } from '../bridge/client';
 import { call, displayName, selectedCharacters, setNodeVisible, studioSelect, toast, useStore } from '../state/store';
 import { ask } from './Dialogs';
@@ -405,7 +405,7 @@ function LightEditor(props: {
   const aimed = props.aim.st?.lights.some((l) => l.id === id);
   if (!node) return null;
   return (
-    <div className={`look-card fx-card ${node.visible ? '' : 'off'}`}>
+    <div className={`look-card fx-card atm-card pj-card ${node.visible ? '' : 'off'}`}>
       <div className="look-card-head">
         <div>
           <b>{displayName(node)}</b>
@@ -422,70 +422,53 @@ function LightEditor(props: {
       </div>
       <div className="look-card-body">
         {st && (
-          <>
+          <Group title="Light">
             <div className="fx-row">
               <label>Colour</label>
-              <span>
-                <ColorInput value={st.color} onChange={(c) => send({ color: c })} />
-              </span>
+              <ColorInput value={st.color} onChange={(c) => send({ color: c })} />
               <span className="fx-tools" />
             </div>
-            <NumRow label="Strength" value={st.intensity} min={0} max={2} step={0.01} onChange={(intensity) => send({ intensity })} />
-            {st.hasRange && <NumRow label="Reach" help="How far it shines, in metres" value={st.range} min={0.1} max={50} step={0.1} onChange={(range) => send({ range })} />}
-            {st.hasSpot && <NumRow label="Cone" help="The beam's width in degrees" value={st.spotAngle} min={1} max={179} step={1} onChange={(spotAngle) => send({ spotAngle })} />}
-            <div className="fx-row">
-              <label>
-                Shadows
-                <Help text="It casts shadows (on the set; characters lit by Keyframe Studio under Lights on characters don't take shadows from it)" />
-              </label>
-              <span>
-                <Switch on={st.shadow} onChange={(shadow) => send({ shadow })} label="Shadows" />
-              </span>
-              <span className="fx-tools" />
-            </div>
-          </>
+            <NumRow label="Strength" value={st.intensity} min={0} max={2} step={0.01} digits={2} onChange={(intensity) => send({ intensity })} />
+            {st.hasRange && <NumRow label="Reach" help="How far it shines" value={st.range} min={0.1} max={50} step={0.1} digits={1} unit=" m" onChange={(range) => send({ range })} />}
+            {st.hasSpot && <NumRow label="Cone" help="The beam's width" value={st.spotAngle} min={1} max={179} step={1} digits={0} unit="°" onChange={(spotAngle) => send({ spotAngle })} />}
+            <SwitchCard
+              on={st.shadow}
+              label="Casts shadows"
+              help="On the set; characters lit by Keyframe Studio under Lights on characters don't take shadows from it"
+              onChange={(shadow) => send({ shadow })}
+            />
+          </Group>
         )}
         {props.lit && (
-          <div className="fx-row">
-            <label>
-              Lights characters
-              <Help text="Studio makes the lights you add light the map, never a character. On: it lights characters too, like any 3D program — drawn as set under Lights on characters." />
-            </label>
-            <span>
-              <Switch label="Lights characters" on={props.lit.lightsChara} onChange={(on) => call<CharaLit[]>('light.lightsChara', { ids: [id], on }).then((r) => r && props.onLit(r))} />
-            </span>
-            <span className="fx-tools" />
-          </div>
-        )}
-        {props.lit && props.lit.flare !== undefined && (
-          <div className="fx-row">
-            <label>
-              Flare
-              <Help text="Its own flare, when Flares on lights is on (Look › Picture › Lens). Off leaves this light out." />
-            </label>
-            <span>
-              <Switch label="Flare" on={props.lit.flare} onChange={(flare) => call<CharaLit[]>('light.fx', { ids: [id], flare }).then((r) => r && props.onLit(r))} />
-            </span>
-            <span className="fx-tools" />
-          </div>
-        )}
-        {props.lit && props.lit.beam !== undefined && st?.kind !== 'Directional' && (
-          <div className="fx-row">
-            <label>
-              Beam
-              <Help text="A beam in the haze, when Light beams is on (Look › Atmosphere; point lights need its Point lights setting above 0). Off leaves this light out." />
-            </label>
-            <span>
-              <Switch label="Beam" on={props.lit.beam} onChange={(beam) => call<CharaLit[]>('light.fx', { ids: [id], beam }).then((r) => r && props.onLit(r))} />
-            </span>
-            <span className="fx-tools" />
-          </div>
+          <Group title="Characters and effects">
+            <SwitchCard
+              on={props.lit.lightsChara}
+              label="Lights characters"
+              help="Studio makes the lights you add light the map, never a character. On: it lights characters too, like any 3D program, drawn as set under Lights on characters."
+              onChange={(on) => call<CharaLit[]>('light.lightsChara', { ids: [id], on }).then((r) => r && props.onLit(r))}
+            />
+            {props.lit.flare !== undefined && (
+              <SwitchCard
+                on={props.lit.flare}
+                label="Its own lens flare"
+                help="When Flares on lights is on (Look › Picture › Lens). Off leaves this light out."
+                onChange={(flare) => call<CharaLit[]>('light.fx', { ids: [id], flare }).then((r) => r && props.onLit(r))}
+              />
+            )}
+            {props.lit.beam !== undefined && st?.kind !== 'Directional' && (
+              <SwitchCard
+                on={props.lit.beam}
+                label="A beam in the haze"
+                help="When Light beams is on (Look › Atmosphere; point lights need its Point lights setting above 0). Off leaves this light out."
+                onChange={(beam) => call<CharaLit[]>('light.fx', { ids: [id], beam }).then((r) => r && props.onLit(r))}
+              />
+            )}
+          </Group>
         )}
         {aimed && (
-          <>
-            <div className="ct-label">Aim</div>
+          <Group title="Aim">
             <AimRows lightId={id} aim={props.aim} />
-          </>
+          </Group>
         )}
         {props.inRig != null && (
           <div className="ct-foot">

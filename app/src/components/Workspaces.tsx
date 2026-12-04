@@ -32,6 +32,7 @@ import { CameraMenu, useCamLoader } from './CameraPanel';
 import { PicturePage } from './PicturePage';
 import { MaterialEditorPage } from './MaterialEditor';
 import { ItemLibrary } from './ItemLibrary';
+import { BackgroundLibrary, MapLibrary } from './MapLibrary';
 import { Col, Columns, Page, Section } from './Page';
 import { StillsPage } from './StillsPage';
 import { StudioWindowPage } from './StudioWindowPage';
@@ -466,8 +467,8 @@ function OutfitPage() {
 const LOOK_TABS: SubTab[] = [
   { id: 'presets', label: 'Presets', icon: 'look', hint: 'Saved looks: apply all or some parts, at any strength' },
   { id: 'picture', label: 'Picture', icon: 'sparkle', hint: "Colour, lens, atmosphere and character shading: Studio's settings and Keyframe Studio's effects together" },
-  { id: 'lighting', label: 'Lighting', icon: 'bolt', hint: "Studio's two lights, lighting rigs around a character, projectors (window light, blinds, leaf shadows), lights that aim at a character" },
-  { id: 'atmosphere', label: 'Atmosphere', icon: 'cloud', hint: 'Ground fog that reacts to characters, wind, light beams, sky clouds, fog banks, steam and smoke' },
+  { id: 'lighting', label: 'Lighting', icon: 'bolt', hint: "Studio's two lights, lighting rigs around a character, projectors (window light, blinds, leaf shadows, caustics, shapes, gradients), lights that aim at a character" },
+  { id: 'atmosphere', label: 'Atmosphere', icon: 'cloud', hint: 'Ground fog that reacts to characters, wind, weather, light beams, sky clouds, underwater, fog banks, steam, smoke and bubbles' },
   { id: 'materials', label: 'Materials', icon: 'grid', hint: 'MaterialEditor: one material at a time, or one value across every material of a shader' },
 ];
 
@@ -654,7 +655,7 @@ const setShootTop = (v: number) => {
 
 const SHOOT_TABS: SubTab[] = [
   { id: 'shots', label: 'Shots & camera', icon: 'camera', hint: 'Shots, saved views, camera keys and moves, over the timeline' },
-  { id: 'audio', label: 'Audio', icon: 'pulse', hint: 'The audio track that plays with the timeline' },
+  { id: 'audio', label: 'Audio', icon: 'pulse', hint: 'Clips, the mix, sound effects and air sounds that play with the timeline and go into renders' },
   { id: 'output', label: 'Output', icon: 'record', hint: 'Videos (VideoExport) and pictures: sizes, versions, the queue' },
 ];
 
@@ -761,6 +762,8 @@ const LIBRARY_PAGES: PageDef[] = [
   { id: 'scenes', label: 'Scenes', icon: 'scenes', hint: 'Load, import, save scenes' },
   { id: 'characters', label: 'Characters', icon: 'pose', hint: 'Cards: add or swap characters' },
   { id: 'items', label: 'Objects', icon: 'grid', hint: 'Every item and mod, with pictures' },
+  { id: 'maps', label: 'Maps', icon: 'map', hint: 'Every map and mod map: load one, its sun and extras' },
+  { id: 'backgrounds', label: 'Backgrounds', icon: 'image', hint: 'Pictures behind the scene, frames over it' },
   { id: 'templates', label: 'Templates', icon: 'library', hint: "A scene's staging, reused in another scene" },
 ];
 const SETTINGS_PAGES: PageDef[] = [
@@ -799,6 +802,8 @@ export function LibraryWorkspace() {
         {page === 'scenes' && <SceneBrowser />}
         {page === 'characters' && <CharacterLibrary />}
         {page === 'items' && <ItemLibrary />}
+        {page === 'maps' && <MapLibrary />}
+        {page === 'backgrounds' && <BackgroundLibrary />}
         {page === 'templates' && <TemplatesPanel />}
         {page === 'macros' && <QuickActionsPage />}
         {page !== 'macros' && <Disconnected />}

@@ -73,6 +73,10 @@ declare global {
         openFolder(): Promise<string>;
       };
       openAudio?(): Promise<string | null>;
+      /** the bytes of an audio file just picked with openAudio (only that one) */
+      readAudio?(path: string): Promise<ArrayBuffer>;
+      /** a WAV made in the window (a converted file, a voice-over), saved in the app's own folder → its path */
+      saveWav?(name: string, bytes: Uint8Array): Promise<string>;
       pathForFile?(file: File): string;
       /** the secret the bridge asks every connection for (%APPDATA%\studio-ex\bridge-token, written by the bridge) */
       bridgeToken?(): Promise<string>;

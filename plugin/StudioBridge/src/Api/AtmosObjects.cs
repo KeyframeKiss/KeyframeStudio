@@ -25,8 +25,55 @@ namespace StudioEX.Bridge.Api
         internal const int MaxObjects = 48;
 
         internal static readonly string[] VolumeKinds = { "fog", "cloud", "steam" };
-        internal static readonly string[] SmokeKinds = { "cigarette", "incense", "steam", "chimney", "campfire", "breath", "fogMachine" };
+        internal static readonly string[] SmokeKinds = { "cigarette", "incense", "steam", "chimney", "campfire", "breath", "fogMachine", "bubbles" };
         internal static readonly string[] Bones = { "mouth", "head", "handR", "handL", "fingerR", "fingerL", "hips" };
+
+        /// <summary>
+        /// A character's part (mouth, head, hands, fingertips, hips: <see cref="Bones"/>), or any other object itself
+        /// (an item, a folder…). Null when there's nothing to follow. Looks through the whole skeleton: cache it.
+        /// </summary>
+        internal static Transform PartOf(ObjectCtrlInfo oci, string bone)
+        {
+            if (oci is OCIChar ch && ch.charInfo != null)
+            {
+                var all = ch.charInfo.GetComponentsInChildren<Transform>(true); // the first of each name is the animated skeleton
+                string[] names;
+                switch (bone)
+                {
+                    case "mouth": names = new[] { "cf_J_MouthBase_s", "cf_J_MouthBase_tr", "cf_J_Mouth_root", "cf_j_head" }; break;
+                    case "handR": names = new[] { "cf_j_hand_R" }; break;
+                    case "handL": names = new[] { "cf_j_hand_L" }; break;
+                    case "fingerR": names = new[] { "cf_j_index03_R", "cf_j_hand_R" }; break;
+                    case "fingerL": names = new[] { "cf_j_index03_L", "cf_j_hand_L" }; break;
+                    case "head": names = new[] { "cf_j_head" }; break;
+                    default: names = new[] { "cf_j_hips" }; break;
+                }
+                foreach (var n in names)
+                {
+                    var t = all.FirstOrDefault(x => x.name == n);
+                    if (t != null) return t;
+                }
+                return ch.charInfo.transform;
+            }
+            if (oci is OCIItem it) return it.objectItem != null ? it.objectItem.transform : null;
+            if (oci is OCIFolder f) return f.objectItem != null ? f.objectItem.transform : null;
+            return oci?.guideObject?.transformTarget;
+        }
+
+        /// <summary>For the atmosphere's sounds: each switched-on, shown smoke source — its kind, where it is and how much.</summary>
+        internal static List<KeyValuePair<string, Vector4>> Sounding()
+        {
+            var list = new List<KeyValuePair<string, Vector4>>();
+            foreach (var kv in All())
+            {
+                var x = kv.Value;
+                if (x == null || x.Folder == null || x.D.Type != "smoke" || !x.D.On) continue;
+                if (x.Folder.treeNodeObject != null && !x.Folder.treeNodeObject.visible) continue;
+                var p = x.Where(out _);
+                list.Add(new KeyValuePair<string, Vector4>(x.D.Kind, new Vector4(p.x, p.y, p.z, x.D.Amount)));
+            }
+            return list;
+        }
 
         internal sealed class Data
         {
@@ -39,6 +86,8 @@ namespace StudioEX.Bridge.Api
             public float Light; // a campfire's firelight (0 = none)
             public bool On = true;
             public int AttachTo = -1;
+            /// <summary>The look that placed it ("": the user's own). The next look replaces these; changing one makes it the user's.</summary>
+            public string Look = "";
 
             public Data Copy()
             {
@@ -64,8 +113,9 @@ namespace StudioEX.Bridge.Api
                 else
                 {
                     d.Color = kind == "chimney" ? new[] { 0.42f, 0.42f, 0.44f, 1f } : kind == "campfire" ? new[] { 0.38f, 0.36f, 0.35f, 1f } : kind == "cigarette" || kind == "incense" ? new[] { 0.86f, 0.87f, 0.9f, 1f } : new[] { 1f, 1f, 1f, 1f };
-                    d.Bone = kind == "breath" ? "mouth" : "";
+                    d.Bone = kind == "breath" || kind == "bubbles" ? "mouth" : "";
                     d.Light = kind == "campfire" ? 1f : 0f;
+                    if (kind == "bubbles") { d.Color = new[] { 0.9f, 0.97f, 1f, 1f }; d.Wind = 0f; } // under water: no wind
                 }
                 return d;
             }
@@ -78,7 +128,7 @@ namespace StudioEX.Bridge.Api
                 { "density", (double)Density }, { "softness", (double)Softness }, { "wisps", (double)Wisps }, { "rise", (double)Rise },
                 { "amount", (double)Amount }, { "puffSize", (double)PuffSize }, { "speed", (double)Speed }, { "opacity", (double)Opacity },
                 { "life", (double)Life }, { "turbulence", (double)Turbulence }, { "wind", (double)Wind }, { "light", (double)Light },
-                { "on", On }, { "attachTo", AttachTo }, { "bone", Bone },
+                { "on", On }, { "attachTo", AttachTo }, { "bone", Bone }, { "look", Look },
             };
 
             public void Read(Dictionary<string, object> v)
@@ -104,6 +154,7 @@ namespace StudioEX.Bridge.Api
                 }
                 if (v.ContainsKey("attachTo")) AttachTo = Convert.ToInt32(v["attachTo"], CultureInfo.InvariantCulture);
                 if (v.ContainsKey("on")) On = Convert.ToBoolean(v["on"]);
+                if (v.ContainsKey("look")) { string lk = Convert.ToString(v["look"]) ?? ""; Look = lk.Length > 200 ? lk.Substring(0, 200) : lk; }
                 Size = A("size", Size, 0.05f, 500f);
                 Color = A("color", Color, 0f, 4f);
                 Offset = A("offset", Offset, -2f, 2f);
@@ -191,27 +242,7 @@ namespace StudioEX.Bridge.Api
                 if (_follow != null && _followOf == D.AttachTo && _followKey == D.Bone) return _follow;
                 _followOf = D.AttachTo;
                 _followKey = D.Bone;
-                _follow = null;
-                var oci = SceneApi.FindOci(D.AttachTo);
-                if (oci is OCIChar ch && ch.charInfo != null)
-                {
-                    var all = ch.charInfo.GetComponentsInChildren<Transform>(true); // the first of each name is the animated skeleton
-                    string[] names;
-                    switch (D.Bone)
-                    {
-                        case "mouth": names = new[] { "cf_J_MouthBase_s", "cf_J_MouthBase_tr", "cf_J_Mouth_root", "cf_j_head" }; break;
-                        case "handR": names = new[] { "cf_j_hand_R" }; break;
-                        case "handL": names = new[] { "cf_j_hand_L" }; break;
-                        case "fingerR": names = new[] { "cf_j_index03_R", "cf_j_hand_R" }; break;
-                        case "fingerL": names = new[] { "cf_j_index03_L", "cf_j_hand_L" }; break;
-                        case "head": names = new[] { "cf_j_head" }; break;
-                        default: names = new[] { "cf_j_hips" }; break;
-                    }
-                    foreach (var n in names) { _follow = all.FirstOrDefault(t => t.name == n); if (_follow != null) break; }
-                }
-                else if (oci is OCIItem it) _follow = it.objectItem != null ? it.objectItem.transform : null;
-                else if (oci is OCIFolder f) _follow = f.objectItem != null ? f.objectItem.transform : null;
-                else _follow = oci?.guideObject?.transformTarget;
+                _follow = PartOf(SceneApi.FindOci(D.AttachTo), D.Bone);
                 return _follow;
             }
 
@@ -225,7 +256,7 @@ namespace StudioEX.Bridge.Api
                 return f.position + f.rotation * new Vector3(D.Offset[0], D.Offset[1], D.Offset[2]);
             }
 
-            private bool Forward => D.Kind == "breath" || D.Kind == "fogMachine";
+            private bool Forward => D.Kind == "breath" || D.Kind == "fogMachine" || D.Kind == "bubbles";
 
             private int Layer()
             {
@@ -258,9 +289,9 @@ namespace StudioEX.Bridge.Api
                 if (_ps == null)
                 {
                     _mat = new Material(FxApi.GetShader("Smoke")) { hideFlags = HideFlags.HideAndDontSave };
-                    _mat.mainTexture = Puff();
                     _ps = NewSystem("KF Smoke", _mat);
                 }
+                _mat.mainTexture = D.Kind == "bubbles" ? Bubble() : Puff();
                 bool fire = D.Kind == "campfire";
                 if (fire && _embers == null)
                 {
@@ -303,25 +334,29 @@ namespace StudioEX.Bridge.Api
                     case "campfire": rate = 26; life = 5; speed = 0.5f; size0 = 0.25f; size1 = 2f; rise = 0.9f; noise = 0.35f; opacity = 0.4f; radius = 0.35f; angle = 12; break;
                     case "breath": rate = 45; life = 1.6f; speed = 0.45f; size0 = 0.03f; size1 = 0.35f; rise = 0.05f; noise = 0.08f; opacity = 0.22f; radius = 0.01f; angle = 14; break;
                     case "fogMachine": rate = 20; life = 9; speed = 1.4f; size0 = 0.3f; size1 = 1.8f; rise = -0.08f; noise = 0.25f; opacity = 0.18f; radius = 0.08f; angle = 18; break;
+                    case "bubbles": rate = 26; life = 3.2f; speed = 0.22f; size0 = 0.014f; size1 = 0.024f; rise = 0.42f; noise = 0.06f; opacity = 0.9f; radius = 0.012f; angle = 28; break;
                     default: rate = 14; life = 4.5f; speed = 0.02f; size0 = 0.012f; size1 = 0.22f; rise = 0.12f; noise = 0.06f; opacity = 0.35f; radius = 0.003f; angle = 5; break;
                 }
                 life *= D.Life;
                 var main = ps.main;
-                main.duration = D.Kind == "breath" ? 3.6f : 5f;
+                bool bubbles = D.Kind == "bubbles";
+                main.duration = D.Kind == "breath" || bubbles ? 3.6f : 5f;
                 main.loop = true;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(life * 0.75f, life);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(speed * D.Speed * 0.7f, speed * D.Speed * 1.3f);
-                main.startSize = new ParticleSystem.MinMaxCurve(size0 * D.PuffSize * 0.8f, size0 * D.PuffSize * 1.2f);
-                main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                // bubbles: some small, a few big
+                main.startSize = new ParticleSystem.MinMaxCurve(size0 * D.PuffSize * (bubbles ? 0.45f : 0.8f), size0 * D.PuffSize * (bubbles ? 1.8f : 1.2f));
+                // a bubble's light catches on its top left: it doesn't turn
+                main.startRotation = bubbles ? new ParticleSystem.MinMaxCurve(0f) : new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 var c = D.Color;
                 main.startColor = new Color(c[0], c[1], c[2], 1f);
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 main.maxParticles = 4000;
                 var em = ps.emission;
                 em.enabled = true;
-                if (D.Kind == "breath")
+                if (D.Kind == "breath" || bubbles)
                 {
-                    // a breath every 3.6 s: out for about 0.7 s
+                    // a breath every 3.6 s: out for about 0.7 s (under water, a burst of bubbles)
                     var curve = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.03f, 1f), new Keyframe(0.17f, 1f), new Keyframe(0.22f, 0f), new Keyframe(1f, 0f));
                     em.rateOverTime = new ParticleSystem.MinMaxCurve(rate * D.Amount, curve);
                 }
@@ -355,7 +390,7 @@ namespace StudioEX.Bridge.Api
                           new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(a, 0.08f), new GradientAlphaKey(a * 0.6f, 0.5f), new GradientAlphaKey(0f, 1f) });
                 col.color = g;
                 var rot = ps.rotationOverLifetime;
-                rot.enabled = true;
+                rot.enabled = !bubbles;
                 rot.z = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);
                 var force = ps.forceOverLifetime;
                 force.enabled = true;
@@ -646,6 +681,33 @@ namespace StudioEX.Bridge.Api
             return _spark;
         }
 
+        private static Texture2D _bubble;
+
+        /// <summary>A bubble: clear in the middle, a bright rim, a highlight up on the left (red: brightness, alpha: how much).</summary>
+        private static Texture2D Bubble()
+        {
+            if (_bubble != null) return _bubble;
+            const int N = 64;
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    float edge = Mathf.Clamp01((1f - r) / 0.08f);                        // soft outside edge
+                    float rim = Mathf.Clamp01((r - 0.55f) / 0.4f);                       // stronger towards the rim
+                    float hx = u + 0.38f, hy = v - 0.38f;
+                    float glint = Mathf.Exp(-(hx * hx + hy * hy) / 0.025f);              // the light on its top left
+                    float a = Mathf.Clamp01((0.07f + rim * rim * 0.85f + glint) * edge);
+                    byte b = (byte)(Mathf.Clamp01(0.7f + 0.3f * rim + glint) * 255);
+                    px[x + y * N] = new Color32(b, b, b, (byte)(a * 255));
+                }
+            _bubble = new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
+            _bubble.SetPixels32(px);
+            _bubble.Apply(true);
+            return _bubble;
+        }
+
         private static Texture2D _puff;
 
         /// <summary>A soft, lumpy puff (alpha), lighter on top (red, for a little shading).</summary>
@@ -815,6 +877,7 @@ namespace StudioEX.Bridge.Api
             switch (d.Kind)
             {
                 case "fogMachine": k = "Fog machine"; break;
+                case "bubbles": k = "Bubbles"; break;
                 case "steam": k = "Steam"; break;
                 default: k = char.ToUpperInvariant(d.Kind[0]) + d.Kind.Substring(1); break;
             }
@@ -884,6 +947,8 @@ namespace StudioEX.Bridge.Api
             var prev = x.D.Copy();
             var next = x.D.Copy();
             next.Read(v); // all or nothing
+            // changed by hand (more than switched on or off): the user's own now, kept when another look is applied
+            if (v.Keys.Any(k => k != "on" && k != "look")) next.Look = "";
             string oldTitle = Title(prev);
             x.D = next;
             x.Apply();
@@ -1044,6 +1109,7 @@ namespace StudioEX.Bridge.Api
                 // following a character: the look's own character when it's applied; anything else stays put
                 bool followsChara = SceneApi.FindOci(x.D.AttachTo) is OCIChar;
                 v["attachTo"] = -1;
+                v["look"] = ""; // set to the look's own name when it's applied
                 if (!followsChara) v["bone"] = "";
                 list.Add(new Dictionary<string, object>
                 {
@@ -1056,13 +1122,17 @@ namespace StudioEX.Bridge.Api
             return list;
         }
 
-        /// <summary>A look's fog banks, clouds, steam and smoke added (not ones already there with the same values). Undoable.</summary>
-        public static int AddFromLook(List<object> list, Transform anchor)
+        /// <summary>
+        /// A look's fog banks, clouds, steam and smoke, in place of the ones an earlier look placed (the user's own, and
+        /// ones changed by hand, stay). Applying the same look again keeps what's already there. Undoable.
+        /// </summary>
+        public static int ReplaceFromLook(List<object> list, Transform anchor, string look)
         {
+            look = string.IsNullOrEmpty(look) ? "look" : look;
             int charaId = anchor == null ? -1 : S.dicObjectCtrl.Where(kv => kv.Value is OCIChar c && c.charInfo != null && c.charInfo.transform == anchor).Select(kv => kv.Key).DefaultIfEmpty(-1).First();
-            var existing = All().Select(kv => Json.Serialize(kv.Value.D.Wire())).ToList();
-            int n = 0;
-            foreach (var o in list.OfType<Dictionary<string, object>>().Take(64))
+            // what the look wants, as it would be placed
+            var wanted = new List<KeyValuePair<Data, Dictionary<string, object>>>();
+            foreach (var o in (list ?? new List<object>()).OfType<Dictionary<string, object>>().Take(64))
             {
                 if (!(o.GetObject("values") is Dictionary<string, object> v)) continue;
                 string type = v.TryGetValue("type", out var tv) && Convert.ToString(tv) == "smoke" ? "smoke" : "volume";
@@ -1071,7 +1141,32 @@ namespace StudioEX.Bridge.Api
                 var d = Data.Preset(type, kind);
                 try { d.Read(v); } catch { continue; }
                 d.AttachTo = o.GetBool("followsChara") ? charaId : -1;
-                if (existing.Contains(Json.Serialize(d.Wire()))) continue; // applying a look twice shouldn't double it
+                d.Look = look;
+                wanted.Add(new KeyValuePair<Data, Dictionary<string, object>>(d, o));
+            }
+            // the earlier looks' ones: kept when this look places the same, otherwise taken away
+            var placed = All().Where(kv => kv.Value.D.Look != "").Select(kv => kv.Value).ToList();
+            var keep = new HashSet<KfAtmos>();
+            var skip = new HashSet<Data>();
+            foreach (var w in wanted)
+            {
+                string key = Json.Serialize(w.Key.Wire());
+                var same = placed.FirstOrDefault(x => !keep.Contains(x) && Json.Serialize(x.D.Wire()) == key);
+                if (same != null) { keep.Add(same); skip.Add(w.Key); }
+            }
+            foreach (var x in placed)
+            {
+                if (keep.Contains(x) || x.Folder == null) continue;
+                UndoStack.Push(new AddUndo(x.Folder, x.D.Copy(), "Remove " + Title(x.D).ToLowerInvariant()).Restore());
+            }
+            // scenes from before looks were remembered: their look items have no name, so an untouched copy isn't doubled
+            var untagged = All().Where(kv => kv.Value.D.Look == "").Select(kv => { var c = kv.Value.D.Copy(); c.Look = look; return Json.Serialize(c.Wire()); }).ToList();
+            int n = 0;
+            foreach (var w in wanted)
+            {
+                var d = w.Key;
+                var o = w.Value;
+                if (skip.Contains(d) || untagged.Contains(Json.Serialize(d.Wire()))) continue;
                 if (All().Count() >= MaxObjects) break;
                 // a look is a shared file: odd numbers (text, huge) mean "here" rather than an error or an endless place
                 float[] Nums(string k, float lim)

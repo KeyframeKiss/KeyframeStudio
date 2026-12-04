@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { bridge, type ConnectionStatus } from '../bridge/client';
 import type { Hello, KeyRef, SceneData, SceneNode, TimelineData, TimelineState, TrackModel, WireGroup, WireTrack } from '../bridge/types';
+import { wavPathFor } from '../lib/audioFile';
 import { log } from '../lib/log';
 import { perfRecord } from '../lib/perf';
 import { snapToFrame } from '../lib/time';
@@ -76,8 +77,96 @@ export interface AudioClipInfo {
   trimOut: number;
   /** Seconds it plays on the timeline. */
   span: number;
+  /** Voice, music or effects: each group has its own level in the mix. */
+  group: AudioGroup;
+  /** Timeline seconds it plays for, repeating the part between the trims (0: once). */
+  loopFor: number;
+  /** Where in that part a loop starts (a split loop carries on). */
+  phase: number;
+  /** Extra gain from evening out loudness. */
+  boost: number;
+  /** Volume over time: [seconds into the clip, 0..2 × the volume]. */
+  keys: [number, number][];
+  /** Quieter while a voice plays. */
+  duck: boolean;
+  /** Sounds from this object (-1: everywhere): quieter further from the camera, panned to its side. */
+  follow: number;
+  bone: string;
+  /** Metres within which it's at full volume. */
+  reach: number;
+  /** One of Studio's own sounds (its music or a character voice), not a WAV. */
+  studio: boolean;
+  studioName?: string;
+  followName?: string;
+  /** Its samples can be read: drawn, analysed, rendered. */
+  readable: boolean;
+  playing?: boolean;
+  /** Its own sound effect ('' none): underwater, phone, behind a wall… with how much, its size and tone. */
+  fx: string;
+  fxAmount: number;
+  /** 0..1, 0.5 = as the effect is. */
+  fxSize: number;
+  /** -1 darker … 1 brighter. */
+  fxTone: number;
 }
-export type AudioPatch = Partial<Pick<AudioClipInfo, 'name' | 'offset' | 'volume' | 'muted' | 'pan' | 'speed' | 'fadeIn' | 'fadeOut' | 'trimIn' | 'trimOut'>>;
+export type AudioGroup = 'voice' | 'music' | 'effects';
+export type AudioPatch = Partial<
+  Pick<AudioClipInfo, 'name' | 'offset' | 'volume' | 'muted' | 'pan' | 'speed' | 'fadeIn' | 'fadeOut' | 'trimIn' | 'trimOut' | 'group' | 'loopFor' | 'phase' | 'boost' | 'keys' | 'duck' | 'follow' | 'bone' | 'reach' | 'fx' | 'fxAmount' | 'fxSize' | 'fxTone'>
+>;
+/** The scene's mix: master and group levels, ducking, the render's limiter, the air's sounds. */
+export interface AudioMix {
+  master: number;
+  voice: number;
+  music: number;
+  effects: number;
+  ambience: number;
+  duck: number;
+  limit: boolean;
+  air: boolean;
+  rain: number;
+  wind: number;
+  fire: number;
+  steam: number;
+  /** Where everything is heard ('' nowhere special): underwater, a tunnel, a cave… Its amount can be keyed. */
+  space: string;
+  spaceAmount: number;
+  spaceSize: number;
+  spaceTone: number;
+  /** The groups it's heard on (music off by default: it's usually not in the scene). */
+  spaceVoice: boolean;
+  spaceMusic: boolean;
+  spaceEffects: boolean;
+  spaceAir: boolean;
+}
+export const DEFAULT_MIX: AudioMix = {
+  master: 1,
+  voice: 1,
+  music: 1,
+  effects: 1,
+  ambience: 0.8,
+  duck: 0.55,
+  limit: true,
+  air: true,
+  rain: 1,
+  wind: 1,
+  fire: 1,
+  steam: 1,
+  space: '',
+  spaceAmount: 1,
+  spaceSize: 0.5,
+  spaceTone: 0,
+  spaceVoice: true,
+  spaceMusic: false,
+  spaceEffects: true,
+  spaceAir: true,
+};
+/** Where a clip's beats and hits land on the timeline, and its tempo. */
+export interface AudioBeats {
+  bpm: number;
+  confidence: number;
+  beats: number[];
+  onsets: number[];
+}
 export interface AudioPeaks {
   perSecond: number;
   peaks: number[];
@@ -169,6 +258,13 @@ export interface AppState {
   audioListen: { id: number; at: number } | null;
   /** This PC's audio output delay (ms) and Unity's own mixer delay (ms). */
   audioDelay: { output: number; mixer: number };
+  audioMix: AudioMix;
+  /** Listening to the air's sounds while the timeline is stopped. */
+  airListen: boolean;
+  /** Beat markers on the audio lanes (and snapping to them). */
+  showBeats: boolean;
+  /** Each clip's beats, while beats are shown. */
+  audioBeats: Record<number, AudioBeats>;
   /** Mini mode: the window is a small always-on-top strip with just the timeline. */
   miniMode: boolean;
   /** Key edits were made but Studio held them back to protect the unkeyed changes (the pose doesn't show them yet). */
@@ -199,7 +295,7 @@ export interface AppState {
 
 export type Workspace = 'animate' | 'pose' | 'look' | 'shoot' | 'library' | 'settings';
 /** Library pages (content) and Settings pages (the app): both open through openLibrary(). */
-export type LibraryPage = 'scenes' | 'characters' | 'items' | 'templates' | 'macros' | 'translate' | 'settings' | 'studio' | 'shortcuts' | 'about' | 'help' | 'appearance';
+export type LibraryPage = 'scenes' | 'characters' | 'items' | 'maps' | 'backgrounds' | 'templates' | 'macros' | 'translate' | 'settings' | 'studio' | 'shortcuts' | 'about' | 'help' | 'appearance';
 const SETTINGS_PAGES: LibraryPage[] = ['help', 'settings', 'studio', 'translate', 'shortcuts', 'about', 'appearance'];
 export const isSettingsPage = (p: LibraryPage) => SETTINGS_PAGES.includes(p);
 const WORKSPACES: Workspace[] = ['animate', 'pose', 'look', 'shoot', 'library', 'settings'];
@@ -266,6 +362,16 @@ export const useStore = create<AppState>(() => ({
   audioPeaks: {},
   audioListen: null,
   audioDelay: { output: 0, mixer: 0 },
+  audioMix: DEFAULT_MIX,
+  airListen: false,
+  showBeats: (() => {
+    try {
+      return localStorage.getItem('kf.showBeats') === '1';
+    } catch {
+      return false;
+    }
+  })(),
+  audioBeats: {},
   miniMode: false,
   shots: [], selShotId: null, liveCuts: false, studioEdit: false, angles: [], keyedShots: [], workingShotId: null, frameFullTimeline: false, loopShot: false, renderShotIds: null, sceneName: null, sceneFilter: 'all',
   groupMode: (lsGet('studioex.groupMode') as 'objects' | 'folders') || 'objects',
@@ -384,7 +490,17 @@ export async function setLiveCuts(on: boolean) {
   if (r) set({ liveCuts: r.liveCuts });
 }
 
-type AudioGet = { clips: AudioClipInfo[]; previewing: boolean; previewId: number; previewAt: number; outputDelay?: number; mixerDelay?: number };
+type AudioGet = {
+  clips: AudioClipInfo[];
+  previewing: boolean;
+  previewId: number;
+  previewAt: number;
+  outputDelay?: number;
+  mixerDelay?: number;
+  mix?: AudioMix;
+  airListen?: boolean;
+  added?: number;
+};
 let listenTimer = 0;
 const stopListenTimer = () => {
   window.clearInterval(listenTimer);
@@ -404,34 +520,149 @@ export async function listenAudio(id: number | null, from = 0) {
   }, 100);
 }
 
-/** Add a WAV to the timeline (a file in UserData/audio, or any path — Studio copies it there). */
-export async function addAudio(fileOrPath: string, offset = 0) {
-  const r = await call('audio.add', { file: fileOrPath, offset });
-  if (!r) return false;
+/**
+ * Add audio to the timeline: a WAV (in UserData/audio, or any path — Studio copies it there), or any other kind the
+ * window can decode (MP3, OGG, FLAC, M4A…: turned into a WAV first). Returns the new clip's id.
+ */
+export async function addAudio(input: string | { path?: string; file?: File }, offset = 0, values?: AudioPatch & { name?: string }) {
+  let file: string;
+  try {
+    file = typeof input === 'string' && /\.wav$/i.test(input) ? input : await wavPathFor(typeof input === 'string' ? { path: input } : input);
+  } catch (e) {
+    toast((e as Error).message, 'error');
+    return undefined;
+  }
+  const r = await call<AudioGet>('audio.add', values ? { file, offset, values } : { file, offset });
+  if (!r) return undefined;
   await refreshAudio();
-  toast('Audio added — it plays with the timeline and is saved with the scene');
-  return true;
+  toast('Audio added: it plays with the timeline and is saved with the scene. Ctrl+Z to undo');
+  return r.added;
 }
 /** Swap one clip's file, keeping where it starts. */
-export async function replaceAudio(id: number, fileOrPath: string) {
-  const r = await call('audio.load', { id, file: fileOrPath });
+export async function replaceAudio(id: number, input: string | { path?: string; file?: File }) {
+  let file: string;
+  try {
+    file = typeof input === 'string' && /\.wav$/i.test(input) ? input : await wavPathFor(typeof input === 'string' ? { path: input } : input);
+  } catch (e) {
+    toast((e as Error).message, 'error');
+    return false;
+  }
+  const r = await call('audio.load', { id, file });
   if (r) await refreshAudio();
   return !!r;
 }
-/** Pick a WAV with the file dialog: add it (at `offset`), or swap clip `replace`'s file. */
+/** Pick an audio file with the file dialog: add it (at `offset`), or swap clip `replace`'s file. */
 export async function pickAudio(offset = 0, replace?: number) {
   const p = await window.studioEx?.openAudio?.();
   if (!p) return false;
-  return replace != null ? replaceAudio(replace, p) : addAudio(p, offset);
+  return replace != null ? replaceAudio(replace, p) : (await addAudio(p, offset)) != null;
 }
-/** What a clip is called: its own name, else its file without ".wav". */
-export const audioName = (c: { file: string; name?: string }) => c.name?.trim() || c.file.replace(/\.wav$/i, '');
+/** What a clip is called: its own name, else Studio's name for its sound, else its file without ".wav". */
+export const audioName = (c: { file: string; name?: string; studioName?: string }) => c.name?.trim() || c.studioName || c.file.replace(/\.wav$/i, '');
 
 export async function setAudio(id: number, patch: AudioPatch) {
   // optimistic: no jump back while the bridge answers
   set({ audio: get().audio.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
   await call('audio.set', { id, ...patch });
   await refreshAudio();
+}
+/** The mix: master, group levels, ducking, the limiter, the air's sounds. */
+export async function setAudioMix(patch: Partial<AudioMix>) {
+  set({ audioMix: { ...get().audioMix, ...patch } });
+  await call('audio.mix', patch);
+  await refreshAudio();
+}
+// sliders and drags: shown at once, sent at most once a frame (one undo step per drag: the bridge folds them)
+const liveClips = new Map<number, AudioPatch>();
+let liveMix: Partial<AudioMix> | null = null;
+let liveFrame = 0;
+let liveRefresh = 0;
+function flushLive() {
+  liveFrame = 0;
+  for (const [id, p] of liveClips) bridge.request('audio.set', { id, ...p }).catch((e) => toast((e as Error).message, 'error'));
+  liveClips.clear();
+  if (liveMix) bridge.request('audio.mix', liveMix).catch((e) => toast((e as Error).message, 'error'));
+  liveMix = null;
+  window.clearTimeout(liveRefresh);
+  liveRefresh = window.setTimeout(refreshAudio, 300);
+}
+/** A clip change while dragging a slider or a volume key. */
+export function setAudioLive(id: number, patch: AudioPatch) {
+  set({ audio: get().audio.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+  liveClips.set(id, { ...(liveClips.get(id) ?? {}), ...patch });
+  if (!liveFrame) liveFrame = requestAnimationFrame(flushLive);
+}
+/** A mix change while dragging a slider. */
+export function setAudioMixLive(patch: Partial<AudioMix>) {
+  set({ audioMix: { ...get().audioMix, ...patch } });
+  liveMix = { ...(liveMix ?? {}), ...patch };
+  if (!liveFrame) liveFrame = requestAnimationFrame(flushLive);
+}
+/** Two clips from one at the playhead (or `at`). */
+export async function splitAudio(id: number, at = liveTime()) {
+  const r = await call<AudioGet>('audio.split', { id, at: Math.round(at * 1000) / 1000 });
+  if (r) await refreshAudio();
+  return r?.added;
+}
+/** A copy, right after the clip (or at `offset`). */
+export async function duplicateAudio(id: number, offset?: number) {
+  const r = await call<AudioGet>('audio.duplicate', offset == null ? { id } : { id, offset });
+  if (r) await refreshAudio();
+  return r?.added;
+}
+/** This clip fades out while the next one that starts during it fades in. */
+export async function crossfadeAudio(id: number) {
+  const r = await call('audio.crossfade', { id });
+  if (r) (await refreshAudio(), toast('Crossfaded over their overlap', 'done'));
+}
+/** Each clip's boost set so they sound about as loud as each other. */
+export async function evenOutAudio(ids?: number[]) {
+  const r = await call('audio.normalize', ids ? { ids } : {});
+  if (r) (await refreshAudio(), toast('Loudness evened out. Ctrl+Z to undo', 'done'));
+}
+/** Listen to the air's sounds while the timeline is stopped (on / off). */
+export async function listenAir(on: boolean) {
+  set({ airListen: on });
+  await call('audio.airListen', { on });
+}
+/** Beat markers on the audio lanes (and snapping to them), remembered on this PC. */
+export function setShowBeats(on: boolean) {
+  set({ showBeats: on });
+  try {
+    localStorage.setItem('kf.showBeats', on ? '1' : '0');
+  } catch {
+    /* storage unavailable */
+  }
+  if (on) void loadBeats();
+}
+/** What each clip's beats were read for: read again when it moves, loops, changes speed or file. */
+const beatsKey = new Map<number, string>();
+const clipBeatsKey = (c: AudioClipInfo) => [c.file, c.offset, c.speed, c.trimIn, c.trimOut, c.loopFor, c.phase].join('|');
+/** Each readable clip's beats (only those that changed since last time); one read at a time, the latest wins. */
+let beatsRun: Promise<void> | null = null;
+let beatsAgain = false;
+export function loadBeats(): Promise<void> {
+  if (beatsRun) {
+    beatsAgain = true; // read again once this one is done, with the clips as they are then
+    return beatsRun;
+  }
+  beatsRun = (async () => {
+    do {
+      beatsAgain = false;
+      const clips = get().audio;
+      for (const c of clips) {
+        if (!c.readable || (get().audioBeats[c.id] && beatsKey.get(c.id) === clipBeatsKey(c))) continue;
+        const b = await bridge.request<AudioBeats>('audio.beats', { id: c.id }).catch(() => null);
+        if (!b) continue;
+        beatsKey.set(c.id, clipBeatsKey(c));
+        set({ audioBeats: { ...get().audioBeats, [c.id]: { bpm: b.bpm, confidence: b.confidence, beats: b.beats, onsets: b.onsets } } });
+      }
+      const live = new Set(get().audio.map((c) => c.id));
+      const kept = Object.fromEntries(Object.entries(get().audioBeats).filter(([id]) => live.has(Number(id))));
+      set({ audioBeats: kept });
+    } while (beatsAgain);
+  })().finally(() => (beatsRun = null));
+  return beatsRun;
 }
 /** Mini mode on/off: the window becomes a small timeline strip kept on top of other windows, or goes back. */
 export async function setMiniMode(on: boolean) {
@@ -455,21 +686,35 @@ const peaksFile = new Map<number, string>();
 /** Re-read the scene's audio clips (and the waveform of any clip that's new or changed file). */
 export async function refreshAudio() {
   const a = await bridge.request<AudioGet>('audio.get').catch(() => null);
-  const clips = a?.clips ?? [];
-  const listen = a?.previewing ? { id: a.previewId, at: a.previewAt } : null;
+  // couldn't ask (a hiccup): keep what's shown rather than emptying the clips and the mix
+  if (!a) return;
+  const clips = a.clips ?? [];
+  const listen = a.previewing ? { id: a.previewId, at: a.previewAt } : null;
   if (!listen) stopListenTimer();
-  set({ audio: clips, audioListen: listen, audioDelay: { output: a?.outputDelay ?? 0, mixer: a?.mixerDelay ?? 0 } });
-  const peaks = { ...get().audioPeaks };
-  for (const id of Object.keys(peaks).map(Number)) if (!clips.some((c) => c.id === id)) delete peaks[id];
-  for (const c of clips) {
-    if (peaks[c.id] && peaksFile.get(c.id) === c.file) continue;
-    const p = await bridge.request<AudioPeaks>('audio.peaks', { id: c.id, perSecond: 100 }).catch(() => null);
-    if (p) {
-      peaks[c.id] = { perSecond: p.perSecond, peaks: p.peaks };
-      peaksFile.set(c.id, c.file);
-    }
+  set({
+    audio: clips,
+    audioListen: listen,
+    audioDelay: { output: a.outputDelay ?? 0, mixer: a.mixerDelay ?? 0 },
+    audioMix: a.mix ?? DEFAULT_MIX,
+    airListen: !!a.airListen,
+  });
+  const ids = new Set(clips.map((c) => c.id));
+  const kept = get().audioPeaks;
+  if (Object.keys(kept).some((id) => !ids.has(Number(id)))) {
+    const peaks = { ...kept };
+    for (const id of Object.keys(peaks).map(Number)) if (!ids.has(id)) delete peaks[id];
+    set({ audioPeaks: peaks });
   }
-  set({ audioPeaks: peaks });
+  if (get().showBeats) void loadBeats();
+  for (const c of clips) {
+    if (get().audioPeaks[c.id] && peaksFile.get(c.id) === c.file) continue;
+    const p = await bridge.request<AudioPeaks>('audio.peaks', { id: c.id, perSecond: 100 }).catch(() => null);
+    if (!p) continue;
+    // merged in as it arrives (another refresh may have run meanwhile): only if the clip is still there, same file
+    if (get().audio.find((x) => x.id === c.id)?.file !== c.file) continue;
+    peaksFile.set(c.id, c.file);
+    set({ audioPeaks: { ...get().audioPeaks, [c.id]: { perSecond: p.perSecond, peaks: p.peaks } } });
+  }
 }
 
 /** Throw away the unkeyed changes in Studio: the pose goes back to the keys (and shows held-back key edits). */

@@ -334,17 +334,28 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>
-        /// Mix the clips into the video (in place): each clip where it plays on the timeline relative to the render's
-        /// start, at its volume, cut to the video's length. Runs ffmpeg (call it off the main thread). Null when done,
-        /// else why not.
+        /// Put the scene's audio into the video (in place): the mix made by <see cref="AudioMixer"/> for the render's part
+        /// of the timeline, and/or the picture cut to size. Runs the mixer and ffmpeg (call it off the main thread). Null
+        /// when done, else why not.
         /// </summary>
-        public static string MixAudio(string video, List<AudioTrack.RenderClip> clips, float start, float seconds, int cropW = 0, int cropH = 0)
+        public static string MixAudio(string video, AudioMixer.Job job, int cropW = 0, int cropH = 0)
         {
             var ffmpeg = Ffmpeg();
             if (ffmpeg == null) return "VideoExport's ffmpeg wasn't found";
             string ext = Path.GetExtension(video).ToLowerInvariant();
-            string codec = ext == ".webm" ? "libopus -b:a 160k" : ext == ".avi" ? "libmp3lame -b:a 192k" : "aac -b:a 192k";
-            clips = clips ?? new List<AudioTrack.RenderClip>();
+            string codec = ext == ".webm" ? "libopus -b:a 160k" : ext == ".avi" ? "libmp3lame -b:a 192k" : "aac -b:a 256k";
+            string wav = null;
+            if (job != null && job.HasAny)
+            {
+                wav = Path.Combine(Path.GetDirectoryName(video), Path.GetFileNameWithoutExtension(video) + ".mix.wav");
+                AudioMixer.WriteWav(wav, AudioMixer.Render(job));
+            }
+            try { return Mux(ffmpeg, video, wav, ext, codec, cropW, cropH); }
+            finally { if (wav != null) try { File.Delete(wav); } catch { /* left for the next clean-up */ } }
+        }
+
+        private static string Mux(string ffmpeg, string video, string wav, string ext, string codec, int cropW, int cropH)
+        {
             // cut the middle to the size's shape, then scale (only when it couldn't be rendered at the size)
             string vf = null, vcodec = "copy";
             if (cropW > 0 && cropH > 0)
@@ -352,35 +363,14 @@ namespace StudioEX.Bridge.Api
                 vf = "crop='min(iw,ih*" + cropW + "/" + cropH + ")':'min(ih,iw*" + cropH + "/" + cropW + ")',scale=" + cropW + ":" + cropH + ":flags=lanczos,setsar=1";
                 vcodec = ext == ".webm" ? "libvpx-vp9 -crf 30 -b:v 0" : ext == ".avi" ? "mpeg4 -q:v 2" : RenderSpeed.CropCodec();
             }
-            var inv = System.Globalization.CultureInfo.InvariantCulture;
             var args = new System.Text.StringBuilder("-y -hide_banner -loglevel error -i \"" + video + "\"");
-            var filter = new System.Text.StringBuilder();
-            for (int i = 0; i < clips.Count; i++)
-            {
-                var c = clips[i];
-                args.Append(" -i \"" + c.Path + "\"");
-                float rel = c.Offset - start; // where the clip starts in the video
-                filter.Append("[" + (i + 1) + ":a]");
-                // the clip as it plays: trims, speed (pitch follows, as in Studio), balance, fades
-                filter.Append("atrim=start=" + c.TrimIn.ToString("0.###", inv) + ":end=" + (c.Length - c.TrimOut).ToString("0.###", inv) + ",asetpts=PTS-STARTPTS,");
-                if (Math.Abs(c.Speed - 1f) > 0.001f) filter.Append("asetrate=" + Math.Round(c.Rate * c.Speed).ToString(inv) + ",aresample=" + c.Rate.ToString(inv) + ",");
-                float l = c.Pan > 0 ? 1f - c.Pan : 1f, r = c.Pan < 0 ? 1f + c.Pan : 1f;
-                filter.Append("aformat=channel_layouts=stereo,pan=stereo|c0=" + l.ToString("0.###", inv) + "*c0|c1=" + r.ToString("0.###", inv) + "*c1,");
-                if (c.FadeIn > 0.001f) filter.Append("afade=t=in:st=0:d=" + c.FadeIn.ToString("0.###", inv) + ",");
-                if (c.FadeOut > 0.001f) filter.Append("afade=t=out:st=" + Math.Max(0f, c.Span - c.FadeOut).ToString("0.###", inv) + ":d=" + c.FadeOut.ToString("0.###", inv) + ",");
-                if (rel >= 0) filter.Append("adelay=" + ((int)Math.Round(rel * 1000)).ToString(inv) + ":all=1,");
-                else filter.Append("atrim=start=" + (-rel).ToString("0.###", inv) + ",asetpts=PTS-STARTPTS,");
-                filter.Append("volume=" + c.Volume.ToString("0.###", inv) + "[a" + i + "];");
-            }
-            for (int i = 0; i < clips.Count; i++) filter.Append("[a" + i + "]");
-            if (clips.Count > 0)
-            {
-                filter.Append(clips.Count > 1 ? "amix=inputs=" + clips.Count + ":normalize=0:dropout_transition=0," : "anull,");
-                filter.Append("atrim=end=" + seconds.ToString("0.###", inv) + "[aout]");
-            }
-            if (vf != null) filter.Append((clips.Count > 0 ? ";" : "") + "[0:v]" + vf + "[vout]");
+            if (wav != null) args.Append(" -i \"" + wav + "\"");
             var tmp = Path.Combine(Path.GetDirectoryName(video), Path.GetFileNameWithoutExtension(video) + ".finished" + ext);
-            args.Append(" -filter_complex \"" + filter + "\" -map " + (vf != null ? "\"[vout]\"" : "0:v") + (clips.Count > 0 ? " -map \"[aout]\" -c:a " + codec : "") + " -c:v " + vcodec + " \"" + tmp + "\"");
+            if (vf != null) args.Append(" -filter_complex \"[0:v]" + vf + "[vout]\" -map \"[vout]\"");
+            else args.Append(" -map 0:v");
+            // the mix is the render's length; padded with silence so it never ends before the picture
+            if (wav != null) args.Append(" -map 1:a -af apad -c:a " + codec + " -shortest");
+            args.Append(" -c:v " + vcodec + " \"" + tmp + "\"");
             var psi = new ProcessStartInfo(ffmpeg, args.ToString()) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
             using (var p = Process.Start(psi))
             {

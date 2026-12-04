@@ -27,6 +27,19 @@ export function EditorHead({ title, sub, help, children }: { title: ReactNode; s
   );
 }
 
+/** One section of an editor card (Shape, Light, Colour…): its heading (with an explanation behind ?) over its rows. */
+export function Group({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
+  return (
+    <div className="atm-group">
+      <h4>
+        {title}
+        {help && <Help text={help} />}
+      </h4>
+      {children}
+    </div>
+  );
+}
+
 /** A tinted square with an icon; `kind` colours it by what the thing is (clip, pose, light, rig…). */
 export function IconTile({ name, size = 14, kind }: { name: string; size?: number; kind?: string }) {
   return (
@@ -99,6 +112,19 @@ export function NumRow(props: { label: string; help?: string; value: number; min
         <RangeNumber value={props.value} min={props.min} max={props.max} step={props.step} digits={props.digits} unit={props.unit} limit={props.limit} label={props.label} numWidth={props.numWidth} onChange={props.onChange} onCommit={props.onCommit} />
       </span>
       {props.tools ?? <span className="fx-tools" />}
+    </div>
+  );
+}
+
+/** A row of choices that wraps (shapes, fills, sound effects): one is on. */
+export function Chips<T extends { id: string; label: string; help?: string }>({ list, value, onPick }: { list: T[]; value: string; onPick: (id: string) => void }) {
+  return (
+    <div className="seg pj-seg">
+      {list.map((x) => (
+        <button key={x.id} className={value === x.id ? 'on' : ''} onClick={() => onPick(x.id)} title={x.help}>
+          {x.label}
+        </button>
+      ))}
     </div>
   );
 }

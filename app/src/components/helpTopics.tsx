@@ -231,8 +231,10 @@ export const TOPICS: Topic[] = [
           Click a channel to show or hide it, <K>Alt</K>+click to show it alone. <b>Normalise</b> scales every channel to the same height.
         </p>
         <p>
-          WAV clips show as lanes at the top. Drop a WAV onto the timeline to add one at that time (see Audio). <b>♪</b> beside{' '}
-          <b>+ Audio</b> folds them into one thin row (each clip a bar in its colour); click that row to open them again.
+
+          Audio clips show as lanes at the top. Drop an audio file onto the timeline to add one at that time (see Audio); right-click a lane to
+          split, duplicate, crossfade or show its beats (keys and clips then snap to them). <b>♪</b> beside <b>+ Audio</b> folds them into one
+          thin row (each clip a bar in its colour); click that row to open them again.
         </p>
       </>
     ),
@@ -255,7 +257,7 @@ export const TOPICS: Topic[] = [
         <p>Look direction and the Blink and Lip sync switches can't be animated in Timeline.</p>
         <h4>Lip-sync</h4>
         <ol>
-          <li>Add the voice as a WAV (<b>Add a WAV…</b>) and pick it under <b>Voice</b>.</li>
+          <li>Add the voice as an audio clip (a file or a voice-over, Shoot › Audio) and pick it under <b>Voice</b>.</li>
           <li>
             Choose the <b>Part</b> (everywhere it plays, between two times, or one shot), a <b>Style</b> (Talking, Singing, Whisper,
             Shouting) and the <b>Shapes</b>: <b>Open / close</b> or <b>Vowels</b> (A, I, U, E, O).
@@ -707,8 +709,8 @@ export const TOPICS: Topic[] = [
       <>
         <p>
           One list of everything that shapes the final picture: colour grade and correction, bloom, depth of field, vignette, lens effects,
-          sharpen, film grain, lens flare, lens dirt, motion blur, distance fog, ground fog, weather, sun shafts, light beams, sky clouds,
-          ambient occlusion and toon shading. Click one for
+          sharpen, film grain, lens flare, lens dirt, motion blur, distance fog, ground fog, weather, underwater, sun shafts, light beams,
+          sky clouds, ambient occlusion and toon shading. Click one for
           its settings. Changes show live, can be undone, and are saved with the scene.
         </p>
         <ul>
@@ -746,7 +748,7 @@ export const TOPICS: Topic[] = [
     id: 'atmosphere',
     group: 'Look',
     title: 'Atmosphere: fog, wind, clouds, smoke',
-    summary: 'Ground fog characters wade through, wind, light beams, sky clouds, fog banks, steam and smoke.',
+    summary: 'Ground fog characters wade through, wind, light beams, sky clouds, under water, fog banks, steam, smoke and bubbles.',
     where: { label: 'Look › Atmosphere', ws: 'look', tab: 'atmosphere' },
     body: (
       <>
@@ -776,6 +778,14 @@ export const TOPICS: Topic[] = [
             <b>Weather</b>: rain, snow, dust drifting in the light or falling petals around the view, in the same wind. <b>Soak the
             characters</b> gives everyone the Rain liquid (Wet page): with Rain soaks on they get wetter the longer it rains on the
             timeline.
+          </li>
+          <li>
+            <b>Underwater</b>: everything seen through water. Things fade into the water's colour with distance, reds first; deeper
+            below the <b>Surface height</b> is darker; the picture wobbles a little; light shafts come down from the surface. <b>Caustics
+            above</b> adds a <b>Caustics</b> projector pointing down (light rippling over everything under it, moving with the timeline;
+            <b>Curves</b> sets how straight the ripples are); <b>Bubbles</b> (a smoke preset) rise in bursts from a mouth or anything. The
+            built-in look <b>Underwater</b> sets all of it up in one click. For the sound, set Shoot › Audio › <b>Sound space</b> to
+            Underwater.
           </li>
           <li>
             <b>Animate</b> (◆): the fog bank's or smoke's values — density, size, amount, colour, on / off — get Timeline tracks on that
@@ -808,15 +818,18 @@ export const TOPICS: Topic[] = [
           </li>
           <li>
             <b>Lighting rigs</b>: select a character and apply a rig, or <b>Make your own</b>: add spot, point or sun lights, aim them at the head
-            or chest, place them around the character (or drag them in the diagrams), then <b>Save as a rig</b>. A saved rig fits any character.{' '}
+            or chest, place them around the character (drag them in the diagrams, or set each light's <b>Around</b>, <b>Distance</b> and{' '}
+            <b>Height</b> under <b>Where it is</b>), then <b>Save as a rig</b>. A saved rig fits any character.{' '}
             Hold <b>compare</b> to see the scene without rigs.
           </li>
           <li>
             <b>Aim at</b> keeps a light pointed at a character's body, head, chest or hips as it moves.
           </li>
           <li>
-            <b>Projectors</b>: window light, blinds, leaf dapple, shapes. Light, shadow or paint, with size, softness and what they fall on. Move
-            them with Studio's handles.
+            <b>Projectors</b>: window light, blinds, leaf dapple, caustics (rippling light, as under water) and shapes (circle, heart, star…).
+            They light, shade or paint what they fall on, with size, softness and reach. <b>Fill</b>: one colour, a <b>Gradient</b> of up to
+            six colours (drag the markers on its bar, click the bar to add one; across, from the middle or around, with its centre where you
+            want it) or a <b>Rainbow</b> that can cycle over time. Move them with Studio's handles; ◆ keys their values.
           </li>
         </ul>
         <p>All of it is saved with the scene. Rigs are kept in <code>UserData\StudioEX\light-rigs</code>.</p>
@@ -884,18 +897,53 @@ export const TOPICS: Topic[] = [
     id: 'audio',
     group: 'Shoot',
     title: 'Audio',
-    summary: 'WAV clips that play with the timeline and go into renders.',
+    summary: 'Voices, music and effects that play with the timeline and go into renders; the mix; the air’s sounds.',
     where: { label: 'Shoot › Audio', ws: 'shoot', tab: 'audio' },
     body: (
       <>
         <ol>
-          <li><b>+ Add a WAV…</b> copies a file into <code>UserData\audio</code> and places it at the playhead.</li>
-          <li>Set where it starts, fades and trims, then its volume, balance and speed.</li>
-          <li><K>Space</K> plays it with the animation. <b>Mute while animating</b> keeps it quiet while you work; renders still include it.</li>
+          <li>
+            <b>Add › Audio file</b> takes WAV, MP3, OGG, FLAC, M4A… (others are turned into a WAV), copies it into <code>UserData\audio</code> and
+            places it at the playhead. You can also drop a file onto the timeline where it should start.
+          </li>
+          <li>
+            <b>Record a voice-over</b> records your mic while the animation plays: each take becomes a Voice clip at the time it was spoken,
+            ready for lip-sync. Wear headphones.
+          </li>
+          <li>
+            <b>Studio’s sounds</b> adds its music and character voices as clips; a voice can come from a character’s mouth. <b>Bring in what
+            Studio plays</b> turns what Studio’s own players hold into clips and stops them.
+          </li>
+          <li>
+            Pick a clip to set when it plays (start, trims, fades, <b>Repeat</b>), how it sounds (volume, balance, speed, its group) and its
+            <b> Volume over time</b>: click the line to add points, drag them.
+          </li>
+          <li>
+            <b>Where it comes from</b>: a clip on a character’s mouth (or any object) gets quieter away from the camera and is heard from its
+            side.
+          </li>
+          <li>
+            <b>Sounds like</b>: makes a clip sound underwater, in a tunnel or a cave, behind a wall, or through a phone or a radio, with how
+            much, size and tone. <b>Sound space</b> puts the whole scene there at once (music left out unless you add it); ◆ keys its amount
+            to dive in or walk into a tunnel.
+          </li>
+          <li>
+            <b>Mix</b> sets the levels of voices, music, effects and the air; music clips duck under voices (switch it per clip);{' '}
+            <b>Even out loudness</b> evens the clips; a limiter keeps renders from distorting (Mix › Loudness). <b>Save the mix</b> writes the
+            whole soundtrack as one WAV, mixed as a render would be.
+          </li>
+          <li>
+            <b>Air sounds</b>: rain, wind, a campfire and steam from Look › Atmosphere, made as they play.
+          </li>
+          <li>
+            <b>Beats</b> marks each clip’s beats on the Timeline (keys snap to them); <b>Drive a value</b> writes keys on any keyed value from a
+            clip’s loudness, beats or hits.
+          </li>
         </ol>
         <p>
-          Clips are saved with the scene and show as lanes at the top of the timeline. On Bluetooth headphones, set <b>Headphone delay</b> so
-          sound and picture line up while you work (renders are always in sync).
+          <K>Space</K> plays it all with the animation; Ctrl+Z undoes any audio change. Clips are saved with the scene and show as lanes at the
+          top of the timeline (right-click one to split, duplicate or crossfade). On Bluetooth headphones, set <b>Headphone delay</b> so sound and
+          picture line up while you work (renders are always in sync).
         </p>
       </>
     ),
@@ -1023,6 +1071,44 @@ export const TOPICS: Topic[] = [
           A scene's staging without its characters: the timeline length, shots and cameras, look, lighting rigs, render settings and audio. Save
           one from a scene, then apply the parts you want to another.
         </p>
+      </>
+    ),
+  },
+  {
+    id: 'maps',
+    group: 'Scene & library',
+    title: 'Maps and backgrounds',
+    summary: 'Load any map with a picture of it, its sun and extras; pictures behind the scene and frames over it.',
+    where: { label: 'Library › Maps', library: 'maps' },
+    body: (
+      <>
+        <h4>Maps</h4>
+        <ul>
+          <li>
+            Every map from Studio and from mods, with pictures. Click one to load it into the scene; <b>No map</b> clears it. Ctrl+Z puts the
+            last one back.
+          </li>
+          <li>
+            A map gets its picture the first time it's loaded from here (from near its middle, without the characters). <b>Make … pictures</b>{' '}
+            loads each missing one in turn and brings the scene's own map back after; <b>Picture from the view</b> retakes one from Studio's
+            camera.
+          </li>
+          <li>★ marks favourites; <b>Recent</b> shows the ones you used last.</li>
+          <li>
+            <b>In this scene</b>: the loaded map's sun (day, evening, night), its extras, and its <b>Position</b> and <b>Turn</b>.
+          </li>
+        </ul>
+        <h4>Backgrounds</h4>
+        <ul>
+          <li>
+            <b>Backgrounds</b>: pictures from <code>UserData\bg</code> shown behind the scene. <b>Frames</b>: pictures from{' '}
+            <code>UserData\frame</code> shown over Studio's view.
+          </li>
+          <li>
+            Click one to use it, <b>None</b> for none; <b>Add a picture…</b> copies a PNG or JPG into the folder. Ctrl+Z puts the last one
+            back.
+          </li>
+        </ul>
       </>
     ),
   },

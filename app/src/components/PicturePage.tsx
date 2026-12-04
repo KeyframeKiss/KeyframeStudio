@@ -61,6 +61,7 @@ const ITEMS: Item[] = [
   { id: 'beams', title: 'Light beams', group: 'Atmosphere', help: "The haze in spotlights' cones lights up, like a stage light.", ours: ['beams'], toggle: { fx: 'beams' } },
   { id: 'weather', title: 'Weather', group: 'Atmosphere', help: 'Rain, snow, dust or petals around the view, in the wind (Look › Atmosphere).', ours: ['weather'], toggle: { fx: 'weather' } },
   { id: 'clouds', title: 'Sky clouds', group: 'Atmosphere', help: 'Clouds over the map, lit by the sun, drifting with the wind (Look › Atmosphere).', ours: ['clouds'], toggle: { fx: 'clouds' } },
+  { id: 'underwater', title: 'Underwater', group: 'Atmosphere', help: 'Seen through water: its colour, light shafts from the surface, a gentle wobble (Look › Atmosphere).', ours: ['underwater'], toggle: { fx: 'underwater' } },
   { id: 'ssao', title: 'Ambient occlusion', group: 'Atmosphere', help: "Soft shade where things meet. Keyframe Studio's is measured in metres, has a shade colour and looks the same in stills; Studio's is simpler. Use one of them.", ours: ['ao'], studio: ['ssao'] },
   { id: 'toon', title: 'Toon shading', group: 'Characters', help: 'Shadow ramp, shadow colour and outlines for every character.', studio: ['toon'] },
   { id: 'xukmi', title: 'xukmi FX', group: 'Mods', help: "Effects placed as items by the xukmi FX mod. They stack with Keyframe Studio's effects of the same kind.", ours: ['xukmi'] },

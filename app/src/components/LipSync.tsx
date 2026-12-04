@@ -89,10 +89,10 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
 
       {!clips.length ? (
         <div className="hint">
-          Needs the voice as a WAV.{' '}
+          Needs the voice as an audio clip (a file, or a voice-over recorded in Shoot › Audio).{' '}
           {window.studioEx?.openAudio && (
             <button className="btn small solid" onClick={() => pickAudio(0)}>
-              Add a WAV…
+              Add an audio file…
             </button>
           )}
         </div>

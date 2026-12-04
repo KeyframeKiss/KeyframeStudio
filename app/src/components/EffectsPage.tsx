@@ -300,6 +300,23 @@ const EFFECTS: EffectDef[] = [
     ],
   },
   {
+    id: 'underwater',
+    title: 'Underwater',
+    help: 'Everything seen through water: things fade into the water’s colour with distance, reds first (deep water is blue-green), deeper below the surface is darker, the picture wobbles a little as the water moves, and shafts of light come down from the surface (from the brightest directional light, else straight down). For light rippling over everything, add a Caustics projector above the scene (Look › Lighting); for bubbles, add Smoke or steam › Bubbles. The built-in look Underwater sets all of it up.',
+    xukmi: [],
+    params: [
+      { key: 'color', label: 'Water colour', kind: 'color', help: 'The colour things fade into. Bluer water takes reds away sooner' },
+      { key: 'clearness', label: 'Clearness', kind: 'float', min: 0.5, max: 40, step: 0.1, help: 'Metres until things are mostly lost in the water: low is murky, high is clear' },
+      { key: 'cast', label: 'Colour cast', kind: 'float', min: 0, max: 1, step: 0.01, help: 'How much everything takes on the water’s colour, even close by (the light down here is already blue-green)' },
+      { key: 'shafts', label: 'Light shafts', kind: 'float', min: 0, max: 3, step: 0.01, help: 'Rays of light coming down from the surface' },
+      { key: 'wobble', label: 'Wobble', kind: 'float', min: 0, max: 2, step: 0.01, help: 'The picture moving a little with the water' },
+      { key: 'surface', label: 'Surface height', kind: 'float', min: -20, max: 50, step: 0.05, help: 'Where the water’s surface is (metres): below it gets darker, and the light shafts start from it' },
+      { key: 'deeper', label: 'Darker deeper', kind: 'float', min: 0, max: 0.5, step: 0.005, advanced: true, help: 'How much darker each metre below the surface is' },
+      { key: 'brightness', label: 'Water brightness', kind: 'float', min: 0, max: 3, step: 0.01, advanced: true, help: 'How bright the water itself looks' },
+      { key: 'shaftSize', label: 'Shaft size', kind: 'float', min: 0.2, max: 5, step: 0.01, advanced: true, help: 'How wide the light shafts are' },
+    ],
+  },
+  {
     id: 'beams',
     title: 'Light beams',
     help: 'A thin haze in the air that only shows where a light shines through it: each spotlight’s cone lights up like dust in a stage light (point lights too, with Point lights above 0). It stops at what’s behind it; with Shadows in the fog on (Ground fog), characters cut it too. Leave a light out on Look › Lighting.',
@@ -402,12 +419,24 @@ export function EffectsPage({ only }: { only: string[] }) {
   useEffect(() => {
     if (status === 'open') load();
   }, [status, load]);
+  // the effects being dragged here right now: Studio's word on them waits until the drag has settled (no tug-of-war)
+  const editedAt = useRef(new Map<string, number>());
   useEffect(() => {
     const h = () => load();
     window.addEventListener('kf:history', h);
     window.addEventListener('kf:picture-changed', h);
     window.addEventListener('focus', h);
-    const off = bridge.on('fx.changed', (d) => setFx(d as FxState));
+    // a change from anywhere (a switch in the list, a look, undo): shown at once
+    const off = bridge.on('fx.changed', (d) => {
+      const next = d as FxState;
+      const now = performance.now();
+      setFx((cur) => {
+        if (!cur || !next?.effects) return next;
+        const effects = { ...next.effects };
+        for (const [e, t] of editedAt.current) if (now - t < 400 && cur.effects[e]) effects[e] = cur.effects[e];
+        return { ...next, effects };
+      });
+    });
     return () => {
       window.removeEventListener('kf:history', h);
       window.removeEventListener('kf:picture-changed', h);
@@ -420,6 +449,7 @@ export function EffectsPage({ only }: { only: string[] }) {
   const pending = useRef(new Map<string, Record<string, Value>>());
   const frame = useRef(0);
   const set = (effect: string, values: Record<string, Value>) => {
+    editedAt.current.set(effect, performance.now());
     setFx((s) => s && { ...s, effects: { ...s.effects, [effect]: { ...s.effects[effect], ...values } } });
     pending.current.set(effect, { ...(pending.current.get(effect) ?? {}), ...values });
     if (frame.current) return;

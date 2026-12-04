@@ -34,26 +34,32 @@ function thumbHandler(request) {
     const p = new URL(request.url).searchParams.get('p') || '';
     const norm = path.normalize(p);
     // Local drive paths only (a \\server\share path would make Windows send credentials to that server),
-    // a .png inside a UserData\studio folder, or one of Keyframe Studio's cached pose / item pictures
-    // (UserData\StudioEX\pose-thumbs\*.jpg, item-thumbs\*.jpg) — checked again after resolving junctions/symlinks.
+    // a .png inside a UserData\studio folder, one of Keyframe Studio's cached pose / item / map pictures
+    // (UserData\StudioEX\pose-thumbs\*.jpg, item-thumbs\*.jpg, map-thumbs\*.jpg), or a Studio background / frame
+    // picture (UserData\bg, UserData\frame: .png / .jpg) — checked again after resolving junctions/symlinks.
     const allowed = (f) =>
       /^[a-z]:\\/i.test(f) &&
-      ((/\.png$/i.test(f) && /[\\/]userdata[\\/](studio|chara|coordinate)[\\/]/i.test(f)) || (/\.jpg$/i.test(f) && /[\\/]userdata[\\/]studioex[\\/](pose|item)-thumbs[\\/]/i.test(f)));
+      ((/\.png$/i.test(f) && /[\\/]userdata[\\/](studio|chara|coordinate)[\\/]/i.test(f)) ||
+        (/\.jpg$/i.test(f) && /[\\/]userdata[\\/]studioex[\\/](pose|item|map)-thumbs[\\/]/i.test(f)) ||
+        (/\.(png|jpe?g)$/i.test(f) && /[\\/]userdata[\\/](bg|frame)[\\/][^\\/]+$/i.test(f)));
     if (!path.isAbsolute(norm) || !allowed(norm)) return new Response('forbidden', { status: 403 });
     if (!allowed(fs.realpathSync(norm))) return new Response('forbidden', { status: 403 });
     const stat = fs.statSync(norm);
-    // item pictures are already small: sent as they are
-    if (/[\\/]item-thumbs[\\/]/i.test(norm)) return new Response(fs.readFileSync(norm), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' } });
+    // item and map pictures are already small: sent as they are
+    if (/[\\/](item|map)-thumbs[\\/]/i.test(norm)) return new Response(fs.readFileSync(norm), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' } });
+    // frames are see-through: kept as PNG so their clear parts stay clear
+    const keepAlpha = /[\\/]userdata[\\/]frame[\\/]/i.test(norm);
     const key = `${norm}|${stat.mtimeMs}`;
     let buf = thumbCache.get(key);
     if (!buf) {
       const img = nativeImage.createFromPath(norm);
       if (img.isEmpty()) return new Response('not an image', { status: 415 });
-      buf = img.resize({ width: 384, quality: 'good' }).toJPEG(82);
+      const small = img.resize({ width: 384, quality: 'good' });
+      buf = keepAlpha ? small.toPNG() : small.toJPEG(82);
       if (thumbCache.size > 600) thumbCache.delete(thumbCache.keys().next().value);
       thumbCache.set(key, buf);
     }
-    return new Response(buf, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'max-age=3600' } });
+    return new Response(buf, { headers: { 'content-type': keepAlpha ? 'image/png' : 'image/jpeg', 'cache-control': 'max-age=3600' } });
   } catch {
     return new Response('not found', { status: 404 });
   }
@@ -244,9 +250,47 @@ function createWindow() {
       return '';
     }
   });
+  // audio: any kind the window can decode; the renderer gets the path, and may then read that one file's bytes
+  // (to turn it into a WAV) — nothing else
+  let pickedAudio = null;
+  const AUDIO_EXTS = ['wav', 'mp3', 'ogg', 'oga', 'opus', 'flac', 'm4a', 'aac', 'mp4', 'webm', 'weba', 'wma', 'aif', 'aiff'];
   ipcMain.handle('dialog:openAudio', async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Choose a WAV file', filters: [{ name: 'WAV audio', extensions: ['wav'] }], properties: ['openFile'] });
-    return r.canceled ? null : r.filePaths[0] ?? null;
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Choose an audio file',
+      filters: [{ name: 'Audio', extensions: AUDIO_EXTS }],
+      properties: ['openFile'],
+    });
+    pickedAudio = r.canceled ? null : r.filePaths[0] ?? null;
+    return pickedAudio;
+  });
+  ipcMain.handle('audio:readPicked', (_e, p) => {
+    if (!pickedAudio || typeof p !== 'string' || path.resolve(p) !== path.resolve(pickedAudio)) throw new Error('Pick the file first');
+    if (!/^[a-z]:[\\/]/i.test(p)) throw new Error('Only files on this PC');
+    const st = fs.statSync(p);
+    if (!st.isFile() || st.size > 1024 * 1024 * 1024) throw new Error('That file is too big');
+    const b = fs.readFileSync(p);
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  });
+  // a WAV the window made (a converted file, a voice-over): only into our own folder, only WAV data
+  const wavDir = path.join(app.getPath('userData'), 'audio-made');
+  try {
+    // made more than a day ago: Studio has its own copy in UserData/audio by now
+    for (const f of fs.readdirSync(wavDir)) {
+      const full = path.join(wavDir, f);
+      if (Date.now() - fs.statSync(full).mtimeMs > 86400000) fs.unlinkSync(full);
+    }
+  } catch {
+    /* no folder yet */
+  }
+  ipcMain.handle('audio:saveWav', (_e, name, bytes) => {
+    const buf = Buffer.from(bytes);
+    if (buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Not a WAV');
+    const safe = String(name || 'Audio').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').replace(/^\.+/, '').trim().slice(0, 100) || 'Audio';
+    fs.mkdirSync(wavDir, { recursive: true });
+    let file = path.join(wavDir, safe + '.wav');
+    for (let n = 2; fs.existsSync(file); n++) file = path.join(wavDir, `${safe} (${n}).wav`);
+    fs.writeFileSync(file, buf);
+    return file;
   });
   // save a picture the window made (the storyboard): the user picks where; only PNG data is written
   ipcMain.handle('dialog:savePng', async (_e, name, dataUrl) => {

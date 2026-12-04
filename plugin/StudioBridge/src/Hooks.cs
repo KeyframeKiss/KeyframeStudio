@@ -18,7 +18,8 @@ namespace StudioEX.Bridge
             Try(CameraApi.ClearThumbs);
             Try(FaceApi.ClearCache);
             Try(PoseApi.ForgetPreview); // the previewed characters are gone with the old scene
-            Try(AudioTrack.Clear); // a loaded scene brings its own audio back afterwards (KKAPI scene data)
+            Try(AudioTrack.SceneReset);
+            Try(MapLibrary.SceneReset); // a map-pictures batch stops, leaving the new scene's map alone // a loaded scene brings its own audio and mix back afterwards (KKAPI scene data)
             Try(ShotApi.Clear);
             Try(FxApi.Clear);
             Try(() => CameraTools.Instance?.Clear()); // a loaded scene brings its own effects back afterwards (KKAPI scene data)

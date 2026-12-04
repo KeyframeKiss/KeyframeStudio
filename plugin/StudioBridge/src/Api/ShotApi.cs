@@ -939,6 +939,7 @@ namespace StudioEX.Bridge.Api
                     _liveId = null;
                     yield return null;
                     yield return new WaitForEndOfFrame();
+                    AudioTrack.BeginTrace(); // where things are, frame by frame, for this job's audio only
                     var startedAt = DateTime.Now;
                     string directVideo = null;
                     if (direct)
@@ -964,18 +965,21 @@ namespace StudioEX.Bridge.Api
                     RenderFraming.Active = null;
                     // the finished video: cut to shape if it couldn't be rendered at the size, the scene's audio mixed in
                     // (ffmpeg on a worker thread), and the shot's / version's name on the file
-                    var clips = RenderApi.WithAudio ? AudioTrack.ForRender(start, end) : null;
+                    var notes = new List<string>();
+                    var job = RenderApi.WithAudio ? AudioTrack.ForRender(start, end, notes) : null;
+                    bool audio = job != null && job.HasAny;
                     bool crop = size != null && size.CropW > 0;
                     string suffix = s.GetString("suffix") ?? "";
                     var video = (bool)QueueState["cancel"] ? null : direct ? directVideo : RenderApi.NewestVideo(startedAt);
-                    if (video != null && ((clips != null && clips.Count > 0) || crop))
+                    if (notes.Count > 0) QueueState["audioError"] = string.Join("; ", notes.Distinct().ToArray());
+                    if (video != null && (audio || crop))
                     {
-                        QueueState["phase"] = crop ? "Cutting to size" + (clips != null && clips.Count > 0 ? " and adding the audio" : "") : "Adding the audio";
+                        QueueState["phase"] = crop ? "Cutting to size" + (audio ? " and adding the audio" : "") : "Adding the audio";
                         string audioErr = null;
                         bool mixed = false;
                         var worker = new System.Threading.Thread(() =>
                         {
-                            try { audioErr = RenderApi.MixAudio(video, clips, start, end - start, crop ? size.CropW : 0, crop ? size.CropH : 0); }
+                            try { audioErr = RenderApi.MixAudio(video, audio ? job : null, crop ? size.CropW : 0, crop ? size.CropH : 0); }
                             catch (Exception e) { audioErr = e.Message; }
                             mixed = true;
                         }) { IsBackground = true };

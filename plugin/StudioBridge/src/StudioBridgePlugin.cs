@@ -73,6 +73,8 @@ namespace StudioEX.Bridge
             SceneNotes.Register(_router);
             gameObject.AddComponent<ItemLibrary>();
             ItemLibrary.Register(_router);
+            gameObject.AddComponent<MapLibrary>();
+            MapLibrary.Register(_router);
             RenderApi.Register(_router);
             RenderSpeed.Register(_router);
             gameObject.AddComponent<RenderFraming>();

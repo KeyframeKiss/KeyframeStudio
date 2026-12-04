@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { NumRow } from './EditorBits';
+import { Group, NumRow, SwitchCard } from './EditorBits';
 import { bridge } from '../bridge/client';
 import { call, displayName, studioSelect, toast, useStore } from '../state/store';
 import { ask } from './Dialogs';
-import { DragNumber } from './DragNumber';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { ColorInput, Switch } from './LookPanel';
@@ -196,7 +195,7 @@ export function RigMaker(props: { target: number | null; folder: number; light: 
       </div>
 
       {sel && (
-        <div className={`look-card fx-card ${sel.enabled ? '' : 'off'}`}>
+        <div className={`look-card fx-card atm-card pj-card ${sel.enabled ? '' : 'off'}`}>
           <div className="look-card-head">
             <div>
               <input className="input lm-name" value={sel.name} title="Its name" onChange={(e) => edit(sel.id, { name: e.target.value }, `${sel.id}-name`)} />
@@ -211,88 +210,58 @@ export function RigMaker(props: { target: number | null; folder: number; light: 
             </button>
           </div>
           <div className="look-card-body">
-            <div className="fx-row">
-              <label>Kind</label>
-              <span>
-                <span className="seg">
+            <Group title="Light">
+              <div className="fx-row">
+                <label>Kind</label>
+                <div className="seg">
                   {KINDS.map((k) => (
                     <button key={k.id} className={sel.type === k.id ? 'on' : ''} title={k.help} onClick={() => retype(sel, k.id)}>
                       {k.label}
                     </button>
                   ))}
-                </span>
-              </span>
-              <span className="fx-tools" />
-            </div>
-            <div className="fx-row">
-              <label>
-                Points at
-                <Help text="Where it aims; it stays where it is when you change this" />
-              </label>
-              <span>
-                <span className="seg">
+                </div>
+                <span className="fx-tools" />
+              </div>
+              <div className="fx-row">
+                <label>Colour</label>
+                <ColorInput value={sel.color} onChange={(c) => edit(sel.id, { color: [c[0], c[1], c[2]] }, `${sel.id}-color`)} />
+                <span className="fx-tools" />
+              </div>
+              <NumRow label="Strength" value={sel.intensity} min={0} max={3} step={0.01} digits={2} onChange={(intensity) => edit(sel.id, { intensity }, `${sel.id}-i`)} />
+              {sel.type !== 'directional' && (
+                <NumRow label="Reach" help="How far it shines" value={sel.range * H} min={0.1} max={30} step={0.1} digits={1} unit=" m" onChange={(m) => edit(sel.id, { range: m / H }, `${sel.id}-r`)} />
+              )}
+              {sel.type === 'spot' && <NumRow label="Cone" help="The beam's width" value={sel.angle} min={1} max={179} step={1} digits={0} unit="°" onChange={(angle) => edit(sel.id, { angle }, `${sel.id}-a`)} />}
+              <SwitchCard
+                on={sel.shadow}
+                label="Casts shadows"
+                help="On the set; characters lit by Keyframe Studio under Lights on characters don't take shadows from it"
+                onChange={(shadow) => edit(sel.id, { shadow })}
+              />
+            </Group>
+            <Group title="Where it is" help="Around the character: degrees from straight in front of them (+ their right, ±180 behind), metres from them along the floor, and metres above the floor. It keeps pointing at the part set in Points at.">
+              <div className="fx-row">
+                <label>
+                  Points at
+                  <Help text="Where it aims; it stays where it is when you change this" />
+                </label>
+                <div className="seg">
                   {(['head', 'chest'] as const).map((a) => (
                     <button key={a} className={sel.aim === a ? 'on' : ''} onClick={() => edit(sel.id, { aim: a, ...place(sel, horiz(sel), high(sel), a) })}>
                       {a === 'head' ? 'Head' : 'Chest'}
                     </button>
                   ))}
-                </span>
-              </span>
-              <span className="fx-tools" />
-            </div>
-            <div className="fx-row">
-              <label>
-                Place
-                <Help text="Around: degrees from straight in front of the character (+ their right, ± 180 behind). Distance: metres from the character along the floor. Height: metres above the floor. Drag a number sideways or click to type." />
-              </label>
-              <span className="lm-place">
-                <DragNumber label="Around" value={Math.round(sel.az * 10) / 10} step={1} digits={0} unit="°" onPreview={(az) => edit(sel.id, { az }, `${sel.id}-az`)} onCommit={(az) => edit(sel.id, { az }, `${sel.id}-az`)} />
-                <DragNumber
-                  label="Distance"
-                  value={horiz(sel)}
-                  step={0.01}
-                  digits={2}
-                  unit=" m"
-                  min={0.05}
-                  onPreview={(hz) => edit(sel.id, place(sel, hz, high(sel)), `${sel.id}-hz`)}
-                  onCommit={(hz) => edit(sel.id, place(sel, hz, high(sel)), `${sel.id}-hz`)}
-                />
-                <DragNumber
-                  label="Height"
-                  value={high(sel)}
-                  step={0.01}
-                  digits={2}
-                  unit=" m"
-                  onPreview={(y) => edit(sel.id, place(sel, horiz(sel), y), `${sel.id}-y`)}
-                  onCommit={(y) => edit(sel.id, place(sel, horiz(sel), y), `${sel.id}-y`)}
-                />
-              </span>
-              <span className="fx-tools" />
-            </div>
-            <div className="fx-row">
-              <label>Colour</label>
-              <span>
-                <ColorInput value={sel.color} onChange={(c) => edit(sel.id, { color: [c[0], c[1], c[2]] }, `${sel.id}-color`)} />
-              </span>
-              <span className="fx-tools" />
-            </div>
-            <NumRow label="Strength" value={sel.intensity} min={0} max={3} step={0.01} onChange={(intensity) => edit(sel.id, { intensity }, `${sel.id}-i`)} />
-            {sel.type !== 'directional' && (
-              <NumRow label="Reach" help="How far it shines, in metres" value={sel.range * H} min={0.1} max={30} step={0.1} onChange={(m) => edit(sel.id, { range: m / H }, `${sel.id}-r`)} />
-            )}
-            {sel.type === 'spot' && <NumRow label="Cone" help="The beam's width in degrees" value={sel.angle} min={1} max={179} step={1} onChange={(angle) => edit(sel.id, { angle }, `${sel.id}-a`)} />}
-            <div className="fx-row">
-              <label>Shadows</label>
-              <span>
-                <Switch on={sel.shadow} onChange={(shadow) => edit(sel.id, { shadow })} />
-              </span>
-              <span className="fx-tools" />
-            </div>
+                </div>
+                <span className="fx-tools" />
+              </div>
+              <NumRow label="Around" value={Math.round(sel.az * 10) / 10} min={-180} max={180} step={1} digits={0} unit="°" onChange={(az) => edit(sel.id, { az }, `${sel.id}-az`)} />
+              <NumRow label="Distance" value={horiz(sel)} min={0.05} max={8} step={0.01} digits={2} unit=" m" limit={[0.05, 50]} onChange={(hz) => edit(sel.id, place(sel, hz, high(sel)), `${sel.id}-hz`)} />
+              <NumRow label="Height" value={high(sel)} min={-1} max={5} step={0.01} digits={2} unit=" m" limit={[-20, 50]} onChange={(y) => edit(sel.id, place(sel, horiz(sel), y), `${sel.id}-y`)} />
+            </Group>
             {props.aim.st?.lights.some((l) => l.id === sel.id) && (
-              <>
-                <div className="ct-label">Follow</div>
+              <Group title="Aim">
                 <AimRows lightId={sel.id} aim={props.aim} />
-              </>
+              </Group>
             )}
           </div>
         </div>

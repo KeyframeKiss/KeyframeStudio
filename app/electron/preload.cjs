@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('studioEx', {
     pick: () => ipcRenderer.invoke('setup:pick'),
   },
   openAudio: () => ipcRenderer.invoke('dialog:openAudio'),
+  readAudio: (p) => ipcRenderer.invoke('audio:readPicked', p),
+  saveWav: (name, bytes) => ipcRenderer.invoke('audio:saveWav', name, bytes),
   // the full path of a file dropped onto the window (Studio reads and copies it itself)
   pathForFile: (f) => webUtils.getPathForFile(f),
   bridgeToken: () => ipcRenderer.invoke('bridge:token'),

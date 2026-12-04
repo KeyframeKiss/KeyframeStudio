@@ -60,6 +60,7 @@ const SMOKES: { kind: string; label: string; hint: string }[] = [
   { kind: 'chimney', label: 'Chimney', hint: 'Thick smoke from a chimney or a stack' },
   { kind: 'campfire', label: 'Campfire', hint: 'Smoke, flickering warm light and embers' },
   { kind: 'fogMachine', label: 'Fog machine', hint: 'Low fog pouring along the floor' },
+  { kind: 'bubbles', label: 'Bubbles', hint: 'Under water: bubbles rising in bursts, from the mouth or anything' },
 ];
 const BONES: { v: string; label: string }[] = [
   { v: 'mouth', label: 'Mouth' },
@@ -105,6 +106,12 @@ const AIR: { id: string; title: string; sub: string; sum: (v: Record<string, Val
     title: 'Sky clouds',
     sub: 'Clouds over the map, lit by the sun',
     sum: (v) => `${Math.round(Number(v.coverage) * 100)}% cover`,
+  },
+  {
+    id: 'underwater',
+    title: 'Underwater',
+    sub: 'Seen through water: its colour, light shafts, a gentle wobble',
+    sum: (v) => `Clear to ${n2(v.clearness)} m · surface at ${n2(v.surface)} m`,
   },
 ];
 
@@ -206,6 +213,22 @@ export function AtmospherePage() {
     window.dispatchEvent(new Event('kf:picture-changed'));
     toast(`Ground fog starts at ${displayName(chara)}'s feet (${y.toFixed(2)} m)`, 'done');
   };
+  // under water: rippling light from above (a Caustics projector pointing down), bubbles from a mouth
+  const addCaustics = async () => {
+    const id = await call<number>('proj.add', { values: { shape: 'caustics', mode: 'light', color: [0.62, 0.92, 1, 0.8], angle: 75, range: 12, soft: 0.35, falloff: 0.25, count: 6, speed: 1 } });
+    if (id == null) return;
+    const cam = await call<{ target: number[] }>('camera.get');
+    if (cam) await call('object.set', { ids: [id], pos: [cam.target[0], cam.target[1] + 4, cam.target[2]], rot: [90, 0, 0] });
+    window.dispatchEvent(new Event('kf:lighting-changed'));
+    toast('Caustics added 4 m above, pointing down: its settings are in Look › Lighting. Ctrl+Z to undo', 'done');
+  };
+  const addBubbles = async (charaId: number) => {
+    const id = await call<number>('atmos.add', { type: 'smoke', kind: 'bubbles', values: { attachTo: charaId, bone: 'mouth' } });
+    if (id == null) return;
+    loadItems();
+    setPick(`obj:${id}`);
+    toast('Bubbles added. Ctrl+Z to undo', 'done');
+  };
   const soak = async () => {
     const n = await call<number>('atmos.soak', {});
     if (n) toast(`Soaked in rain: ${n} character${n === 1 ? '' : 's'}. Ctrl+Z to undo`, 'done');
@@ -287,6 +310,18 @@ export function AtmospherePage() {
                   <button className="btn small solid" onClick={soak} title="Give every character the Rain liquid (Wet page): with rain and Rain soaks on, they get wetter the longer it rains on the timeline">
                     <Icon name="drop" size={11} /> Soak the characters
                   </button>
+                )}
+                {air.id === 'underwater' && (
+                  <>
+                    <button className="btn small solid" onClick={addCaustics} title="Caustics: rippling light, as under water. A Caustics projector above what the view looks at, pointing down, ripples light over everything below it (Look › Lighting)">
+                      Caustics above
+                    </button>
+                    {chara && (
+                      <button className="btn small solid" onClick={() => addBubbles(chara.id)} title="Bubbles rising from this character's mouth, in bursts">
+                        Bubbles from {displayName(chara)}
+                      </button>
+                    )}
+                  </>
                 )}
               </EditorHead>
               <div className="pic-editor-cards">

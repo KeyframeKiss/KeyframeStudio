@@ -33,6 +33,10 @@ import {
   visibleTracks,
   listenAudio,
   addAudio,
+  crossfadeAudio,
+  duplicateAudio,
+  setShowBeats,
+  splitAudio,
   pickAudio,
   removeAudio,
   setAudio,
@@ -58,7 +62,8 @@ import { createFolder, editTranslation, moveToFolder, renameFolder, setFolderExp
 import type { WireGroup } from '../bridge/types';
 
 import { pressable } from '../lib/pressable';
-import { clipSpan, fadeAt, fileTimeAt, laneRgb, loudest, timelineTimeAt } from '../lib/audioLanes';
+import { clipSpan, fadeAt, fileTimeAt, keyAt, laneRgb, loopStarts, loudest, timelineTimeAt } from '../lib/audioLanes';
+import { AUDIO_EXT } from '../lib/audioFile';
 import { perfRecord } from '../lib/perf';
 // Row height is user-adjustable (S/M/L); module-level so the rAF draw loop always reads the latest.
 const ROW_SIZES = { S: 18, M: 24, L: 32 } as const;
@@ -812,10 +817,42 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
               const i0 = Math.max(0, Math.floor(fileTimeAt(at, tOf(x)) * ps)),
                 i1 = Math.min(pk.length - 1, Math.floor(fileTimeAt(at, tOf(x + 1)) * ps));
               let p = 0;
-              for (let i = i0; i <= i1; i++) if (pk[i] > p) p = pk[i];
-              const bh = Math.max(0.5, p * half * fadeAt(at, tOf(x)));
+              for (let i = i0; i <= Math.max(i0, i1); i++) if (pk[i] > p) p = pk[i];
+              const bh = Math.max(0.5, p * half * fadeAt(at, tOf(x)) * Math.min(1.5, keyAt(au.keys, tOf(x) - off)));
               ctx.fillRect(x, mid - bh, 1, bh * 2);
             }
+          }
+          // where a loop starts over, and the beats (when shown)
+          ctx.fillStyle = `rgba(${rgb},0.5)`;
+          for (const lt of loopStarts(at)) {
+            const lx = Math.round(xOf(lt));
+            if (lx > xa && lx < xb) ctx.fillRect(lx, y0 + 4, 1, AUDIO_H - 8);
+          }
+          const bt = st.showBeats && !dragging ? st.audioBeats[au.id] : undefined;
+          if (bt) {
+            ctx.fillStyle = `rgba(${rgb},0.85)`;
+            const t0 = tOf(0),
+              t1 = tOf(w);
+            let lastX = -9;
+            for (const b of bt.beats) {
+              if (b < t0 || b > t1) continue;
+              const bx = Math.round(xOf(b));
+              if (bx - lastX < 3) continue; // zoomed out: not a solid bar
+              lastX = bx;
+              ctx.fillRect(bx, y0 + AUDIO_H - 8, 1, 5);
+            }
+          }
+          // the volume line, when it has keys
+          if (au.keys?.length) {
+            const span = clipSpan(at);
+            ctx.strokeStyle = `rgba(${rgb},0.95)`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            const ky = (v: number) => y0 + AUDIO_H - 5 - (v / 2) * (AUDIO_H - 12);
+            ctx.moveTo(Math.max(xa, 0), ky(au.keys[0][1]));
+            for (const k of au.keys) ctx.lineTo(xOf(off + Math.min(span, k[0])), ky(k[1]));
+            ctx.lineTo(Math.min(xb, w), ky(au.keys[au.keys.length - 1][1]));
+            ctx.stroke();
           }
           // name at the clip's start (kept on screen while it scrolls)
           ctx.font = '600 10px Segoe UI, system-ui, sans-serif';
@@ -1074,7 +1111,20 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     for (const c of st.audio) {
       if (c.id === o?.skipClip) continue;
       near(c.offset, 'audio start');
-      if (c.duration > 0) near(c.offset + c.duration, 'audio end');
+      if (c.duration > 0) near(c.offset + clipSpan(c), 'audio end');
+      // beats (when shown): only those near t, from a sorted list
+      const b = st.showBeats ? st.audioBeats[c.id] : undefined;
+      if (b?.beats.length) {
+        let lo = 0,
+          hi = b.beats.length - 1;
+        while (hi - lo > 1) {
+          const m = (lo + hi) >> 1;
+          if (b.beats[m] < t) lo = m;
+          else hi = m;
+        }
+        near(b.beats[lo], 'beat');
+        near(b.beats[hi], 'beat');
+      }
     }
     // the ruler's ticks (whole seconds, halves… as zoomed)
     const major = niceStep(pps, 72, st.tl.fps);
@@ -1347,6 +1397,12 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     items.push({ label: 'Start at the playhead', action: () => setAudio(id, { offset: Math.round(liveTime() * 1000) / 1000 }) });
     items.push({ label: 'Start at 0', action: () => setAudio(id, { offset: 0 }) });
     items.push({ label: au.muted ? 'Unmute' : 'Mute while animating', action: () => setAudio(id, { muted: !au.muted }) });
+    items.push({ sep: true });
+    if (inClip) items.push({ label: 'Split here', action: () => splitAudio(id, at!) });
+    items.push({ label: 'Duplicate', action: () => duplicateAudio(id) });
+    const end = au.offset + clipSpan(au);
+    if (st.audio.some((o) => o.id !== id && o.offset > au.offset + 0.01 && o.offset < end - 0.01)) items.push({ label: 'Crossfade into the next', action: () => crossfadeAudio(id) });
+    items.push({ label: st.showBeats ? 'Hide beats' : 'Show beats', action: () => setShowBeats(!st.showBeats) });
     items.push({
       label: 'Rename\u2026',
       action: () =>
@@ -1360,15 +1416,15 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     });
     items.push({ sep: true });
     if (window.studioEx?.openAudio) {
-      items.push({ label: 'Replace with another WAV\u2026', action: () => pickAudio(0, id) });
-      items.push({ label: 'Add another WAV\u2026', action: () => pickAudio(Math.round(liveTime() * 1000) / 1000) });
+      if (!au.studio) items.push({ label: 'Replace with another file\u2026', action: () => pickAudio(0, id) });
+      items.push({ label: 'Add another file\u2026', action: () => pickAudio(Math.round(liveTime() * 1000) / 1000) });
     }
-    items.push({ label: 'Volume, lip-sync\u2026', action: () => showTab('shoot', 'audio') });
+    items.push({ label: 'Volume, mix, beats\u2026', action: () => showTab('shoot', 'audio') });
     items.push({ label: 'Remove this audio', danger: true, action: () => removeAudio(id) });
     return items;
   };
 
-  // drop a WAV anywhere on the timeline: a new clip that starts where it's dropped (or at 0 over the names)
+  // drop an audio file anywhere on the timeline: a new clip that starts where it's dropped (or at 0 over the names)
   const [dropping, setDropping] = useState(false);
   const hasFiles = (e: React.DragEvent) => [...e.dataTransfer.types].includes('Files');
   const onDragOver = (e: React.DragEvent) => {
@@ -1383,12 +1439,12 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     setDropping(false);
     const f = e.dataTransfer.files[0];
     if (!f) return;
-    if (!/\.wav$/i.test(f.name)) return toast('Drop a .wav file — Studio plays WAV only', 'error');
+    if (!AUDIO_EXT.test(f.name)) return toast('Drop an audio file (WAV, MP3, OGG, FLAC, M4A…)', 'error');
     const path = window.studioEx?.pathForFile?.(f);
-    if (!path) return toast("Couldn't tell where that file is — use + Audio instead", 'error');
     const c = canvasRef.current!.getBoundingClientRect();
     const t = e.clientX >= c.left ? Math.max(0, snapT(tOf(e.clientX - c.left), e)) : 0;
-    addAudio(path, Math.round(t * 1000) / 1000);
+    // a WAV goes straight to Studio; other kinds are turned into a WAV here first
+    addAudio(/\.wav$/i.test(f.name) && path ? path : { file: f, path: path || undefined }, Math.round(t * 1000) / 1000);
   };
 
   // wheel: needs a non-passive listener to preventDefault
@@ -1619,7 +1675,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
               </button>
             )}
             {window.studioEx?.openAudio && (
-              <button className="sheet-add-audio" onClick={() => pickAudio(Math.round(liveTime() * 1000) / 1000)} title="Add a WAV at the playhead (or drop one onto the timeline where it should start)">
+              <button className="sheet-add-audio" onClick={() => pickAudio(Math.round(liveTime() * 1000) / 1000)} title="Add an audio file at the playhead (or drop one onto the timeline where it should start)">
                 + Audio
               </button>
             )}

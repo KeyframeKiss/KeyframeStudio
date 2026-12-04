@@ -5438,7 +5438,11 @@ html.frameless .tooltip {
   opacity: 0.55;
 }
 .fx-card .look-card-body {
-  padding: 2px 12px 10px;
+  padding: 2px 14px 14px;
+}
+/* a card with no head of its own: room above the first group */
+.fx-card .look-card-body:first-child {
+  padding-top: 12px;
 }
 .fx-row {
   display: grid;
@@ -6060,15 +6064,6 @@ html.frameless .tooltip {
   text-decoration: underline;
 }
 
-.audio-transport {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.audio-transport .pn-note {
-  margin-left: 4px;
-}
 .waveform-listen {
   position: absolute;
   top: 0;
@@ -6185,13 +6180,7 @@ html.frameless .tooltip {
   outline-offset: -2px;
 }
 
-/* Shoot › Audio: one panel per clip */
-.audio-clips {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  gap: 12px;
-}
-/* a clip's name: click to rename (an editable title: a faint box on hover) */
+/* Shoot › Audio: a clip's name: click to rename (an editable title: a faint box on hover) */
 .audio-clip-name {
   appearance: none;
   display: inline-flex;
@@ -6229,9 +6218,6 @@ html.frameless .tooltip {
   width: 220px;
   height: 24px;
   box-shadow: inset 3px 0 0 var(--lane);
-}
-.audio-clip .pn-field {
-  grid-template-columns: 128px minmax(0, 1fr);
 }
 
 /* Animate › Face: lip-sync and blinks are face cards like the ones above them */
@@ -6371,10 +6357,6 @@ html.frameless .tooltip {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-.audio-delay-ms {
-  color: var(--text-1);
-  text-align: right;
 }
 .audio-delay input[type='range'] {
   width: 240px;
@@ -6629,6 +6611,137 @@ html.frameless .tooltip {
   white-space: nowrap;
   padding-left: 6px;
   padding-right: 6px;
+}
+
+/* Library › Maps and › Backgrounds: wide pictures in a grid, the scene's own on the left */
+.maps-lib {
+  grid-template-columns: 270px minmax(0, 1fr);
+}
+.maps-lib .items-side {
+  overflow-y: auto;
+}
+.maps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+.items-tile.maps-tile {
+  position: relative;
+  height: auto;
+  cursor: pointer;
+}
+.maps-tile .items-pic {
+  position: relative;
+  flex: none;
+  aspect-ratio: 16 / 9;
+}
+.maps-tile .items-pic img {
+  object-fit: cover;
+}
+/* frames are see-through: on a checker so their shape shows */
+.maps-tile.frame .items-pic {
+  background: repeating-conic-gradient(var(--bg-3) 0 25%, var(--bg-2) 0 50%) 0 0 / 16px 16px;
+}
+.maps-tile.frame .items-pic img {
+  object-fit: contain;
+}
+.maps-nopic {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.maps-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.items-tile.maps-tile .items-name {
+  padding: 2px 2px 0;
+  font-size: var(--fs-sm);
+}
+.maps-now {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg-1);
+}
+.maps-now h3 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.maps-now .hint {
+  margin: 0;
+}
+.maps-now-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.maps-now-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.maps-row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+/* the label over its three numbers (the side is too narrow for both on one line) */
+.maps-row.wide {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.maps-row > label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+}
+.maps-row .seg {
+  display: flex;
+}
+.maps-row .seg button {
+  flex: 1;
+}
+.maps-xyz {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.maps-xyz.one {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.maps-xyz > * {
+  min-width: 0;
+}
+.maps-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
 }
 
 /* Library › Objects: the selected object, big */
@@ -10179,6 +10292,73 @@ a.btn {
 .pj-seg > button {
   white-space: nowrap;
 }
+/* the projector card: shapes as one even row under their heading, choices in the label column like every row */
+.audio-card .atm-group > .pj-seg,
+.pj-card .atm-group > .pj-seg {
+  display: flex;
+  margin: 0 0 6px;
+}
+.audio-card .atm-group > .pj-seg > button,
+.pj-card .atm-group > .pj-seg > button {
+  flex: 1 1 auto;
+}
+.pj-card .fx-row > .pj-seg,
+.pj-card .fx-row > .seg {
+  justify-self: start;
+  margin: 0;
+}
+/* a gradient's colours on a bar: a marker under each, the picked one raised */
+.pj-grad {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 6px;
+}
+.pj-grad-bar {
+  position: relative;
+  height: 22px;
+  margin: 0 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  cursor: copy;
+}
+.pj-grad-stop {
+  position: absolute;
+  bottom: -11px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  padding: 0;
+  border: 2px solid var(--bg-1);
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.pj-grad-stop.on {
+  box-shadow: 0 0 0 2px var(--accent);
+  transform: translateY(2px) scale(1.15);
+}
+.pj-grad-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pj-reset.btn.small {
+  margin-right: 4px;
+}
+.pj-card .atm-group + .fx-more {
+  margin-top: 10px;
+}
+.pj-card .fx-more + .atm-group {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.pj-card .fx-row .color-input,
+.pj-card .fx-row > .input {
+  min-width: 0;
+}
 
 /* Library › Scenes: pictures blurred on request (the blur is clipped to the picture) */
 .scene-pic {
@@ -10244,38 +10424,125 @@ a.btn {
   align-items: center;
 }
 
-/* Shoot › Audio: a clip's settings in the editor look (Timing, Sound), stacked in the narrow card */
-.audio-groups {
-  flex-direction: column;
-  gap: 14px;
-  margin-bottom: 8px;
+/* Shoot › Audio: the list's clip colours, the volume line, Drive a value, the file / voice lists, the recorder */
+.pic-dot.audio-lane-dot {
+  border-width: 0;
 }
-.audio-groups .ed-group::before {
-  display: none;
-}
-.audio-groups .ed-fields .input {
-  width: 64px;
-}
-.audio-lbl {
+.audio-beats-toggle {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.audio-keys {
+  display: flex;
+  flex-direction: column;
   gap: 4px;
 }
-.audio-sliders {
-  display: grid;
+.audio-keys canvas {
+  width: 100%;
+  border-radius: var(--r-2);
+  background: var(--bg-0);
+  border: 1px solid var(--line);
+  cursor: crosshair;
+  touch-action: none;
+}
+.audio-keys-bar,
+.audio-drive-bar {
+  display: flex;
+  align-items: center;
   gap: 6px;
 }
-.audio-sliders > label {
+.audio-drive {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 10.5px;
-  color: var(--text-2);
+  margin: 4px 0 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--bg-0);
 }
-.audio-reset.btn.small {
-  height: 18px;
-  padding: 0 6px;
-  margin-left: 4px;
+.audio-drive-bar {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.audio-pct {
+  min-width: 64px;
+  margin: 0;
+  text-align: right;
+}
+.audio-pct.on {
+  color: var(--accent);
+}
+.audio-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+  /* the Add buttons stay clear of the scrollbar */
+  padding-right: 6px;
+  scrollbar-gutter: stable;
+}
+.audio-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 2px 6px 2px 8px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+button.audio-file-row {
+  cursor: pointer;
+}
+.audio-file-row:hover,
+.audio-file-row.on {
+  background: var(--bg-2);
+}
+.audio-file-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audio-file-row > small {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+.audio-rec {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 4px;
+}
+.audio-rec-btn {
+  min-width: 210px;
+}
+.audio-meter {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bg-0);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.audio-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  transition: width 60ms linear;
+}
+.audio-meter > span.hot {
+  background: var(--danger);
 }
 
 /* ---- Settings › Appearance ---- */
@@ -11749,11 +12016,6 @@ a.btn {
 }
 .lm-add > span {
   margin-right: 2px;
-}
-.lm-place {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
 }
 .lm-name {
   width: 200px;
@@ -13364,15 +13626,30 @@ a.btn {
   gap: 2px;
 }
 .atm-group + .atm-group {
-  margin-top: 8px;
-  padding-top: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
 }
 .atm-group h4 {
   display: flex;
   align-items: center;
   gap: 3px;
-  margin: 0 0 4px;
+  margin: 0 0 6px;
+}
+/* on/off cards: the group's full width, clear of the rows around them */
+.atm-group > .ed-option {
+  display: flex;
+}
+.atm-group > .fx-row + .ed-option,
+.atm-group > .ed-option + .fx-row,
+.atm-group > .ed-option + .audio-rec {
+  margin-top: 6px;
+}
+.atm-group > .ed-option + .ed-option {
+  margin-top: 4px;
+}
+.atm-group > .hint {
+  margin: 6px 0 0;
 }
 .atm-card .body-ed-xyz {
   min-width: 0;

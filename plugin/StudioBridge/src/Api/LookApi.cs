@@ -338,6 +338,9 @@ namespace StudioEX.Bridge.Api
         // applied after another doesn't stack. New built-ins reach existing installs; one the user deleted stays
         // deleted (".starters" lists the ones this install has had), and one they saved over (no "builtin") is theirs.
         private const int StarterVersion = 5;
+        /// <summary>Built-in looks changed since: only these are written again (the others keep their pictures).</summary>
+        private static readonly Dictionary<string, int> Revised = new Dictionary<string, int> { { "Underwater", 6 } };
+        private static int VersionOf(string name) => Revised.TryGetValue(name, out var v) ? v : StarterVersion;
         private static readonly string[] FirstStarters = { "Studio Default", "Soft Pastel", "Cinematic Warm", "Moonlight", "Punchy Anime", "Dreamy Glow" };
         private static bool _startersChecked;
 
@@ -365,7 +368,7 @@ namespace StudioEX.Bridge.Api
                     try
                     {
                         var old = Json.Parse(File.ReadAllText(file, Encoding.UTF8)) as Dictionary<string, object>;
-                        if (old == null || !old.GetBool("builtin") || old.GetInt("starter") >= StarterVersion) continue;
+                        if (old == null || !old.GetBool("builtin") || old.GetInt("starter") >= VersionOf(name)) continue;
                     }
                     catch { continue; }
                     // an untouched built-in from an older version: the new settings, and a new picture when next used
@@ -400,11 +403,11 @@ namespace StudioEX.Bridge.Api
             List<object> rot(double x, double y) => new List<object> { x, y };
             float[] f(float r, float g, float b, float a = 1f) => new[] { r, g, b, a };
             var def = Defaults();
-            Dictionary<string, object> L(string name, string note, string swatch, Dictionary<string, object> effects, Dictionary<string, object> toon, Dictionary<string, object> lights, Dictionary<string, Dictionary<string, object>> fx, List<object> atmos = null)
+            Dictionary<string, object> L(string name, string note, string swatch, Dictionary<string, object> effects, Dictionary<string, object> toon, Dictionary<string, object> lights, Dictionary<string, Dictionary<string, object>> fx, List<object> atmos = null, List<object> projectors = null)
             {
                 var d = new Dictionary<string, object>
                 {
-                    { "version", 1 }, { "name", name }, { "note", note }, { "builtin", true }, { "starter", StarterVersion },
+                    { "version", 1 }, { "name", name }, { "note", note }, { "builtin", true }, { "starter", VersionOf(name) },
                     { "swatch", swatch.Split(' ').Cast<object>().ToList() },
                     { "effects", Merge(def.GetObject("effects"), effects) },
                     { "toon", Merge(def.GetObject("toon"), toon) },
@@ -412,8 +415,15 @@ namespace StudioEX.Bridge.Api
                     { "fx", FxApi.LookEffects(fx) },
                 };
                 if (atmos != null) d["atmos"] = atmos;
+                if (projectors != null) d["projectors"] = projectors;
                 return d;
             }
+            // a projector placed around the look's character, pointing straight down from `height` metres
+            object ProjDown(Dictionary<string, object> values, float height) => new Dictionary<string, object>
+            {
+                { "values", values }, { "visible", true }, { "relative", true },
+                { "pos", new List<object> { 0.0, (double)height, 0.0 } }, { "rot", new List<object> { 90.0, 0.0, 0.0 } },
+            };
             // a fog bank / steam / smoke placed around the look's character (x right, y up, z in front, in metres)
             object Atm(string type, string kind, Dictionary<string, object> values, float x, float y, float z, bool followsChara = false)
             {
@@ -529,12 +539,22 @@ namespace StudioEX.Bridge.Api
                     D("charaColor", col(190, 230, 200), "charaIntensity", 0.75, "charaRot", rot(-20, 0)),
                     Fx("grade", D("exposure", -0.3, "saturation", 0.6, "tint", -0.3, "temperature", -0.15, "contrast", 1.15),
                        "fog", D("near", f(0.2f, 0.28f, 0.24f, 0.5f), "far", f(0.08f, 0.12f, 0.1f, 0.85f), "density", 0.12, "start", 1))),
-                L("Underwater", "Teal light and a deep blue haze", "#9ee8ff #1f8fb0 #08243d",
-                    D("bloomIntensity", 0.7, "bloomThreshold", 0.6, "sunShafts", true, "sunColor", col(170, 230, 255)),
-                    D("ambientShadow", col(70, 120, 150), "ambientShadowG", 0.6),
-                    D("charaColor", col(130, 200, 235), "charaIntensity", 0.85, "charaRot", rot(70, 0), "mapColor", col(90, 180, 220), "mapIntensity", 0.8),
-                    Fx("grade", D("exposure", -0.35, "temperature", -0.6, "tint", -0.1, "saturation", 0.95, "contrast", 1.0, "lift", f(0f, 0.04f, 0.1f), "gain", f(0.62f, 0.9f, 1f)),
-                       "fog", D("near", f(0.25f, 0.6f, 0.65f, 0.4f), "far", f(0.05f, 0.2f, 0.35f, 0.9f), "density", 0.15, "start", 0.5), "aberration", D("amount", 0.15))),
+                // under water: the water's colour and its light shafts, light rippling down over everything (a Caustics
+                // projector above), specks drifting, bubbles from the mouth
+                L("Underwater", "Blue-green water, light rippling down from the surface, bubbles from the mouth", "#9ee8ff #1f8fb0 #08243d",
+                    D("bloomIntensity", 0.8, "bloomThreshold", 0.6, "bloomBlur", 2.5, "ssaoColor", col(20, 60, 80)),
+                    D("ambientShadow", col(80, 140, 170), "ambientShadowG", 0.6),
+                    D("charaColor", col(160, 220, 240), "charaIntensity", 0.85, "charaRot", rot(65, 20), "mapColor", col(110, 190, 220), "mapIntensity", 0.85),
+                    Fx("underwater", D(),
+                       "grade", D("saturation", 0.92, "temperature", -0.25, "contrast", 1.04),
+                       // specks drifting in the water (no wind down here)
+                       "weather", D("kind", 2.0, "amount", 0.3, "wind", 0.0, "size", 0.7, "speed", 0.25, "color", f(0.85f, 0.95f, 1f, 1f), "wets", false)),
+                    new List<object> { Atm("smoke", "bubbles", D("bone", "mouth"), 0f, 1.5f, 0.1f, true) },
+                    new List<object>
+                    {
+                        ProjDown(D("shape", "caustics", "mode", "light", "target", "all", "color", new List<object> { 0.62, 0.92, 1.0, 0.8 },
+                            "angle", 75.0, "range", 12.0, "soft", 0.35, "falloff", 0.25, "count", 6.0, "speed", 1.0), 4f),
+                    }),
                 L("Cel Shaded", "Flat colour, bold outlines, sharp shadow edges", "#ffffff #ffb3c7 #2b2b38",
                     D("bloom", false, "ssao", false, "vignette", false),
                     D("ramp", 1, "lineColor", 1.0, "lineWidth", 0.8, "ambientShadowG", 0.6),
@@ -709,9 +729,13 @@ namespace StudioEX.Bridge.Api
         private static void ApplyFiltered(Dictionary<string, object> filtered, float strength, Dictionary<string, object> a)
         {
             if (filtered.GetObject("fx") is Dictionary<string, object> fx) FxApi.ApplyEffects(fx, strength);
-            if (filtered.ContainsKey("projectors") && filtered["projectors"] is List<object> pl && strength >= 0.5f) LightsApi.AddProjectors(pl, Anchor(a.GetList("ids")));
+            // placed things (projectors, fog banks, smoke): this look's in place of the last look's, even when it has none
+            var chosen = a.GetList("groups").Select(o => o as string).Where(g => g != null).ToList();
+            bool Wants(string g) => chosen.Count == 0 || chosen.Contains(g);
+            string look = a.GetString("file") ?? "look";
+            if (Wants("projectors") && strength >= 0.5f) LightsApi.ReplaceProjectors(filtered.ContainsKey("projectors") ? filtered["projectors"] as List<object> : null, Anchor(a.GetList("ids")), look);
             if (filtered.ContainsKey("xukmi") && filtered["xukmi"] is List<object> xl) XukmiFx.ApplyItems(xl, strength);
-            if (filtered.ContainsKey("atmos") && filtered["atmos"] is List<object> al && strength >= 0.5f) AtmosObjects.AddFromLook(al, Anchor(a.GetList("ids")));
+            if (Wants("atmos") && strength >= 0.5f) AtmosObjects.ReplaceFromLook(filtered.ContainsKey("atmos") ? filtered["atmos"] as List<object> : null, Anchor(a.GetList("ids")), look);
             filtered.Remove("atmos");
             filtered.Remove("fx");
             filtered.Remove("projectors");

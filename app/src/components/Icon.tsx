@@ -69,6 +69,10 @@ const paths: Record<string, string> = {
   scenes: 'M2 3h12v10H2zM2 10l3.5-3 3 2.5L11 7l3 3',
   grid: 'M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z',
   cloud: 'M4.5 12h7a2.5 2.5 0 00.4-5A3.6 3.6 0 005 6.6 2.7 2.7 0 004.5 12zM2 14.5h9',
+  // a folded map
+  map: 'M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5zM5.5 2v10.5M10.5 3.5V14',
+  // a picture with a frame inside: backgrounds and frames
+  image: 'M2 2.5h12v11H2zM4.5 5h7v6h-7zM4.5 9.5l2-2 1.5 1.5 1.5-1.5 2 2',
 };
 
 const filled = new Set(['play', 'pause', 'stop', 'prevFrame', 'nextFrame', 'prevKey', 'nextKey', 'toStart', 'key', 'record', 'bolt']);

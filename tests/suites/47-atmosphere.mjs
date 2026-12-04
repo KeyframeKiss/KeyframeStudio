@@ -197,9 +197,74 @@ export default async function (t) {
       check('its haze and steam are placed', (await ok('atmos.list')).items.length === n0 + 3);
       await ok('undo');
       check('undone in one step', (await ok('atmos.list')).items.length === n0);
+      await ok('look.applyPreset', { file: steam.file, groups: ['atmos'], ids: [chara.id] });
+      await ok('look.applyPreset', { file: steam.file, groups: ['atmos'], ids: [chara.id] });
+      check('applied twice: still three', (await ok('atmos.list')).items.length === n0 + 3);
+      // another look replaces them (the user's own stay)
+      const misty = list.find((p) => p.name === 'Misty Morning');
+      await ok('look.applyPreset', { file: misty.file, groups: ['atmos', 'fx'], ids: [chara.id] });
+      check('the next look takes the last one’s away', (await ok('atmos.list')).items.length === n0, String((await ok('atmos.list')).items.length));
+      await ok('undo');
+      check('undo brings them back', (await ok('atmos.list')).items.length === n0 + 3);
+      // changed by hand: kept
+      const placed = (await ok('atmos.list')).items.filter((i) => i.values.look);
+      check('they know which look placed them', placed.length === 3, JSON.stringify(placed.map((i) => i.values.look)));
+      await ok('atmos.set', { id: placed[0].id, values: { density: 0.9 } });
+      await ok('look.applyPreset', { file: misty.file, groups: ['atmos'], ids: [chara.id] });
+      check('one changed by hand stays', (await ok('atmos.list')).items.length === n0 + 1);
+      await ok('atmos.remove', { id: placed[0].id });
+      check('tidied', (await ok('atmos.list')).items.length === n0);
+      // effects a look didn't have (saved before they existed) go off
+      await ok('fx.set', { effect: 'weather', values: { on: true } });
+      const old = await ok('look.savePreset', { name: 'StudioEX Test Old', groups: ['fx'] });
+      const oldLook = old.find((p) => p.name === 'StudioEX Test Old');
+      const file = path.join(t.paths.userData, 'StudioEX', 'looks', oldLook.file + '.json');
+      const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+      delete j.fx.weather;
+      fs.writeFileSync(file, JSON.stringify(j));
+      await ok('look.applyPreset', { file: oldLook.file, groups: ['fx'], ids: [chara.id] });
+      check('an effect the look didn’t have goes off', (await ok('fx.get')).effects.weather.on === false);
+      await ok('undo');
+      check('undo: back on', (await ok('fx.get')).effects.weather.on === true);
+      await ok('fx.set', { effect: 'weather', values: { on: false } });
+      await ok('look.deletePreset', { file: oldLook.file });
     }
     for (const nm of ['Misty Morning', 'Night Fog', 'Stage Haze', 'Storm Clouds', 'Sunset Clouds']) check(`built-in look: ${nm}`, list.some((p) => p.name === nm));
     await ok('look.deletePreset', { file: mine.file });
+  });
+
+  await t.step('under water: the effect, caustics, bubbles, the look', async () => {
+    let e = (await ok('fx.set', { effect: 'underwater', values: { on: true, clearness: 3, cast: 0.7 } })).effects.underwater;
+    check('the underwater effect', e.on === true && near(e.clearness, 3) && near(e.cast, 0.7), JSON.stringify(e));
+    await sleep(300);
+    const cam = await ok('fx.get');
+    check('drawn (effects ready)', cam.ready !== false, JSON.stringify({ ready: cam.ready, error: cam.error }));
+    await ok('fx.set', { effect: 'underwater', values: { on: false } });
+    const pid = await ok('proj.add', { values: { shape: 'caustics', speed: 1.5, curve: 0.8 } });
+    const p = (await ok('proj.list')).items.find((x) => x.id === pid);
+    check('a caustics projector, its speed and curves kept', p && p.values.shape === 'caustics' && near(p.values.speed, 1.5) && near(p.values.curve, 0.8), JSON.stringify(p?.values));
+    const f = await ok('proj.set', { id: pid, values: { fill: 'rainbow', fillStyle: 'around', hueSpeed: 0.25, color2: [0.1, 0.2, 0.9, 1] } });
+    check('a rainbow fill, cycling, and a second colour', f.fill === 'rainbow' && f.fillStyle === 'around' && near(f.hueSpeed, 0.25) && near(f.color2[2], 0.9), JSON.stringify(f));
+    check('an unknown fill is refused', !(await req('proj.set', { id: pid, values: { fill: 'plaid' } })).ok);
+    const g = await ok('proj.set', { id: pid, values: { fill: 'gradient', stops: [[1, 0, 0, 0.9], [0, 1, 0, 0], [0, 0, 1, 0.5]], centerX: 0.4, centerY: -2 } });
+    check('a gradient of three colours, kept in order, its centre moved (and kept inside)', g.stops.length === 3 && g.stops[0][1] === 1 && g.stops[2][0] === 1 && near(g.centerX, 0.4) && near(g.centerY, -1), JSON.stringify(g.stops));
+    check('one colour isn’t a gradient', !(await req('proj.set', { id: pid, values: { stops: [[1, 0, 0, 0]] } })).ok);
+    await ok('proj.remove', { id: pid });
+    const bid = await ok('atmos.add', { type: 'smoke', kind: 'bubbles', values: { attachTo: chara.id } });
+    const b = (await ok('atmos.list')).items.find((x) => x.id === bid);
+    check('bubbles from the mouth, no wind', b && b.values.kind === 'bubbles' && b.values.bone === 'mouth' && b.values.wind === 0 && b.values.attachTo === chara.id, JSON.stringify(b?.values));
+    await sleep(1500);
+    check('they rise', ((await ok('atmos.probe')).particles[String(bid)] ?? 0) > 0);
+    await ok('atmos.remove', { id: bid });
+    const uw = (await ok('look.presets')).find((x) => x.name === 'Underwater');
+    check('the Underwater look brings it all', uw && ['fx', 'projectors', 'atmos'].every((g) => uw.groups.includes(g)), JSON.stringify(uw?.groups));
+    const n0 = (await ok('atmos.list')).items.length;
+    await ok('look.applyPreset', { file: uw.file, ids: [chara.id] });
+    const fx = (await ok('fx.get')).effects;
+    const projs = (await ok('proj.list')).items.filter((x) => x.values.shape === 'caustics');
+    check('applied: under water, caustics above, bubbles', fx.underwater.on && projs.length === 1 && (await ok('atmos.list')).items.length === n0 + 1, JSON.stringify({ uw: fx.underwater.on, projs: projs.length }));
+    await ok('undo');
+    check('one undo step', !(await ok('fx.get')).effects.underwater.on && (await ok('proj.list')).items.every((x) => x.values.shape !== 'caustics') && (await ok('atmos.list')).items.length === n0);
   });
 
   await t.step('saved with the scene', async () => {

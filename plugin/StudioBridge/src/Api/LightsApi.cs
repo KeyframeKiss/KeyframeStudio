@@ -23,7 +23,7 @@ namespace StudioEX.Bridge.Api
     internal static class LightsApi
     {
         private const string LightManagerGuid = "keelhauled.lightmanager";
-        public static readonly string[] Shapes = { "circle", "ring", "heart", "star", "blinds", "window", "leaves" };
+        public static readonly string[] Shapes = { "circle", "ring", "heart", "star", "blinds", "window", "leaves", "caustics" };
         public static readonly string[] Modes = { "light", "shadow", "paint" };
 
         public static void Register(CommandRouter r)
@@ -67,15 +67,53 @@ namespace StudioEX.Bridge.Api
             public string Shape = "circle", Mode = "light", Target = "all";
             public float[] Color = { 1f, 0.85f, 0.6f, 0.8f };
             public float Angle = 30f, Range = 12f, Soft = 0.3f, Falloff = 0.4f, Count = 6f, Spin = 0f;
+            /// <summary>How fast a moving shape (caustics) moves.</summary>
+            public float Speed = 1f;
+            /// <summary>Caustics: 0 = straight lines … 1 = wavy, curling lines.</summary>
+            public float Curve = 0.5f;
+            /// <summary>The look that placed it ("": the user's own). The next look replaces these; changing one makes it the user's.</summary>
+            public string Look = "";
+            /// <summary>Its colour: one (solid), from Colour to Colour2 (gradient), or every hue (rainbow).</summary>
+            public string Fill = "solid";
+            public float[] Color2 = { 0.4f, 0.6f, 1f, 1f };
+            /// <summary>Which way a gradient or rainbow runs: across (at FillAngle), out from the middle, or around the centre.</summary>
+            public string FillStyle = "across";
+            public float FillAngle = 0f;
+            /// <summary>A rainbow cycling through its colours (turns a second; 0 = still).</summary>
+            public float HueSpeed = 0f;
+            /// <summary>A gradient's colours, 2 to 6: r, g, b and where along it (0..1). None: Colour → Colour2.</summary>
+            public List<float[]> Stops = new List<float[]>();
+            /// <summary>Where a gradient or rainbow is centred (-1..1 of the shape across and up).</summary>
+            public float CenterX, CenterY;
 
-            public ProjData Copy() { var d = (ProjData)MemberwiseClone(); d.Color = (float[])Color.Clone(); return d; }
+            /// <summary>The gradient's stops as drawn: its own, else Colour at the start and Colour2 at the end.</summary>
+            public List<float[]> StopsNow() => Stops.Count >= 2 ? Stops : new List<float[]>
+            {
+                new[] { Color[0], Color[1], Color[2], 0f }, new[] { Color2[0], Color2[1], Color2[2], 1f },
+            };
+
+            public static readonly string[] Fills = { "solid", "gradient", "rainbow" };
+            public static readonly string[] FillStyles = { "across", "middle", "around" };
+
+            public ProjData Copy()
+            {
+                var d = (ProjData)MemberwiseClone();
+                d.Color = (float[])Color.Clone();
+                d.Color2 = (float[])Color2.Clone();
+                d.Stops = Stops.Select(s => (float[])s.Clone()).ToList();
+                return d;
+            }
 
             public Dictionary<string, object> Wire() => new Dictionary<string, object>
             {
                 { "shape", Shape }, { "mode", Mode }, { "target", Target },
                 { "color", Color.Select(x => (object)(double)x).ToList() },
                 { "angle", (double)Angle }, { "range", (double)Range }, { "soft", (double)Soft }, { "falloff", (double)Falloff },
-                { "count", (double)Count }, { "spin", (double)Spin },
+                { "count", (double)Count }, { "spin", (double)Spin }, { "speed", (double)Speed }, { "curve", (double)Curve }, { "look", Look },
+                { "fill", Fill }, { "color2", Color2.Select(x => (object)(double)x).ToList() }, { "fillStyle", FillStyle },
+                { "fillAngle", (double)FillAngle }, { "hueSpeed", (double)HueSpeed },
+                { "stops", StopsNow().Select(s => (object)s.Select(x => (object)(double)x).ToList()).ToList() },
+                { "centerX", (double)CenterX }, { "centerY", (double)CenterY },
             };
 
             public void Read(Dictionary<string, object> v)
@@ -92,6 +130,31 @@ namespace StudioEX.Bridge.Api
                 Falloff = F("falloff", Falloff, 0, 1);
                 Count = F("count", Count, 2, 24);
                 Spin = F("spin", Spin, -360, 360);
+                Speed = F("speed", Speed, 0, 5);
+                Curve = F("curve", Curve, 0, 1);
+                if (v.ContainsKey("fill")) Fill = Fills.Contains(Convert.ToString(v["fill"])) ? Convert.ToString(v["fill"]) : throw new BridgeException("Unknown fill");
+                if (v.ContainsKey("fillStyle")) FillStyle = FillStyles.Contains(Convert.ToString(v["fillStyle"])) ? Convert.ToString(v["fillStyle"]) : throw new BridgeException("Unknown fill style");
+                if (v.ContainsKey("color2") && v["color2"] is List<object> c2 && c2.Count >= 3)
+                    Color2 = Enumerable.Range(0, 4).Select(i => i < c2.Count ? Convert.ToSingle(c2[i], CultureInfo.InvariantCulture) : Color2[i]).ToArray();
+                FillAngle = F("fillAngle", FillAngle, -360, 360);
+                HueSpeed = F("hueSpeed", HueSpeed, -2, 2);
+                CenterX = F("centerX", CenterX, -1, 1);
+                CenterY = F("centerY", CenterY, -1, 1);
+                if (v.ContainsKey("stops") && v["stops"] is List<object> sl)
+                {
+                    var stops = new List<float[]>();
+                    foreach (var o in sl.Take(6))
+                    {
+                        if (!(o is List<object> s) || s.Count < 4) continue;
+                        var st = s.Take(4).Select(x => Convert.ToSingle(x, CultureInfo.InvariantCulture)).ToArray();
+                        if (st.Any(x => float.IsNaN(x) || float.IsInfinity(x))) continue;
+                        for (int i = 0; i < 4; i++) st[i] = Mathf.Clamp01(st[i]);
+                        stops.Add(st);
+                    }
+                    if (stops.Count == 1) throw new BridgeException("A gradient needs at least two colours");
+                    Stops = stops.OrderBy(s => s[3]).ToList();
+                }
+                if (v.ContainsKey("look")) { string lk = Convert.ToString(v["look"]) ?? ""; Look = lk.Length > 200 ? lk.Substring(0, 200) : lk; }
             }
         }
 
@@ -142,7 +205,13 @@ namespace StudioEX.Bridge.Api
                 if (_p == null || _m == null) return;
                 bool on = Folder?.treeNodeObject == null || Folder.treeNodeObject.visible;
                 if (_p.enabled != on) _p.enabled = on;
-                if (on) _m.SetVector("_KfProjDir", transform.forward);
+                if (on)
+                {
+                    _m.SetVector("_KfProjDir", transform.forward);
+                    // moving shapes (caustics) and cycling rainbows by the air's clock: the same at any moment of the
+                    // timeline, renders too
+                    if (Data.Shape == "caustics" || (Data.Fill == "rainbow" && Data.HueSpeed != 0f)) _m.SetFloat("_KfTime", Atmos.ClockNow());
+                }
                 // Unity skips projectors on layers the camera doesn't draw, and Studio's camera leaves out Default
                 var cam = Camera.main;
                 if (cam != null && (cam.cullingMask & (1 << gameObject.layer)) == 0)
@@ -170,7 +239,13 @@ namespace StudioEX.Bridge.Api
             public void Apply()
             {
                 if (_p == null || _m == null) return;
-                _p.fieldOfView = Data.Angle;
+                // the beam a little wider than the shape (more the softer it is), and the shape drawn smaller by the same
+                // amount: the same size where it lands, with room for its soft edge to fade out inside the beam's square
+                float tanHalf = Mathf.Tan(Mathf.Clamp(Data.Angle, 2f, 120f) * 0.5f * Mathf.Deg2Rad);
+                float fit = Mathf.Max(1f, (0.93f + Mathf.Clamp01(Data.Soft) * 0.5f) / 0.86f);
+                float fov = Mathf.Min(170f, 2f * Mathf.Atan(tanHalf * fit) * Mathf.Rad2Deg);
+                _p.fieldOfView = fov;
+                _m.SetFloat("_KfFit", Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) / tanHalf);
                 _p.farClipPlane = Data.Range;
                 _p.aspectRatio = 1;
                 // characters are on layer 10
@@ -182,8 +257,37 @@ namespace StudioEX.Bridge.Api
                 _m.SetFloat("_KfFalloff", Data.Falloff);
                 _m.SetFloat("_KfCount", Data.Count);
                 _m.SetFloat("_KfSpin", Data.Spin * Mathf.Deg2Rad);
+                _m.SetFloat("_KfSpeed", Data.Speed);
+                _m.SetFloat("_KfCurve", Data.Curve);
+                _m.SetFloat("_KfFill", Array.IndexOf(ProjData.Fills, Data.Fill));
+                _m.SetFloat("_KfFillStyle", Array.IndexOf(ProjData.FillStyles, Data.FillStyle));
+                _m.SetFloat("_KfFillAngle", Data.FillAngle * Mathf.Deg2Rad);
+                _m.SetFloat("_KfHueSpeed", Data.HueSpeed);
+                _m.SetColor("_KfColor2", new Color(Data.Color2[0], Data.Color2[1], Data.Color2[2], 1f));
+                // the gradient's stops, always six (the shader's array keeps the size it's first given)
+                var stops = Data.StopsNow();
+                var arr = new List<Vector4>(6);
+                for (int i = 0; i < 6; i++)
+                {
+                    var s = stops[Mathf.Min(i, stops.Count - 1)];
+                    arr.Add(new Vector4(s[0], s[1], s[2], i < stops.Count ? s[3] : 1f));
+                }
+                _m.SetVectorArray("_KfStops", arr);
+                _m.SetFloat("_KfStopCount", stops.Count);
+                _m.SetVector("_KfCenter", new Vector4(Data.CenterX, Data.CenterY, 0f, 0f));
                 bool mul = Data.Mode == "shadow";
                 _m.SetFloat("_KfMul", mul ? 1 : 0);
+                _m.SetFloat("_KfPaint", Data.Mode == "paint" ? 1 : 0);
+                // caustics as light: multiplied in at twice (darker between the lines, brighter on them), so they show on
+                // a bright floor as well as a dark one
+                bool x2 = Data.Shape == "caustics" && Data.Mode == "light";
+                _m.SetFloat("_KfX2", x2 ? 1 : 0);
+                if (x2)
+                {
+                    _m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.DstColor);
+                    _m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.SrcColor);
+                    return;
+                }
                 // light: add; shadow: multiply; paint: alpha blend
                 _m.SetFloat("_SrcBlend", (float)(mul ? UnityEngine.Rendering.BlendMode.DstColor : Data.Mode == "paint" ? UnityEngine.Rendering.BlendMode.SrcAlpha : UnityEngine.Rendering.BlendMode.One));
                 _m.SetFloat("_DstBlend", (float)(mul ? UnityEngine.Rendering.BlendMode.Zero : Data.Mode == "paint" ? UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha : UnityEngine.Rendering.BlendMode.One));
@@ -256,9 +360,11 @@ namespace StudioEX.Bridge.Api
                 var t = kv.Value.objectItem.transform;
                 var pos = anchor != null ? Quaternion.Inverse(Yaw(anchor)) * (t.position - anchor.position) : t.position;
                 var rot = anchor != null ? Quaternion.Inverse(Yaw(anchor)) * t.rotation : t.rotation;
+                var vals = ProjectorOf(kv.Value).Data.Wire();
+                vals["look"] = ""; // set to the look's own name when it's applied
                 list.Add(new Dictionary<string, object>
                 {
-                    { "values", ProjectorOf(kv.Value).Data.Wire() }, { "visible", kv.Value.treeNodeObject == null || kv.Value.treeNodeObject.visible },
+                    { "values", vals }, { "visible", kv.Value.treeNodeObject == null || kv.Value.treeNodeObject.visible },
                     { "pos", new List<object> { (double)pos.x, (double)pos.y, (double)pos.z } }, { "rot", new List<object> { (double)rot.eulerAngles.x, (double)rot.eulerAngles.y, (double)rot.eulerAngles.z } },
                     { "relative", anchor != null },
                 });
@@ -269,7 +375,9 @@ namespace StudioEX.Bridge.Api
         /// <summary>Same settings and (within a centimetre / half a degree) the same place.</summary>
         private static bool SameProjector(Dictionary<string, object> a, Dictionary<string, object> b)
         {
-            if (Json.Serialize(a["values"]) != Json.Serialize(b["values"])) return false;
+            // the values without the look's name (older looks don't have it)
+            string Vals(Dictionary<string, object> d) => d.GetObject("values") is Dictionary<string, object> v ? Json.Serialize(v.Where(x => x.Key != "look").OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value)) : "";
+            if (Vals(a) != Vals(b)) return false;
             float[] V(Dictionary<string, object> d, string k) => ((List<object>)d[k]).Select(x => Convert.ToSingle(x, CultureInfo.InvariantCulture)).ToArray();
             var pa = V(a, "pos"); var pb = V(b, "pos");
             var ra = Quaternion.Euler(V(a, "rot")[0], V(a, "rot")[1], V(a, "rot")[2]);
@@ -279,22 +387,63 @@ namespace StudioEX.Bridge.Api
 
         private static Quaternion Yaw(Transform t) => Quaternion.Euler(0, t.eulerAngles.y, 0);
 
-        /// <summary>Add a look's projectors (skipping ones already there with the same values and place). Undoable.</summary>
-        public static int AddProjectors(List<object> list, Transform anchor)
+        /// <summary>
+        /// A look's projectors in place of the ones an earlier look placed (the user's own, and ones changed by hand,
+        /// stay; one already there with the same values and place is kept, not doubled). Undoable.
+        /// </summary>
+        public static int ReplaceProjectors(List<object> list, Transform anchor, string look)
         {
-            int n = 0;
-            var existing = CaptureProjectors(anchor).OfType<Dictionary<string, object>>().ToList();
-            foreach (var o in list.OfType<Dictionary<string, object>>())
+            look = string.IsNullOrEmpty(look) ? "look" : look;
+            var wanted = (list ?? new List<object>()).OfType<Dictionary<string, object>>().Take(64).ToList();
+            // what's there now, each with its look-relative values and place
+            var now = ProjectorFolders().Select(kv => new { f = kv.Value, d = ProjectorOf(kv.Value).Data }).ToList();
+            var captured = CaptureProjectors(anchor).OfType<Dictionary<string, object>>().ToList(); // same order as now
+            var keep = new HashSet<OCIFolder>();
+            var skip = new HashSet<Dictionary<string, object>>();
+            foreach (var o in wanted)
+                for (int i = 0; i < now.Count && i < captured.Count; i++)
+                {
+                    if (keep.Contains(now[i].f)) continue;
+                    bool same;
+                    try { same = SameProjector(captured[i], o); } catch { same = false; }
+                    if (!same) continue;
+                    keep.Add(now[i].f);
+                    skip.Add(o);
+                    break;
+                }
+            foreach (var x in now)
             {
-                if (existing.Any(e => SameProjector(e, o))) continue; // applying a look twice shouldn't double it
+                if (x.d.Look == "" || keep.Contains(x.f)) continue;
+                UndoStack.Push(new ProjAddUndo(x.f, x.d.Copy(), "Remove projector").Restore());
+            }
+            int n = 0;
+            foreach (var o in wanted)
+            {
+                if (skip.Contains(o)) continue;
                 var d = new ProjData();
-                if (o.GetObject("values") is Dictionary<string, object> v) d.Read(v);
-                var p = (o.GetList("pos").Count >= 3 ? o.GetList("pos") : null)?.Select(x => Convert.ToSingle(x, CultureInfo.InvariantCulture)).ToArray() ?? new float[3];
-                var r = (o.GetList("rot").Count >= 3 ? o.GetList("rot") : null)?.Select(x => Convert.ToSingle(x, CultureInfo.InvariantCulture)).ToArray() ?? new float[3];
+                if (o.GetObject("values") is Dictionary<string, object> v)
+                    try { d.Read(v); } catch { continue; } // an odd value in a shared look: that one is left out
+                d.Look = look;
+                // a look is a shared file: odd numbers (text, endless, huge) mean "here"
+                float[] Nums(string k, float lim)
+                {
+                    var l = o.GetList(k);
+                    var res = new float[3];
+                    for (int i = 0; i < 3 && i < l.Count; i++)
+                    {
+                        float x;
+                        try { x = Convert.ToSingle(l[i], CultureInfo.InvariantCulture); } catch { x = 0f; }
+                        res[i] = float.IsNaN(x) || float.IsInfinity(x) ? 0f : Mathf.Clamp(x, -lim, lim);
+                    }
+                    return res;
+                }
+                var p = Nums("pos", 10000f);
+                var r = Nums("rot", 360f);
                 Vector3 pos = new Vector3(p[0], p[1], p[2]);
                 Quaternion rot = Quaternion.Euler(r[0], r[1], r[2]);
                 if (o.GetBool("relative") && anchor != null) { pos = anchor.position + Yaw(anchor) * pos; rot = Yaw(anchor) * rot; }
                 var f = AddObjectFolder.Add();
+                if (f == null) continue;
                 f.name = Title(d);
                 f.objectInfo.changeAmount.pos = pos;
                 f.objectInfo.changeAmount.rot = rot.eulerAngles;
@@ -343,6 +492,7 @@ namespace StudioEX.Bridge.Api
             if (!(a.ContainsKey("values") && a["values"] is Dictionary<string, object> v)) throw new BridgeException("No values");
             var next = p.Data.Copy();
             next.Read(v); // all or nothing: a bad value leaves the projector as it was
+            if (v.Keys.Any(k => k != "look")) next.Look = ""; // changed by hand: the user's own now, kept by the next look
             p.Data = next;
             p.Apply();
             string oldTitle = Title(prev);
@@ -461,9 +611,18 @@ namespace StudioEX.Bridge.Api
             F("count", "slats / points", d => d.Count, (d, v) => d.Count = Mathf.Clamp(v, 2, 24));
             F("range", "reach", d => d.Range, (d, v) => d.Range = Mathf.Clamp(v, 0.5f, 100));
             F("falloff", "distance fade", d => d.Falloff, (d, v) => d.Falloff = Mathf.Clamp01(v));
+            F("speed", "speed", d => d.Speed, (d, v) => d.Speed = Mathf.Clamp(v, 0, 5));
+            F("curve", "curves", d => d.Curve, (d, v) => d.Curve = Mathf.Clamp01(v));
+            F("fillAngle", "gradient angle", d => d.FillAngle, (d, v) => d.FillAngle = Mathf.Clamp(v, -360, 360));
+            F("hueSpeed", "rainbow cycle", d => d.HueSpeed, (d, v) => d.HueSpeed = Mathf.Clamp(v, -2, 2));
+            F("centerX", "gradient centre across", d => d.CenterX, (d, v) => d.CenterX = Mathf.Clamp(v, -1, 1));
+            F("centerY", "gradient centre up", d => d.CenterY, (d, v) => d.CenterY = Mathf.Clamp(v, -1, 1));
             TimelineImpl.AddObjectColorModel("Keyframe Studio", "proj.color", "Projector colour", fits,
                 oci => { var c = Proj(oci).Data.Color; return new Vector4(c[0], c[1], c[2], c[3]); },
                 (oci, v) => { var p = Proj(oci); p.Data.Color = new[] { v.x, v.y, v.z, Mathf.Clamp01(v.w) }; p.Apply(); });
+            TimelineImpl.AddObjectColorModel("Keyframe Studio", "proj.color2", "Projector second colour", fits,
+                oci => { var c = Proj(oci).Data.Color2; return new Vector4(c[0], c[1], c[2], 1f); },
+                (oci, v) => { var p = Proj(oci); p.Data.Color2 = new[] { v.x, v.y, v.z, 1f }; p.Apply(); });
         }
 
         // ================================================================== aiming lights

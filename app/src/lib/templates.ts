@@ -80,7 +80,9 @@ export async function applyTemplate(req: Request, d: TemplateData, parts: Set<Te
       // the template's clips replace the scene's
       await req('audio.clear');
       for (const a of clips) {
-        const r = await req<{ clips: { id: number }[] }>('audio.add', { file: a.file, offset: a.offset });
+        // a template names a clip by its file in UserData/audio (or one of Studio's sounds): never a path, as templates are shared
+        const file = a.file.startsWith('studio:') ? a.file : a.file.replace(/^.*[\\/]/, '');
+        const r = await req<{ clips: { id: number }[] }>('audio.add', { file, offset: a.offset });
         const id = r.clips[r.clips.length - 1].id;
         const { file: _f, offset: _o, ...rest } = a; // name, volume, mute, balance, speed, fades, trims
         await req('audio.set', { id, ...rest });
