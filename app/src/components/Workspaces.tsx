@@ -14,6 +14,7 @@ import { CharacterLibrary } from './CharacterLibrary';
 import { QuickActionsPage } from './QuickActions';
 import { columns, leftCss, rightCss, setPanelSizes, usePanelSizes } from '../lib/layout';
 import { CleanupPanel } from './CleanupPanel';
+import { PathsPage } from './PathsPage';
 import { ClipsPanel } from './ClipsPanel';
 import { AnimationsPage } from './AnimationsPage';
 import { MotionPage } from './motion/MotionPage';
@@ -171,6 +172,7 @@ const ANIMATE_TABS: SubTab[] = [
   { id: 'motion', label: 'Motion builder', icon: 'animate', hint: 'Line up Studio clips and poses on a character, blend them, and get keys' },
   { id: 'face', label: 'Face', icon: 'target', hint: 'Animate a face: expressions keyed at the playhead, lip-sync, blinks' },
   { id: 'cleanup', label: 'Cleanup', icon: 'sliders', hint: 'Lock a foot or hand, smooth, retime, loop, and find sudden moves or sliding feet' },
+  { id: 'routes', label: 'Paths', icon: 'map', hint: 'Paths things follow on the timeline: smooth curves on a map, a character walking one, Studio’s routes' },
 ];
 
 export function AnimateWorkspace() {
@@ -202,6 +204,11 @@ export function AnimateWorkspace() {
             {tab === 'cleanup' && (
               <SubPage max={1100}>
                 <CleanupPanel />
+              </SubPage>
+            )}
+            {tab === 'routes' && (
+              <SubPage max={1400}>
+                <PathsPage />
               </SubPage>
             )}
           </ErrorBoundary>

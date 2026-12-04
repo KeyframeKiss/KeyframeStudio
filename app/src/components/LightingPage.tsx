@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorHead, Group, NumRow, SwitchCard } from './EditorBits';
 import { bridge } from '../bridge/client';
-import { call, displayName, selectedCharacters, setNodeVisible, studioSelect, toast, useStore } from '../state/store';
+import { addSceneLight, call, displayName, selectedCharacters, setNodeVisible, studioSelect, toast, useStore } from '../state/store';
 import { ask } from './Dialogs';
 import { ParamRow, type Param, type Value } from './EffectsPage';
 import { Help } from './Help';
@@ -181,6 +181,7 @@ export function LightingPage() {
   const exists =
     (kind === 'studio' && (rawId === 'chara' || rawId === 'map')) ||
     kind === 'chara' ||
+    kind === 'lights' ||
     kind === 'rigs' ||
     kind === 'projectors' ||
     (kind === 'light' && nodes[pid]?.type === 'Light') ||
@@ -279,6 +280,7 @@ export function LightingPage() {
           </section>
           <section>
             <h3 className="pic-list-group">Add</h3>
+            {row({ id: 'lights', name: 'A light', sum: 'Spot, point or sun, from where you look', on: false })}
             {row({ id: 'rigs', name: 'Lighting rigs', sum: 'Ready-made setups around a character', on: false })}
             {row({ id: 'projectors', name: 'Projector', sum: 'Window light, blinds, leaf shadows, shapes', on: false })}
           </section>
@@ -328,6 +330,11 @@ export function LightingPage() {
           {kind === 'proj' && cur === pick && (
             <Editor title="Projector" help="A shape of light or shadow cast onto characters and the set. It's a folder in the scene: move and turn it with Studio's handles, animate it like any object.">
               <ProjectorEditor key={pid} id={pid} onRemoved={() => setPick('projectors')} />
+            </Editor>
+          )}
+          {cur === 'lights' && (
+            <Editor title="Add a light" help="One of Studio's own lights, placed from Studio's view: frame the shot as you want it lit, then add. Move and turn it with Studio's handles afterwards; Ctrl+Z takes it back.">
+              <AddLight onAdded={(id) => id != null && setPick(`light:${id}`)} />
             </Editor>
           )}
           {cur === 'rigs' && (
@@ -692,5 +699,38 @@ function RigGallery({ onApplied }: { onApplied: (folder: number | null, light?: 
         </div>
       </div>
     </>
+  );
+}
+
+/** The three kinds of Studio light, each added from where Studio's camera is. */
+function AddLight({ onAdded }: { onAdded: (id: number | undefined) => void }) {
+  const kinds: { kind: 'spot' | 'point' | 'sun'; label: string; help: string }[] = [
+    { kind: 'spot', label: 'Spot light', help: 'A cone of light from where the camera is, pointing where it looks: light from the viewer’s side.' },
+    { kind: 'point', label: 'Point light', help: 'Light in every direction from a point a little above what the camera looks at, like a lamp.' },
+    { kind: 'sun', label: 'Sun light', help: 'Light from one direction over the whole scene, from where the camera looks: sunlight or moonlight.' },
+  ];
+  return (
+    <div className="pic-editor-cards">
+      <div className="look-card fx-card atm-card">
+        <div className="look-card-body">
+          <Group title="Kind">
+            {kinds.map((k) => (
+              <div className="fx-row" key={k.kind}>
+                <label>
+                  {k.label}
+                  <Help text={k.help} />
+                </label>
+                <span className="ed-pair">
+                  <button className="btn small solid" onClick={() => void addSceneLight(k.kind).then(onAdded)}>
+                    Add
+                  </button>
+                </span>
+                <span className="fx-tools" />
+              </div>
+            ))}
+          </Group>
+        </div>
+      </div>
+    </div>
   );
 }

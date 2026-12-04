@@ -55,7 +55,8 @@ interface MotionState {
   building: Record<number, number>;
   /** the natural length of clip blocks (seconds at speed 1), from the last build */
   lengths: Record<string, number>;
-  sel: { chara: number | null; block: string | null };
+  /** The picked lane and block; `more`: other blocks of that lane picked with it (Ctrl / Shift-click, Select all). */
+  sel: { chara: number | null; block: string | null; more?: string[] };
 }
 
 export const useMotion = create<MotionState>(() => ({ seqs: {}, building: {}, lengths: {}, sel: { chara: null, block: null } }));

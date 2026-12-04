@@ -36,6 +36,24 @@ namespace StudioEX.Bridge.Api
         /// <summary>Studio items' and the map's sculpting, saved with the scene (characters keep theirs on their cards).</summary>
         private sealed class SculptSceneData : SceneCustomFunctionController
         {
+            /// <summary>Studio copied objects: a copied item keeps its sculpting, masks and wetness.</summary>
+            protected override void OnObjectsCopied(ReadOnlyDictionary<int, ObjectCtrlInfo> copiedItems)
+            {
+                foreach (var kv in copiedItems)
+                {
+                    try
+                    {
+                        if (!(SceneApi.FindOci(kv.Key) is OCIItem oi) || !(kv.Value is OCIItem ni) || oi.objectItem == null || ni.objectItem == null) continue;
+                        if (!Shapes.TryGetValue(oi.objectItem.transform, out var cs)) continue;
+                        var copy = Read(Write(cs, null));
+                        copy.Cha = ni.objectItem.transform;
+                        copy.Bind = true;
+                        Shapes[copy.Cha] = copy;
+                    }
+                    catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("A copied item lost its sculpting: " + e.Message); }
+                }
+            }
+
             protected override void OnSceneSave()
             {
                 var data = new Dictionary<string, object>();

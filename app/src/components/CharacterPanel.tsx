@@ -4,6 +4,7 @@ import { pressable } from '../lib/pressable';
 import { bridge } from '../bridge/client';
 import { displayName, selectedCharacters, showTab, toast, useStore } from '../state/store';
 import { Icon } from './Icon';
+import { ColorInput } from './LookPanel';
 
 type Named = { name: string; nameEn?: string };
 export interface CharaState {
@@ -33,7 +34,12 @@ export interface CharaState {
     tears: number;
     blush: number;
     nipples: number;
+    skinGloss: number;
+    /** 0 as the game is set, 1 behind the hair, 2 over it. */
+    eyebrowsOverHair: number;
+    eyesOverHair: number;
   };
+  body?: { simple: boolean; simpleColor: [number, number, number]; son: boolean; sonLength: number };
   hands: { ptn: number; options: (Named & { no: number })[] }[];
   anime: Named & { group: number; category: number; no: number; speed: number; option1: number; option2: number };
   kinematics: { fk: boolean; ik: boolean; fkParts: { name: string; on: boolean }[]; ikParts: { name: string; on: boolean }[] };
@@ -41,6 +47,8 @@ export interface CharaState {
 }
 
 const CLOTH_STATES = ['On', 'Shift', 'Shift 2', 'Off'];
+/** Studio's three ways to draw eyebrows or eyes with the bangs (the first: the game's own setting). */
+const OVER_HAIR = ['Game setting', 'Behind hair', 'Over hair'];
 
 export type CharaSection = 'face' | 'outfit' | 'abmx';
 
@@ -58,7 +66,7 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
   const primary = chars[0];
   const [state, setState] = useState<CharaState | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
-    const d = { face: false, outfit: true, abmx: false };
+    const d = { face: false, outfit: true, display: true, abmx: false };
     try {
       return { ...d, ...JSON.parse(localStorage.getItem('kf.charSections') ?? '{}') };
     } catch {
@@ -233,6 +241,41 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
                 />
               </div>
             ))}
+        </div>
+      </CollapsibleSection>
+      )}
+
+      {has('outfit') && (
+      <CollapsibleSection open={!!open.display} onToggle={() => tog('display')} title="Skin and display">
+        <div className="kv">
+          <label>Skin gloss</label>
+          <Slider value={f.skinGloss} min={0} max={1} step={0.01} onChange={(v) => apply({ skinGloss: v }, (s) => ({ ...s, face: { ...s.face, skinGloss: v } }))} />
+          <label title="Drawn behind the bangs, or over them so they always show">Eyebrows</label>
+          <Seg value={f.eyebrowsOverHair} options={OVER_HAIR} small onChange={(v) => apply({ eyebrowsOverHair: v }, (s) => ({ ...s, face: { ...s.face, eyebrowsOverHair: v } }))} />
+          <label title="Drawn behind the bangs, or over them so they always show">Eyes</label>
+          <Seg value={f.eyesOverHair} options={OVER_HAIR} small onChange={(v) => apply({ eyesOverHair: v }, (s) => ({ ...s, face: { ...s.face, eyesOverHair: v } }))} />
+          {state.body && (
+            <>
+              <label>Male part</label>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <Toggle label="Shown" on={state.body.son} onChange={(v) => apply({ son: v }, (s) => ({ ...s, body: s.body && { ...s.body, son: v } }))} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <Slider value={state.body.sonLength} min={0} max={3} step={0.01} onChange={(v) => apply({ sonLength: v }, (s) => ({ ...s, body: s.body && { ...s.body, sonLength: v } }))} />
+                </span>
+              </div>
+              {state.sex === 0 && (
+                <>
+                  <label title="The whole body in one flat colour, as a stand-in figure">One colour</label>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <Toggle label="On" on={state.body.simple} onChange={(v) => apply({ simple: v }, (s) => ({ ...s, body: s.body && { ...s.body, simple: v } }))} />
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <ColorInput value={[...state.body.simpleColor, 1]} onChange={(c) => apply({ simpleColor: c.slice(0, 3) }, (s) => ({ ...s, body: s.body && { ...s.body, simpleColor: [c[0], c[1], c[2]] } }))} />
+                    </span>
+                  </div>
+                </>
+              )}
+            </>
+          )}
         </div>
       </CollapsibleSection>
       )}

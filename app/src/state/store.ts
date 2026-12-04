@@ -1508,6 +1508,42 @@ export function setNodesVisible(ids: number[], visible: boolean) {
 }
 
 /** Outliner drag and drop: objects moved before / after another, or into it. Undoable. */
+/** Studio's copy of these objects (with what's inside), in the same place, selected. One undo step. */
+export async function duplicateObjects(ids: number[]) {
+  const r = await call<{ ids: number[] }>('object.duplicate', { ids });
+  if (r) toast(r.ids.length === 1 ? 'Duplicated: the copy is selected, in the same place' : `${r.ids.length} copies made, selected, in the same place`, 'done');
+  scheduleSceneRefresh();
+  return r?.ids;
+}
+/** A new folder where the first of these is, with them inside (an empty folder when none). One undo step. */
+export async function groupObjects(ids: number[], name?: string) {
+  const r = await call<{ id: number }>('object.group', name ? { ids, name } : { ids });
+  if (r) toast(ids.length ? 'Grouped into a new folder' : 'New folder added', 'done');
+  scheduleSceneRefresh();
+  return r?.id;
+}
+/** One of Studio's lights: a spot or sun where the camera is, shining where it looks; a point light above what it looks at. */
+export async function addSceneLight(kind: 'spot' | 'point' | 'sun') {
+  const r = await call<{ id: number }>('object.addLight', { kind });
+  if (r) toast(kind === 'point' ? 'Point light added above where the camera looks' : `${kind === 'sun' ? 'Sun' : 'Spot'} light added, shining from the camera`, 'done');
+  scheduleSceneRefresh();
+  return r?.id;
+}
+/** One of Studio's camera objects where the view is. */
+export async function addSceneCamera() {
+  const r = await call<{ id: number }>('object.addCamera', {});
+  if (r) toast('Camera added where the view is', 'done');
+  scheduleSceneRefresh();
+  return r?.id;
+}
+/** A route (a path objects travel along) with two points. */
+export async function addRoute() {
+  const r = await call<{ id: number }>('route.add', {});
+  if (r) toast('Route added: move its points, then put things in it to send them along', 'done');
+  scheduleSceneRefresh();
+  return r?.id;
+}
+
 export async function moveNodes(ids: number[], target: number, place: 'before' | 'after' | 'inside') {
   const r = await call<{ moved: number; failed: string[] }>('scene.move', { ids, target, place });
   if (r?.failed?.length) toast(`${r.failed.length === 1 ? `“${r.failed[0]}”` : `${r.failed.length} objects`} can’t go there`, 'info');

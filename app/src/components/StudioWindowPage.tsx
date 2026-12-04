@@ -1,7 +1,17 @@
+import { useEffect, useRef, useState } from 'react';
+import { bridge } from '../bridge/client';
 import { setStudioUi, useStudioUi } from '../state/studioUi';
-import { useStore } from '../state/store';
+import { toast, useStore } from '../state/store';
+import { RangeNumber } from './DragNumber';
 import { Help } from './Help';
 import { Switch } from './LookPanel';
+
+interface StudioOptions {
+  cameraSpeed: number;
+  mouseX: number;
+  mouseY: number;
+  routeWidth: number;
+}
 
 /** Settings › Studio window: how CharaStudio's own window looks while Keyframe Studio drives it. */
 export function StudioWindowPage() {
@@ -40,8 +50,56 @@ export function StudioWindowPage() {
             </div>
           </div>
         )}
+        {status === 'open' && <StudioCameraOptions />}
       </div>
     </div>
+  );
+}
+
+/** Studio's own camera settings: how fast it moves with the keys and turns with the mouse (saved in Studio's options). */
+function StudioCameraOptions() {
+  const [o, setO] = useState<StudioOptions | null>(null);
+  const timer = useRef(0);
+  useEffect(() => {
+    bridge
+      .request<StudioOptions>('studio.options', {})
+      .then(setO)
+      .catch(() => setO(null));
+  }, []);
+  if (!o) return null;
+  const change = (patch: Partial<StudioOptions>) => {
+    setO({ ...o, ...patch });
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(
+      () =>
+        bridge
+          .request<StudioOptions>('studio.options', patch)
+          .catch((e) => toast((e as Error).message, 'error')),
+      250,
+    );
+  };
+  const row = (title: string, help: string, key: keyof StudioOptions, min: number, max: number, step: number) => (
+    <Row title={title} help={help}>
+      <span className="sw-num">
+        <RangeNumber value={o[key]} min={min} max={max} step={step} digits={step < 1 ? 2 : 0} label={title} onChange={(v) => change({ [key]: v })} />
+      </span>
+    </Row>
+  );
+  return (
+    <>
+      <h3 className="sw-sub">
+        Studio's camera
+        <Help text="Studio's own settings for moving its view, the same as in its Options panel, and saved with them." />
+      </h3>
+      <div className="look-card">
+        <div className="look-card-body sw-rows">
+          {row('Move speed', 'How fast the camera moves with the keyboard and the right mouse button.', 'cameraSpeed', 0.1, 5, 0.05)}
+          {row('Turn speed, across', 'How far the view turns left and right for a mouse move.', 'mouseX', 0.1, 5, 0.05)}
+          {row('Turn speed, up and down', 'How far the view turns up and down for a mouse move.', 'mouseY', 0.1, 5, 0.05)}
+          {row('Route line width', 'How thick routes are drawn in Studio’s view.', 'routeWidth', 1, 50, 1)}
+        </div>
+      </div>
+    </>
   );
 }
 

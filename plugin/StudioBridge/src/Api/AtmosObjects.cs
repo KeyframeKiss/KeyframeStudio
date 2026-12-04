@@ -470,8 +470,10 @@ namespace StudioEX.Bridge.Api
                 Shade(pos);
                 Firelight(pos);
 
-                if (!D.On)
+                // switched off, or hidden in the scene list (Studio hides a folder without switching off what's in it)
+                if (!D.On || !Visible)
                 {
+                    if (!Visible) _resettle = true; // shown again: as it would be by now, not from nothing
                     if (_ps != null && (_ps.isEmitting || _ps.particleCount > 0)) _ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                     if (_embers != null && (_embers.isEmitting || _embers.particleCount > 0)) _embers.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                     return;
@@ -1207,6 +1209,25 @@ namespace StudioEX.Bridge.Api
 
         private sealed class AtmosSceneData : SceneCustomFunctionController
         {
+            /// <summary>Studio copied objects: a copied fog bank or plume folder keeps its atmosphere.</summary>
+            protected override void OnObjectsCopied(ReadOnlyDictionary<int, ObjectCtrlInfo> copiedItems)
+            {
+                foreach (var kv in copiedItems)
+                {
+                    try
+                    {
+                        if (SceneApi.FindOci(kv.Key) is OCIFolder of && kv.Value is OCIFolder nf && Of(of) is KfAtmos x && All().Count() < MaxObjects)
+                        {
+                            var d = x.D.Copy();
+                            d.Look = "";
+                            Attach(nf, d);
+                        }
+                    }
+                    catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("A copied atmosphere object lost its settings: " + e.Message); }
+                }
+                FxApi.Refresh();
+            }
+
             protected override void OnSceneSave()
             {
                 var list = All().Select(kv => (object)new Dictionary<string, object> { { "id", kv.Key }, { "values", kv.Value.D.Wire() } }).ToList();

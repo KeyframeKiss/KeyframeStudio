@@ -32,6 +32,7 @@ namespace StudioEX.Bridge.Api
 
         public static void Register(CommandRouter r)
         {
+            RegisterEdit(r);
             r.Add("scene.get", a => GetScene());
             r.Add("scene.select", Select);
             r.Add("scene.setVisible", SetVisible);
@@ -207,8 +208,13 @@ namespace StudioEX.Bridge.Api
         public static ObjectCtrlInfo FindOci(int id)
         {
             if (id < 0) return null;
-            Studio.dicObjectCtrl.TryGetValue(id, out var oci);
-            return oci;
+            if (Studio.dicObjectCtrl.TryGetValue(id, out var oci)) return oci;
+            // a route's points aren't in Studio's list of objects
+            foreach (var o in Studio.dicObjectCtrl.Values)
+                if (o is OCIRoute r)
+                    foreach (var p in r.listPoint)
+                        if (p.objectInfo.dicKey == id) return p;
+            return null;
         }
 
         public static TreeNodeObject FindNode(int id)

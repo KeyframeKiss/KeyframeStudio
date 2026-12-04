@@ -314,6 +314,7 @@ namespace StudioEX.Bridge.Api
             RegisterLimbLock(r);
             RegisterAnimTimeline(r);
             RegisterMotionBuilder(r);
+            RegisterPaths(r);
             RegisterClips(r);
 
         }

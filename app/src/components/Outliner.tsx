@@ -4,7 +4,7 @@ import { Popover } from './Shell';
 import { AttachmentPanel } from './AttachmentPanel';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { ask } from './Dialogs';
-import { call, displayName, lsSet, moveNodes, refreshScene, setNodeVisible, setNodesVisible, setWorkspace, showPanel, studioSelect, toast, useStore } from '../state/store';
+import { addRoute, addSceneCamera, addSceneLight, call, displayName, duplicateObjects, groupObjects, lsSet, moveNodes, refreshScene, setNodeVisible, setNodesVisible, setWorkspace, showPanel, studioSelect, toast, useStore } from '../state/store';
 import type { SceneNode } from '../bridge/types';
 
 import { pressable } from '../lib/pressable';
@@ -19,6 +19,12 @@ const TYPE_FILTERS: { key: TypeKey; label: string; title: string }[] = [
   { key: 'Route', label: '↝', title: 'Routes' },
 ];
 const typeKey = (t: string): TypeKey | null => (t === 'RoutePoint' ? 'Route' : (TYPE_FILTERS.find((f) => f.key === t)?.key ?? null));
+
+/** What can be copied or grouped: real objects, not a route's points or a character's attach points. */
+function copyable(ids: number[]) {
+  const nodes = useStore.getState().nodes;
+  return ids.filter((id) => id >= 0 && nodes[id] && nodes[id].type !== 'node' && nodes[id].type !== 'RoutePoint');
+}
 
 function lsBool(k: string, def: boolean) {
   try {
@@ -242,7 +248,7 @@ export function Outliner() {
     if (clientY < r.top + 20) body.scrollTop -= Math.min(16, r.top + 20 - clientY);
     else if (clientY > r.bottom - 20) body.scrollTop += Math.min(16, clientY - (r.bottom - 20));
   };
-  const canHold = (n: SceneNode | undefined) => !!n && (n.type === 'Folder' || n.type === 'Item' || n.type === 'node');
+  const canHold = (n: SceneNode | undefined) => !!n && (n.type === 'Folder' || n.type === 'Item' || n.type === 'Route' || n.type === 'node');
 
   /** Press on a row (or below the rows) and drag: the rows passed over get selected (Ctrl / Shift: added). */
   const startSelectDrag = (e: React.PointerEvent, fromId: number | null) => {
@@ -371,6 +377,8 @@ export function Outliner() {
     else if (k === 'h' && cur != null) toggleVisible(selection);
     else if (k === 'F2' && cur != null && cur >= 0) setRenaming(cur);
     else if (k === 'Delete' && selection.length) void deleteObjects(selection);
+    else if ((k === 'd' || k === 'D') && (e.ctrlKey || e.metaKey) && copyable(selection).length) void duplicateObjects(copyable(selection));
+    else if ((k === 'g' || k === 'G') && (e.ctrlKey || e.metaKey) && copyable(selection).length) void groupObjects(copyable(selection));
     else if (k === '*' && cur != null) setOpen([cur, ...descendants(cur)], true);
     else if (k === 'Escape') studioSelect([]);
     else handled = false;
@@ -424,6 +432,12 @@ export function Outliner() {
       items.push({ sep: true });
       items.push({ label: 'Move up', kbd: 'Alt ↑', action: () => nudgeIds(real, -1) });
       items.push({ label: 'Move down', kbd: 'Alt ↓', action: () => nudgeIds(real, 1) });
+    }
+    const copies = copyable(real);
+    if (copies.length) {
+      items.push({ sep: true });
+      items.push({ label: copies.length > 1 ? `Duplicate ${copies.length} objects` : 'Duplicate', kbd: 'Ctrl D', action: () => void duplicateObjects(copies) });
+      items.push({ label: copies.length > 1 ? `Group ${copies.length} objects into a folder` : 'Put in a new folder', kbd: 'Ctrl G', action: () => void groupObjects(copies) });
     }
     items.push({ sep: true });
     items.push({ label: many ? 'Copy names' : 'Copy name', action: () => navigator.clipboard?.writeText(ids.map((id) => (nodes[id] ? displayName(nodes[id]) : '')).filter(Boolean).join('\n')) });
@@ -516,6 +530,40 @@ export function Outliner() {
                 </button>
               </div>
             </div>
+          </Popover>
+          <Popover
+            align="right"
+            placement="down"
+            width={220}
+            trigger={(open, toggle) => (
+              <button className={`btn icon ${open ? 'on' : ''}`} onClick={toggle} title="Add a light, a camera, a folder or a route" aria-label="Add">
+                <Icon name="plus" size={13} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <div className="filter-menu">
+                <div className="menu-label">Add to the scene</div>
+                <button className="menu-item" onClick={() => (close(), void addSceneLight('spot'))} title="Where the camera is, shining where it looks">
+                  Spot light
+                </button>
+                <button className="menu-item" onClick={() => (close(), void addSceneLight('point'))} title="A little above what the camera looks at">
+                  Point light
+                </button>
+                <button className="menu-item" onClick={() => (close(), void addSceneLight('sun'))} title="Light from one direction over everything, from where the camera looks">
+                  Sun light
+                </button>
+                <button className="menu-item" onClick={() => (close(), void addSceneCamera())} title="One of Studio's cameras, where the view is now">
+                  Camera
+                </button>
+                <button className="menu-item" onClick={() => (close(), void groupObjects([]))} title="An empty folder (Ctrl+G puts the selected objects in a new one)">
+                  Folder
+                </button>
+                <button className="menu-item" onClick={() => (close(), void addRoute())} title="A path that what you put in it travels along">
+                  Route
+                </button>
+              </div>
+            )}
           </Popover>
           <button
             className={`btn icon ${follow ? 'on' : ''}`}
@@ -663,7 +711,7 @@ export function Outliner() {
           {rows.length} shown / {total} objects
         </span>
         <span className="spacer" style={{ flex: 1 }} />
-        <span title="Drag across rows to select · drag a row's grip to move it (onto a folder or item: inside) · Keyboard: ↑↓ select · Alt+↑↓ move up / down · ←→ collapse/expand · Shift+→ expand branch · H hide · Esc deselect">⌨ ↑↓←→</span>
+        <span title="Drag across rows to select · drag a row's grip to move it (onto a folder or item: inside) · Keyboard: ↑↓ select · Alt+↑↓ move up / down · ←→ collapse/expand · Shift+→ expand branch · H hide · Ctrl+D duplicate · Ctrl+G group into a folder · Esc deselect">⌨ ↑↓←→</span>
       </div>
       {attachmentId !== null && nodes[attachmentId]?.type === 'Item' && (
         <AttachmentDialog key={attachmentId} id={attachmentId} name={displayName(nodes[attachmentId])} close={() => {

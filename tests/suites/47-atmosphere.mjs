@@ -96,6 +96,13 @@ export default async function (t) {
     await sleep(300);
     check('off: no smoke', (await ok('atmos.probe')).particles[String(smoke)] === 0);
     await ok('atmos.set', { id: smoke, values: { on: true } });
+    // hidden in the scene list: no smoke either; shown again, it's back at once
+    await ok('scene.setVisible', { ids: [smoke], visible: false });
+    await sleep(300);
+    check('hidden: no smoke', (await ok('atmos.probe')).particles[String(smoke)] === 0);
+    await ok('scene.setVisible', { ids: [smoke], visible: true });
+    await sleep(500);
+    check('shown again: smoking', (await ok('atmos.probe')).particles[String(smoke)] > 5);
     for (const kind of ['incense', 'steam', 'chimney', 'campfire', 'breath', 'fogMachine']) await ok('atmos.set', { id: smoke, values: { kind } });
     check('every preset accepted', true);
     await ok('atmos.set', { id: smoke, values: { kind: 'cigarette' } });

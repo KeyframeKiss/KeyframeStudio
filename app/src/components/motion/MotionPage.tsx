@@ -93,6 +93,9 @@ export function MotionPage() {
   const chara = sel.chara != null && nodes[sel.chara] ? sel.chara : (studioSel.find((id) => nodes[id]?.type === 'Char') ?? chars[0]?.id ?? null);
   const seq: Seq | undefined = chara != null ? seqs[chara] : undefined;
   const selBlock = seq?.blocks.find((b) => b.id === sel.block) ?? null;
+  // every picked block of the lane (the main one first)
+  const picked = seq ? seq.blocks.filter((b) => b.id === sel.block || (sel.chara === chara && (sel.more ?? []).includes(b.id))) : [];
+  const isPicked = (c: number, id: string) => c === chara && (id === sel.block || (sel.chara === c && (sel.more ?? []).includes(id)));
 
   const span = Math.max(duration, ...Object.values(seqs).map(seqEnd), 1) + 0.5;
   const pps = (w / span) * zoom;
@@ -100,7 +103,24 @@ export function MotionPage() {
   const snapT = (t: number) => Math.max(0, Math.round(t * fps) / fps);
   const step = tickStep(pps);
 
-  const pick = (c: number, block: string | null) => useMotion.setState({ sel: { chara: c, block } });
+  const pick = (c: number, block: string | null, more: string[] = []) => useMotion.setState({ sel: { chara: c, block, more } });
+  /** All of a lane's blocks picked. */
+  const pickAll = (c: number) => {
+    const bs = seqs[c]?.blocks ?? [];
+    if (bs.length) pick(c, bs[0].id, bs.slice(1).map((b) => b.id));
+  };
+  /** The same change to every picked block: one undo step. */
+  const updateAll = (patch: (b: Block) => Partial<Block>, label: string) => {
+    if (chara == null || !seq || picked.length === 0) return;
+    const ids = new Set(picked.map((b) => b.id));
+    void save(chara, seq.blocks.map((b) => (ids.has(b.id) ? { ...b, ...patch(b) } : b)), label);
+  };
+  const removeAll = () => {
+    if (chara == null || !seq || picked.length === 0) return;
+    const ids = new Set(picked.map((b) => b.id));
+    void save(chara, seq.blocks.filter((b) => !ids.has(b.id)), picked.length > 1 ? `Remove ${picked.length} blocks` : 'Remove block');
+    pick(chara, null);
+  };
   const blocksOf = (c: number) => (draft?.chara === c ? draft.blocks : (seqs[c]?.blocks ?? []));
   // blocks never stack: whatever the edit, a block overlapping the one before it moves along to its end
   const save = (c: number, blocks: Block[], label: string) => setSeq(c, { ...(seqs[c] ?? { blocks: [] }), blocks: resolveOverlaps(blocks) }, label);
@@ -135,7 +155,22 @@ export function MotionPage() {
   const onDown = (e: React.PointerEvent, c: number, b: Block) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    pick(c, b.id);
+    // Ctrl: add or take away one; Shift: everything from the picked one to this
+    if ((e.ctrlKey || e.metaKey || e.shiftKey) && c === chara && sel.block && sel.chara === c) {
+      const all = (seqs[c]?.blocks ?? []).slice().sort((x, y) => x.start - y.start);
+      const now = new Set([sel.block, ...(sel.more ?? [])]);
+      if (e.shiftKey) {
+        const a = all.findIndex((x) => x.id === sel.block),
+          z = all.findIndex((x) => x.id === b.id);
+        for (const x of all.slice(Math.min(a, z), Math.max(a, z) + 1)) now.add(x.id);
+      } else if (now.has(b.id) && now.size > 1) now.delete(b.id);
+      else now.add(b.id);
+      const ids = [...now];
+      const main = ids.includes(sel.block) ? sel.block : ids[0];
+      pick(c, main, ids.filter((x) => x !== main));
+      return;
+    }
+    if (!isPicked(c, b.id) || picked.length <= 1) pick(c, b.id);
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const x = e.clientX - r.left;
     const kind: Drag['kind'] = (e.target as HTMLElement).classList.contains('mo-blend-handle')
@@ -280,11 +315,19 @@ export function MotionPage() {
   };
 
   const onKey = (e: React.KeyboardEvent) => {
-    if (chara == null || !selBlock || !seq || (e.target as HTMLElement).closest('input')) return;
+    if (chara == null || !seq || (e.target as HTMLElement).closest('input')) return;
+    if ((e.key === 'a' || e.key === 'A') && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      pickAll(chara);
+      return;
+    }
+    if (!selBlock) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      remove(chara, selBlock.id);
-    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (picked.length > 1) removeAll();
+      else remove(chara, selBlock.id);
+    } else if (picked.length > 1) return;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       // nudge by a frame (Shift: ten)
       e.preventDefault();
       e.stopPropagation();
@@ -406,7 +449,7 @@ export function MotionPage() {
                   return (
                     <div
                       key={b.id}
-                      className={`mo-block ${b.kind} ${mine && b.id === sel.block ? 'sel' : ''}`}
+                      className={`mo-block ${b.kind} ${mine && isPicked(c.id, b.id) ? 'sel' : ''}`}
                       style={{ left: xOf(b.start), width: Math.max(6, xOf(b.len)) }}
                       onPointerDown={(e) => onDown(e, c.id, b)}
                       onDoubleClick={() => setPicker({ kind: b.kind, replace: b.id })}
@@ -441,7 +484,11 @@ export function MotionPage() {
        </div>
       </div>
 
-      {chara != null && selBlock && (
+      {chara != null && selBlock && picked.length > 1 && (
+        <ManyBlocks blocks={picked} first={seq?.blocks[0]?.id} onChange={updateAll} onRemove={removeAll} onSelectOne={() => pick(chara, selBlock.id)} />
+      )}
+
+      {chara != null && selBlock && picked.length <= 1 && (
         <div className={`mo-inspector ${selBlock.kind}`}>
           <div className="ed-head">
             <IconTile name={iconOf(selBlock.kind)} />
@@ -455,6 +502,11 @@ export function MotionPage() {
               </span>
             </div>
             <span className="spacer" />
+            {(seq?.blocks.length ?? 0) > 1 && (
+              <button className="btn small solid" onClick={() => pickAll(chara)} title="Pick every block on this lane to change them together (Ctrl+A). Ctrl+click adds one, Shift+click a run.">
+                Select all
+              </button>
+            )}
             <button className="btn small solid" onClick={() => setPicker({ kind: selBlock.kind, replace: selBlock.id })}>
               Replace…
             </button>
@@ -605,4 +657,117 @@ function Playhead({ pps }: { pps: number }) {
     if (ref.current) ref.current.style.transform = `translateX(${LABEL_W + liveTime() * pps}px)`;
   });
   return <div ref={ref} className="mo-playhead" />;
+}
+
+/**
+ * Several blocks picked: what they can share, changed on all of them at once (one undo step each). A switch that's on for
+ * some and off for others shows off and says how many have it; turning it on turns it on for all.
+ */
+function ManyBlocks(p: { blocks: Block[]; first?: string; onChange: (patch: (b: Block) => Partial<Block>, label: string) => void; onRemove: () => void; onSelectOne: () => void }) {
+  const n = p.blocks.length;
+  const feet = p.blocks.filter((b) => b.feet).length;
+  const mirror = p.blocks.filter((b) => b.mirror).length;
+  const playing = p.blocks.filter(plays);
+  const speeds = [...new Set(playing.map((b) => (b.speed ?? 1).toFixed(2)))];
+  const blending = p.blocks.filter((b) => b.id !== p.first);
+  const blends = [...new Set(blending.map((b) => b.blend.toFixed(2)))];
+  const eases = [...new Set(blending.map((b) => b.ease))];
+  const tweaked = p.blocks.filter((b) => b.tweaks && Object.keys(b.tweaks).length > 0).length;
+  const some = (k: number) => (k > 0 && k < n ? ` · ${k} of ${n}` : '');
+  return (
+    <div className="mo-inspector many">
+      <div className="ed-head">
+        <IconTile name="animate" />
+        <div className="ed-title">
+          <b>{n} blocks</b>
+          <span className="sub">Changes here go to all of them</span>
+        </div>
+        <span className="spacer" />
+        <button className="btn small solid" onClick={p.onSelectOne} title="Back to the one block">
+          Just one
+        </button>
+        <button className="btn small solid danger" onClick={p.onRemove}>
+          <Icon name="trash" size={12} />
+          Remove {n}
+        </button>
+      </div>
+      <div className="ed-groups">
+        <section className="ed-group">
+          <h4>Options</h4>
+          <div className="ed-fields">
+            <SwitchCard
+              on={feet === n}
+              label={`Feet planted${some(feet)}`}
+              help="A foot on the ground stays on its spot while it's down: no sliding, and Studio's walks and runs on the spot move across the floor."
+              onChange={(on) => p.onChange(() => ({ feet: on }), on ? `Plant feet on ${n} blocks` : `Unplant feet on ${n} blocks`)}
+            />
+            <SwitchCard
+              on={mirror === n}
+              label={`Mirror${some(mirror)}`}
+              help="Play them as in a mirror: left and right swapped."
+              onChange={(on) => p.onChange(() => ({ mirror: on }), on ? `Mirror ${n} blocks` : `Unmirror ${n} blocks`)}
+            />
+          </div>
+        </section>
+        {playing.length > 0 && (
+          <section className="ed-group">
+            <h4>Playback</h4>
+            <div className="ed-fields">
+              <label>
+                Speed{speeds.length > 1 ? ' (mixed)' : ''}
+                <NumberField
+                  value={Number(speeds[0] ?? 1)}
+                  format={(v) => `${v.toFixed(2)}×`}
+                  parse={(s) => {
+                    const v = parseFloat(s);
+                    return Number.isFinite(v) ? v : null;
+                  }}
+                  onCommit={(v) => p.onChange((b) => (plays(b) ? { speed: Math.min(10, Math.max(0.05, v)) } : {}), `Speed of ${n} blocks`)}
+                />
+              </label>
+            </div>
+          </section>
+        )}
+        {blending.length > 0 && (
+          <section className="ed-group">
+            <h4>Blend in</h4>
+            <div className="ed-fields">
+              <label>
+                Length{blends.length > 1 ? ' (mixed)' : ''}
+                <NumberField
+                  value={Number(blends[0] ?? 0)}
+                  format={(v) => `${v.toFixed(2)} s`}
+                  parse={(s) => {
+                    const v = parseFloat(s);
+                    return Number.isFinite(v) ? v : null;
+                  }}
+                  onCommit={(v) => p.onChange((b) => (b.id === p.first ? {} : { blend: Math.min(b.len, Math.max(0, v)) }), `Blend of ${n} blocks`)}
+                />
+              </label>
+              <label>
+                Curve
+                <div className="seg mo-ease">
+                  {(['smooth', 'linear'] as const).map((e) => (
+                    <button key={e} className={eases.length === 1 && eases[0] === e ? 'on' : ''} onClick={() => p.onChange((b) => (b.id === p.first ? {} : { ease: e }), `Blend of ${n} blocks`)}>
+                      {e === 'smooth' ? 'Smooth' : 'Linear'}
+                    </button>
+                  ))}
+                </div>
+              </label>
+            </div>
+          </section>
+        )}
+      </div>
+      {tweaked > 0 && (
+        <div className="ed-note mo-tweaks">
+          <Icon name="key" size={12} />
+          Your key edits on {tweaked} of these blocks
+          <Help text="Keys you changed by hand are kept when the motion is built again. Clear them to go back to the clips as they are." />
+          <button className="btn small solid" onClick={() => p.onChange((b) => (b.tweaks ? { tweaks: undefined, clearTweaks: true } : {}), `Clear key edits on ${tweaked} blocks`)}>
+            Clear them
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }

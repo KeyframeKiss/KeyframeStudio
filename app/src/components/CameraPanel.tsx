@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { bridge } from '../bridge/client';
-import { call, liveTime, refreshTimeline, seekNow, toast, useStore } from '../state/store';
+import { addSceneCamera, call, liveTime, refreshTimeline, seekNow, toast, useStore } from '../state/store';
 import { CameraMoves } from './CameraMoves';
 import { CameraModePanel } from './CameraToolsCards';
 import { Slider } from './CharacterPanel';
@@ -94,9 +94,14 @@ export function CameraMenu() {
       )}
       <div className="cam-menu-h">Camera mode</div>
       <CameraModePanel />
-      {st.cameras.length > 0 && (
-        <>
-          <div className="cam-menu-h">Scene cameras</div>
+      <>
+        <div className="cam-menu-h">
+          Scene cameras
+          <button className="btn small solid cam-add" onClick={() => void addSceneCamera().then(reloadCam)} title="One of Studio's cameras, where the view is now: look through it later, or animate it">
+            + Camera here
+          </button>
+        </div>
+        {st.cameras.length === 0 && <div className="hint">None yet.</div>}
           {st.cameras.map((c) => (
             <div {...pressable} key={c.id} className={`model-row ${c.active ? 'selected' : ''}`} onClick={() => call<CamState>('camera.view', { id: c.active ? -1 : c.id }).then((r) => r && useCam.setState({ st: r }))}>
               <span className="plus">◉</span>
@@ -104,8 +109,7 @@ export function CameraMenu() {
               <span className="sub">{c.active ? 'viewing — click to exit' : 'view through'}</span>
             </div>
           ))}
-        </>
-      )}
+      </>
       {st.timeline && (
         <details className="cam-menu-moves">
           <summary>Camera moves at the playhead</summary>

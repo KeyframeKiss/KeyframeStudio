@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { bridge } from '../bridge/client';
 import { call, saveSceneFile, saveOverOn, copySelected, deleteSelectedKeys, displayName, duplicateSelectedToPlayhead, keyAllOfSelectedObjects, keyChanged, keySelected, lsSet, openLibrary, pasteAtPlayhead, redo, seek, selectAllKeys, selectedCharacters, setAutoKey, setTimelineUiVisible, setWorkspace, showTab, stop, studioSelect, toast, togglePlay, undo, useStore, setMiniMode } from '../state/store';
-import { applyCurveToSelected } from '../state/store';
+import { addRoute, addSceneCamera, addSceneLight, applyCurveToSelected, duplicateObjects, groupObjects } from '../state/store';
 import { PRESETS, toFlat } from '../lib/curve';
 import { Icon } from './Icon';
 import { toggleGuides } from './CameraToolsCards';
@@ -58,6 +58,13 @@ function PaletteInner() {
       { id: 'ws.look', group: 'Workspace', title: 'Go to Look', kbd: 'Ctrl 3', run: () => setWorkspace('look') },
       { id: 'ws.shoot', group: 'Workspace', title: 'Go to Shoot', kbd: 'Ctrl 4', keywords: 'camera shots audio render video export', run: () => setWorkspace('shoot') },
       { id: 'ws.library', group: 'Workspace', title: 'Go to Library', kbd: 'Ctrl 5', run: () => setWorkspace('library') },
+      { id: 'scene.duplicate', group: 'Scene', title: 'Duplicate the selected objects', kbd: 'Ctrl D', keywords: 'copy clone', run: () => sceneIds().length ? duplicateObjects(sceneIds()) : toast('Select objects first', 'info') },
+      { id: 'scene.group', group: 'Scene', title: 'Put the selected objects in a new folder', kbd: 'Ctrl G', keywords: 'group folder parent', run: () => groupObjects(sceneIds()) },
+      { id: 'scene.addSpot', group: 'Scene', title: 'Add a spot light from the view', keywords: 'light lamp add', run: () => addSceneLight('spot') },
+      { id: 'scene.addPoint', group: 'Scene', title: 'Add a point light', keywords: 'light lamp bulb add', run: () => addSceneLight('point') },
+      { id: 'scene.addSun', group: 'Scene', title: 'Add a sun light from the view', keywords: 'light directional moon add', run: () => addSceneLight('sun') },
+      { id: 'scene.addCamera', group: 'Scene', title: 'Add a camera where the view is', keywords: 'camera object add', run: () => addSceneCamera() },
+      { id: 'scene.addRoute', group: 'Scene', title: 'Add a route', keywords: 'path route move along add', run: () => addRoute() },
       { id: 'key.pose', group: 'Animate', title: 'Key the whole pose (selected character)', keywords: 'first key initial key pose character all bones set key', run: () => keyWholePose() },
       { id: 'shoot.guides', group: 'Shoot', title: 'Frame guides on / off', kbd: 'G', keywords: 'thirds centre center safe golden spiral diagonals frame aspect grid overlay', run: () => toggleGuides() },
       { id: 'shoot.render', group: 'Shoot', title: 'Render a video', keywords: 'output export mp4 webm gif videoexport', run: () => showTab('shoot', 'render') },
@@ -206,4 +213,10 @@ function PaletteInner() {
       </div>
     </div>
   );
+}
+
+/** The selected objects that can be copied or grouped (not a route's points or a character's attach points). */
+function sceneIds() {
+  const { studioSelection, nodes } = useStore.getState();
+  return studioSelection.filter((id) => id >= 0 && nodes[id] && nodes[id].type !== 'node' && nodes[id].type !== 'RoutePoint');
 }

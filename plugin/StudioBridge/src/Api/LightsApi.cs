@@ -941,6 +941,31 @@ namespace StudioEX.Bridge.Api
 
         private sealed class LightsSceneData : SceneCustomFunctionController
         {
+            /// <summary>Studio copied objects (its Duplicate / Copy): a copied projector folder or light keeps what Keyframe Studio added to it.</summary>
+            protected override void OnObjectsCopied(ReadOnlyDictionary<int, ObjectCtrlInfo> copiedItems)
+            {
+                foreach (var kv in copiedItems)
+                {
+                    try
+                    {
+                        var orig = SceneApi.FindOci(kv.Key);
+                        if (orig is OCIFolder of && kv.Value is OCIFolder nf && ProjectorOf(of) is KfProjector p)
+                        {
+                            var d = p.Data.Copy();
+                            d.Look = ""; // a copy is the user's own, kept by the next look
+                            Attach(nf, d);
+                        }
+                        if (orig is OCILight ol && kv.Value is OCILight nl && ol.light != null && nl.light != null)
+                        {
+                            if (ol.light.GetComponent<KfLightsChara>() != null) ApplyLightsChara(nl, true);
+                            if (ol.light.GetComponent<KfLightFx>() is KfLightFx fx) SetLightFx(nl, fx.Flare, fx.Beam);
+                            if (ol.light.GetComponent<KfAim>() is KfAim aim) ApplyAim(nl, new AimState { Target = aim.TargetId, Bone = aim.Bone, Speed = aim.Speed });
+                        }
+                    }
+                    catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("A copied light or projector lost its settings: " + e.Message); }
+                }
+            }
+
             protected override void OnSceneSave()
             {
                 var projs = ProjectorFolders().Select(kv => (object)new Dictionary<string, object> { { "id", kv.Key }, { "values", ProjectorOf(kv.Value).Data.Wire() } }).ToList();

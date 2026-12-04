@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Studio;
 using StudioEX.Bridge.Net;
@@ -166,6 +167,17 @@ namespace StudioEX.Bridge.Api
                         { "tears", (int)st.tearsLv },
                         { "blush", st.hohoAkaRate },
                         { "nipples", st.nipStandRate },
+                        { "skinGloss", st.skinTuyaRate },
+                        { "eyebrowsOverHair", (int)c.foregroundEyebrow },
+                        { "eyesOverHair", (int)c.foregroundEyes },
+                    }
+                },
+                { "body", new Dictionary<string, object>
+                    {
+                        { "simple", info.visibleSimple },
+                        { "simpleColor", new List<object> { (double)info.simpleColor.r, (double)info.simpleColor.g, (double)info.simpleColor.b } },
+                        { "son", info.visibleSon },
+                        { "sonLength", (double)info.sonLength },
                     }
                 },
                 { "hands", hands },
@@ -223,6 +235,13 @@ namespace StudioEX.Bridge.Api
                 { "tears", (double)st.tearsLv },
                 { "blush", (double)st.hohoAkaRate },
                 { "nipples", (double)st.nipStandRate },
+                { "skinGloss", (double)st.skinTuyaRate },
+                { "eyebrowsOverHair", (double)c.foregroundEyebrow },
+                { "eyesOverHair", (double)c.foregroundEyes },
+                { "simple", info.visibleSimple },
+                { "simpleColor", new List<object> { (double)info.simpleColor.r, (double)info.simpleColor.g, (double)info.simpleColor.b } },
+                { "son", info.visibleSon },
+                { "sonLength", (double)info.sonLength },
                 { "liquidLevels", Enumerable.Range(0, LiquidParts).Select(i => (object)(double)c.GetSiruFlags((ChaFileDefine.SiruParts)i)).ToList() },
                 { "handLeft", (double)info.handPtn[0] },
                 { "handRight", (double)info.handPtn[1] },
@@ -350,6 +369,23 @@ namespace StudioEX.Bridge.Api
                 if (a.Has("tears")) c.SetTearsLv((byte)Mathf.Clamp(a.GetInt("tears"), 0, 3));
                 if (a.Has("blush")) c.SetHohoAkaRate(Mathf.Clamp01(a.GetFloat("blush")));
                 if (a.Has("nipples")) c.SetNipStand(Mathf.Clamp01(a.GetFloat("nipples")));
+                if (a.Has("skinGloss"))
+                {
+                    cha.fileStatus.skinTuyaRate = Mathf.Clamp01(a.GetFloat("skinGloss"));
+                    cha.ChangeSettingSkinGlossPower();
+                }
+                // over the hair: Studio's three choices (0 as the game is set, then its two others)
+                if (a.Has("eyebrowsOverHair")) c.foregroundEyebrow = (byte)Mathf.Clamp(a.GetInt("eyebrowsOverHair"), 0, 2);
+                if (a.Has("eyesOverHair")) c.foregroundEyes = (byte)Mathf.Clamp(a.GetInt("eyesOverHair"), 0, 2);
+                if (a.Has("simple")) c.SetVisibleSimple(a.GetBool("simple"));
+                var sc = a.GetList("simpleColor");
+                if (sc.Count >= 3)
+                {
+                    float C(int i) => Mathf.Clamp01(Convert.ToSingle(sc[i], CultureInfo.InvariantCulture));
+                    c.SetSimpleColor(new Color(C(0), C(1), C(2), 1f));
+                }
+                if (a.Has("son")) c.SetVisibleSon(a.GetBool("son"));
+                if (a.Has("sonLength")) c.SetSonLength(Mathf.Clamp(a.GetFloat("sonLength"), 0f, 3f));
                 var levels = a.GetList("liquidLevels");
                 for (int i = 0; i < levels.Count && i < LiquidParts; i++) SetLiquid(c, i, Convert.ToInt32(levels[i]));
                 if (a.Has("liquidAll")) for (int i = 0; i < LiquidParts; i++) SetLiquid(c, i, a.GetInt("liquidAll"));

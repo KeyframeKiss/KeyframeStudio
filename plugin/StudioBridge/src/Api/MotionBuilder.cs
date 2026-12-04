@@ -29,6 +29,12 @@ namespace StudioEX.Bridge.Api
     /// </summary>
     internal static partial class TimelineImpl
     {
+        /// <summary>
+        /// How builds are made: raise it whenever a change to the builder changes the keys it makes, so a rebuild doesn't
+        /// take the difference from the old build's keys for the user's own key edits.
+        /// </summary>
+        private const int BuilderVersion = 4;
+
         /// <summary>Each character's clip lengths (block id → seconds) from its last build.</summary>
         private static readonly Dictionary<int, Dictionary<string, object>> LastLengths = new Dictionary<int, Dictionary<string, object>>();
         private static readonly Dictionary<int, Dictionary<string, object>> Seqs = new Dictionary<int, Dictionary<string, object>>();
@@ -481,7 +487,10 @@ namespace StudioEX.Bridge.Api
             {
                 // hand edits to the last build's keys: kept with their blocks, so they survive this rebuild
                 int tweaked = 0;
-                if (prevReadable && prevBlocks.All(b => b.GetString("kind") != "pose" || poseKeys.ContainsKey(b)))
+                // only when the last build was made the way this one is: after an update to the builder its keys differ
+                // from what it would make now, and that difference isn't the user's
+                bool sameBuilder = before != null && before.GetInt("builder", 0) == BuilderVersion;
+                if (sameBuilder && prevReadable && prevBlocks.All(b => b.GetString("kind") != "pose" || poseKeys.ContainsKey(b)))
                 {
                     try { tweaked = CaptureTweaks(ctx, Compute(ctx, prevBlocks), blocks); }
                     catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Motion: reading hand edits failed: " + e.Message); }
@@ -501,6 +510,15 @@ namespace StudioEX.Bridge.Api
                 var parentW2L = parentL2W.inverse;
                 var pos = new Vector3[times.Count];
                 for (int k = 0; k < times.Count; k++) pos[k] = parentW2L.MultiplyPoint3x4(rootM.MultiplyPoint3x4(o.Hips[k] - o.HipsBase));
+                // walking a path: the travel goes along it, and the character turns with it
+                Quaternion[] rootRot = null;
+                var walk = WalkOf(id);
+                if (walk != null)
+                {
+                    var travel = new Vector3[times.Count];
+                    for (int k = 0; k < times.Count; k++) travel[k] = o.Hips[k] - o.HipsBase;
+                    WalkAlong(walk.Value.Key, walk.Value.Value, travel, times, Mathf.Max(1e-4f, Mathf.Abs(rt.lossyScale.x)), rt.parent, out pos, out rootRot);
+                }
 
                 // 7. write it all: one undo step with the sequence
                 Dictionary<string, object> result;
@@ -508,6 +526,7 @@ namespace StudioEX.Bridge.Api
                 try
                 {
                     UndoStack.Push(new SeqUndo(id, before));
+                    seq["builder"] = BuilderVersion;
                     Seqs[id] = seq;
                     UndoStack.Push(animeUndo);
                     UndoStack.Push(new KinematicsUndo(c, kinRestore));
@@ -520,7 +539,7 @@ namespace StudioEX.Bridge.Api
                         edges.Add(nearest(BEnd(b)));
                         if (b.GetFloat("blend") > 0f) edges.Add(nearest(BStart(b) + b.GetFloat("blend")));
                     }
-                    result = WriteMotion(c, times, bones, o.Local, pos, end, edges.Distinct().ToList());
+                    result = WriteMotion(c, times, bones, o.Local, pos, end, edges.Distinct().ToList(), rootRot);
                 }
                 catch
                 {
@@ -623,6 +642,13 @@ namespace StudioEX.Bridge.Api
                 float speed = b.Has("speed") ? Mathf.Clamp(b.GetFloat("speed"), 0.05f, 10f) : 1f;
                 float offset = Mathf.Max(0f, b.Has("offset") ? b.GetFloat("offset") : 0f);
                 float start = BStart(b);
+                // a walk or run blending in from another (feet planted, no start set by hand): it starts where its legs
+                // match the one it comes from, so their steps line up through the blend
+                if (offset < 1e-4f && b.GetBool("feet") && b.GetFloat("blend") > 0f && !b.GetBool("mirror"))
+                {
+                    float synced = InStep(x, blocks, bi, clipTime, len, hash);
+                    if (synced >= 0f) offset = synced;
+                }
                 Func<float, float> u = t => offset + (t - start) * speed; // seconds into the clip
                 clipTime[bi] = u;
                 var frames = new Dictionary<int, PoseFrame>();
@@ -803,13 +829,19 @@ namespace StudioEX.Bridge.Api
                 if (th >= 0 && kn >= 0 && an >= 0 && anc[kn] == th && anc[an] == kn && rel[kn].magnitude + rel[an].magnitude > 1e-4f) legs.Add(new[] { th, kn, an });
             }
             if (legs.Count == 0) return;
+            // each ankle as the clip moves it (before the body travels): a foot that's down slides back under the body
+            // on an on-the-spot walk; one in the air swings forward
+            var clipAt = legs.Select(l => Enumerable.Range(0, n).Select(k => pos(k, l[2])).ToArray()).ToList();
 
             // 1. travel: a walk on the spot (Studio's clips are) moves its feet back along the floor while they're down.
             // The body goes forward instead, so the foot that's down stays where it is: the lower foot, while it's near
             // the floor, carries the body (only across the floor; nothing changes where the feet already hold still)
             {
-                var at = legs.Select(l => Enumerable.Range(0, n).Select(k => pos(k, l[2])).ToArray()).ToList();
-                var lowest = at.Select(a => Enumerable.Range(0, n).Where(k => f[k] > 0f).Select(k => a[k].y).DefaultIfEmpty(0f).Min()).ToList();
+                var at = clipAt;
+                // the ground, as each foot finds it around each moment (a run's feet go lower than a walk's: one height
+                // for the whole sequence would miss the walk's steps)
+                int around = Mathf.Max(1, Mathf.RoundToInt(0.9f * rate));
+                var lowest = at.Select(a => LocalLow(a, f, around)).ToList();
                 float legLen = rel[legs[0][1]].magnitude + rel[legs[0][2]].magnitude;
                 // each frame's travel: the down foot's slide undone; through the air, the last frame's kept (a run)
                 var steps = new Vector3[n];
@@ -821,7 +853,7 @@ namespace StudioEX.Bridge.Api
                     float bestUp = float.MaxValue;
                     for (int j = 0; j < at.Count; j++)
                     {
-                        float up = at[j][k].y - lowest[j];
+                        float up = at[j][k].y - lowest[j][k];
                         if (up < 0.08f * legLen && up < bestUp) { bestUp = up; best = j; }
                     }
                     if (best >= 0)
@@ -831,18 +863,25 @@ namespace StudioEX.Bridge.Api
                     }
                     steps[k] = step;
                 }
-                // smoothed over a fifth of a second, so the body doesn't lurch as one foot hands over to the other (the
+                // smoothed over a third of a second, so the body doesn't lurch as one foot hands over to the other (the
                 // feet are held exactly where they land below, whatever small difference this makes)
-                int half = Mathf.Max(1, Mathf.RoundToInt(0.1f * rate));
+                int half = Mathf.Max(1, Mathf.RoundToInt(0.16f * rate));
                 var moved = Vector3.zero;
                 for (int k = 1; k < n; k++)
                 {
                     if (f[k] > 0f)
                     {
+                        // a bell-shaped average (no kinks in the body's speed: near a straight leg the knee feels every one)
                         var sum = Vector3.zero;
-                        int cnt = 0;
-                        for (int j = Mathf.Max(1, k - half); j <= Mathf.Min(n - 1, k + half); j++) { if (f[j] > 0f) { sum += steps[j]; cnt++; } }
-                        moved += cnt > 0 ? sum / cnt : Vector3.zero;
+                        float wsum = 0f, sig = Mathf.Max(1f, half * 0.6f);
+                        for (int j = Mathf.Max(1, k - 2 * half); j <= Mathf.Min(n - 1, k + 2 * half); j++)
+                        {
+                            if (f[j] <= 0f) continue;
+                            float w = Mathf.Exp(-0.5f * (j - k) * (j - k) / (sig * sig));
+                            sum += steps[j] * w;
+                            wsum += w;
+                        }
+                        moved += wsum > 0f ? sum / wsum : Vector3.zero;
                     }
                     hips[k] += moved;
                 }
@@ -855,9 +894,7 @@ namespace StudioEX.Bridge.Api
                 var ankle = new Vector3[n];
                 for (int k = 0; k < n; k++) ankle[k] = pos(k, an);
                 // on the ground: near the lowest the foot gets, and slow across the floor
-                float low = float.MaxValue;
-                for (int k = 0; k < n; k++) if (f[k] > 0f) low = Mathf.Min(low, ankle[k].y);
-                if (low == float.MaxValue) continue;
+                var low = LocalLow(ankle, f, Mathf.Max(1, Mathf.RoundToInt(0.9f * rate)));
                 var down = new bool[n];
                 for (int k = 0; k < n; k++)
                 {
@@ -866,30 +903,109 @@ namespace StudioEX.Bridge.Api
                     var b = ankle[Mathf.Min(n - 1, k + 1)];
                     float span = (Mathf.Min(n - 1, k + 1) - Mathf.Max(0, k - 1)) / rate;
                     float speed = span > 0 ? new Vector2(b.x - a.x, b.z - a.z).magnitude / span : 0f;
-                    down[k] = ankle[k].y < low + 0.06f * leg && speed < 0.8f * leg;
+                    // in the clip itself: not swinging forward (a run's foot that's down may still slide a little here,
+                    // where the body's travel is smoothed)
+                    var ca = clipAt[legs.IndexOf(l)];
+                    float forward = span > 0 ? (ca[Mathf.Min(n - 1, k + 1)].z - ca[Mathf.Max(0, k - 1)].z) / span : 0f;
+                    down[k] = ankle[k].y < low[k] + 0.06f * leg && (speed < 0.8f * leg || forward < 0.15f * leg);
                 }
-                // each stretch on the ground: held where it lands, eased in and out around it
-                var target = new Vector3?[n];
-                var weight = new float[n];
+                // a flicker of a frame or two inside a step is still the same step
+                int gap = Mathf.Max(1, Mathf.RoundToInt(0.04f * rate));
+                for (int k = 1; k < n; k++)
+                {
+                    if (down[k] || !down[k - 1]) continue;
+                    int j = k;
+                    while (j < n && !down[j] && j - k < gap) j++;
+                    if (j < n && down[j]) for (int q = k; q < j; q++) down[q] = f[q] > 0f;
+                }
+                // a step still on the ground when the motion ends is held to the end (the last frames can't judge speed)
+                for (int k = n - 1; k > 0 && k >= n - 1 - gap; k--)
+                {
+                    if (!down[k - 1]) continue;
+                    for (int q = k; q < n; q++) down[q] = f[q] > 0f && ankle[q].y < low[q] + 0.06f * leg;
+                    break;
+                }
+                // each stretch on the ground: held where it lands. The correction that takes (where it's held minus where
+                // the motion puts it) is carried smoothly through the step in the air to the next landing, where it's
+                // nothing again — so a foot never snaps back as it lifts.
+                var corr = new Vector3[n]; // across the floor only
+                var stances = new List<int[]>();
                 for (int s0 = 0; s0 < n; s0++)
                 {
                     if (!down[s0]) continue;
                     int e0 = s0;
                     while (e0 + 1 < n && down[e0 + 1]) e0++;
-                    if (e0 - s0 + 1 >= 3)
-                    {
-                        // where it touches down: from there it doesn't move until it lifts
-                        var spot = ankle[s0];
-                        for (int k = Mathf.Max(0, s0 - ramp); k <= Mathf.Min(n - 1, e0 + ramp); k++)
-                        {
-                            float w = k < s0 ? 1f - (s0 - k) / (float)(ramp + 1) : k > e0 ? 1f - (k - e0) / (float)(ramp + 1) : 1f;
-                            w = Mathf.SmoothStep(0f, 1f, w) * Mathf.Clamp01(f[k]);
-                            if (w <= weight[k]) continue;
-                            weight[k] = w;
-                            target[k] = new Vector3(spot.x, ankle[k].y, spot.z); // held across the floor; up and down as it was
-                        }
-                    }
+                    if (e0 - s0 + 1 >= 3) stances.Add(new[] { s0, e0 });
                     s0 = e0;
+                }
+                foreach (var st in stances)
+                {
+                    var spot = ankle[st[0]];
+                    for (int k = st[0]; k <= st[1]; k++) corr[k] = new Vector3(spot.x - ankle[k].x, 0f, spot.z - ankle[k].z);
+                }
+                // through the air: from what it was as the foot lifted to nothing as it lands, leaving and arriving at
+                // the speed the correction had on the ground (a smooth curve, no kink where the step changes)
+                for (int i = 0; i < stances.Count; i++)
+                {
+                    int a = stances[i][1];
+                    bool next = i + 1 < stances.Count;
+                    int b = next ? stances[i + 1][0] : Mathf.Min(n - 1, a + Mathf.Max(ramp * 4, Mathf.RoundToInt(0.35f * rate)));
+                    if (b - a < 2) continue;
+                    var p0 = corr[a];
+                    var p1 = next ? corr[b] : Vector3.zero;
+                    float N = b - a;
+                    // per-frame speeds at each end, kept modest so a long step doesn't swing wide
+                    var v0 = a > 0 && down[a - 1] ? corr[a] - corr[a - 1] : Vector3.zero;
+                    var v1 = next && b + 1 < n && down[b + 1] ? corr[b + 1] - corr[b] : Vector3.zero;
+                    float cap = (p1 - p0).magnitude / N * 3f + 1e-4f;
+                    v0 = Vector3.ClampMagnitude(v0, cap);
+                    v1 = Vector3.ClampMagnitude(v1, cap);
+                    for (int k = a + 1; k < b; k++)
+                    {
+                        float t = (k - a) / N, t2 = t * t, t3 = t2 * t;
+                        corr[k] = (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * N * v0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * N * v1;
+                    }
+                    if (!next) for (int k = Mathf.Max(b, a + 1); k < n; k++) corr[k] = Vector3.zero;
+                }
+                // and, in the air, lightly smoothed, so nothing in it changes from one frame to the next by a jolt
+                {
+                    int r = Mathf.Max(1, Mathf.RoundToInt(0.03f * rate));
+                    var sm = new Vector3[n];
+                    for (int k = 0; k < n; k++)
+                    {
+                        var sum = Vector3.zero;
+                        float wsum = 0f;
+                        for (int j = Mathf.Max(0, k - 2 * r); j <= Mathf.Min(n - 1, k + 2 * r); j++)
+                        {
+                            float w = Mathf.Exp(-0.5f * (j - k) * (j - k) / (float)(r * r));
+                            sum += corr[j] * w;
+                            wsum += w;
+                        }
+                        sm[k] = sum / wsum;
+                    }
+                    // a foot that's down stays exactly where it's held
+                    for (int k = 0; k < n; k++) if (!down[k]) corr[k] = sm[k];
+                }
+                var target = new Vector3?[n];
+                var weight = new float[n];
+                for (int k = 0; k < n; k++)
+                {
+                    float w = Mathf.Clamp01(f[k]);
+                    if (w <= 0f || corr[k].sqrMagnitude < 1e-10f) continue;
+                    weight[k] = w;
+                    target[k] = ankle[k] + corr[k]; // up and down as the motion has it
+                }
+                // which way this knee bends, in the character's own space: the way the clip bends it most of the time
+                var kneeFront = Vector3.forward;
+                {
+                    float sum = 0f;
+                    for (int k = 0; k < n; k++)
+                    {
+                        var h = pos(k, th);
+                        var ax = (ankle[k] - h).normalized;
+                        sum += Vector3.Dot(Vector3.ProjectOnPlane(pos(k, kn) - h, ax), Vector3.forward);
+                    }
+                    if (sum < 0f) kneeFront = -Vector3.forward;
                 }
                 // the leg reaches for it: thigh and knee turned, the foot's own angle kept
                 for (int k = 0; k < n; k++)
@@ -901,12 +1017,22 @@ namespace StudioEX.Bridge.Api
                     var goal = Vector3.Lerp(want0, target[k].Value, weight[k]);
                     if ((goal - want0).sqrMagnitude < 1e-10f) continue;
                     var to = goal - hip;
-                    float d = Mathf.Clamp(to.magnitude, Mathf.Abs(la - lb) + 1e-4f, leg - 1e-4f);
+                    // never pulled straighter than the clip has it: past that, near full stretch the leg eases off (the
+                    // foot gives a few millimetres) rather than locking, where the knee has no way left to bend and can
+                    // flip. Where the clip itself straightens the leg (a heel landing), it's as straight as the clip.
+                    float reach = to.magnitude, soft = 0.95f * leg, hard = 0.99f * leg;
+                    float clipReach = (want0 - hip).magnitude;
+                    float eased = reach > soft ? soft + (hard - soft) * (1f - Mathf.Exp(-(reach - soft) / (hard - soft))) : reach;
+                    float d = Mathf.Clamp(Mathf.Max(eased, Mathf.Min(reach, clipReach)), Mathf.Abs(la - lb) + 1e-4f, leg - 1e-4f);
                     var u = to.normalized;
-                    // the knee stays on the side it bends to now
+                    // the knee bends to the front: as the clip bends it while it clearly does, the body's front as the
+                    // leg straightens (so it can't swing round backwards)
+                    var front = Vector3.ProjectOnPlane(kneeFront, u);
                     var side0 = Vector3.ProjectOnPlane(knee - hip, u);
-                    if (side0.sqrMagnitude < 1e-10f) side0 = Vector3.ProjectOnPlane(want[k][th] * Vector3.forward, u);
-                    var perp = side0.normalized;
+                    float bent = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.03f, 0.12f, side0.magnitude / la));
+                    if (Vector3.Dot(side0, front) < 0f) bent = 0f;
+                    var perp = front.sqrMagnitude > 1e-8f ? Vector3.Slerp(front.normalized, side0.sqrMagnitude > 1e-10f ? side0.normalized : front.normalized, bent) : side0.normalized;
+                    if (perp.sqrMagnitude < 1e-8f) perp = Vector3.ProjectOnPlane(want[k][th] * Vector3.forward, u).normalized;
                     float ca = Mathf.Clamp((la * la + d * d - lb * lb) / (2f * la * d), -1f, 1f);
                     var newKnee = hip + u * (la * ca) + perp * (la * Mathf.Sqrt(Mathf.Max(0f, 1f - ca * ca)));
                     var newAnkle = hip + u * d;
@@ -921,6 +1047,67 @@ namespace StudioEX.Bridge.Api
                     want[k][an] = footRot;
                 }
             }
+        }
+
+        /// <summary>
+        /// Where in a clip to start so its legs match the block it blends in from (the one playing as it starts, a clip
+        /// with feet planted): the clip's moment whose thighs and knees are closest to that block's at the blend's start.
+        /// -1 when there's nothing to match. Leaves the animator on this block's clip.
+        /// </summary>
+        private static float InStep(BuildCtx x, List<Dictionary<string, object>> blocks, int bi, Dictionary<int, Func<float, float>> clipTime, float len, int hash)
+        {
+            var b = blocks[bi];
+            float start = BStart(b);
+            int pi = -1;
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                if (i == bi || blocks[i].GetString("kind") != "clip" || !blocks[i].GetBool("feet") || blocks[i].GetBool("mirror") || !clipTime.ContainsKey(i)) continue;
+                // the one playing as it starts (a blend reaches back over the block before's end)
+                if (BStart(blocks[i]) < start - 1e-4f && BEnd(blocks[i]) >= start - 1e-3f && (pi < 0 || BStart(blocks[i]) > BStart(blocks[pi]))) pi = i;
+            }
+            if (pi < 0 || len < 0.2f) return -1f;
+            var c = x.C;
+            var animator = c.charAnimeCtrl.animator;
+            var legs = new[] { "cf_j_thigh00_L", "cf_j_thigh00_R", "cf_j_leg01_L", "cf_j_leg01_R" }
+                .Select(n => x.Bones.FindIndex(bn => bn.guideObject.transformTarget.name == n)).Where(i => i >= 0).ToArray();
+            if (legs.Length < 4) return -1f;
+            // the block it comes from, as the blend starts
+            var pc = blocks[pi].GetObject("clip");
+            c.LoadAnime(pc.GetInt("group"), pc.GetInt("category"), pc.GetInt("no"));
+            var pst = animator.GetCurrentAnimatorStateInfo(0);
+            float plen = ClipLength(animator, pst);
+            animator.Play(pst.shortNameHash, 0, plen > 1e-4f ? clipTime[pi](start) / plen : 0f);
+            animator.Update(0f);
+            var from = x.WantNow();
+            // this clip: the closest of 48 moments through it
+            var cl = b.GetObject("clip");
+            c.LoadAnime(cl.GetInt("group"), cl.GetInt("category"), cl.GetInt("no"));
+            float best = -1f, bestErr = float.MaxValue;
+            const int N = 48;
+            for (int j = 0; j < N; j++)
+            {
+                animator.Play(hash, 0, j / (float)N);
+                animator.Update(0f);
+                var w = x.WantNow();
+                float err = 0f;
+                foreach (int i in legs) err += Quaternion.Angle(w[i], from[i]);
+                if (err < bestErr) { bestErr = err; best = j / (float)N * len; }
+            }
+            return best;
+        }
+
+        /// <summary>A foot's lowest height within `around` frames of each frame (among frames that plant feet).</summary>
+        private static float[] LocalLow(Vector3[] a, float[] f, int around)
+        {
+            int n = a.Length;
+            var low = new float[n];
+            for (int k = 0; k < n; k++)
+            {
+                float m = float.MaxValue;
+                for (int j = Mathf.Max(0, k - around); j <= Mathf.Min(n - 1, k + around); j++) if (f[j] > 0f && a[j].y < m) m = a[j].y;
+                low[k] = m == float.MaxValue ? a[k].y : m;
+            }
+            return low;
         }
 
         /// <summary>
@@ -1129,7 +1316,7 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>The build's keys: the held clip, every bone's rotation, the root's position; all in the Motion folder.</summary>
-        private static Dictionary<string, object> WriteMotion(OCIChar c, List<float> times, List<OCIChar.BoneInfo> bones, Quaternion[][] local, Vector3[] pos, float end, List<int> edges)
+        private static Dictionary<string, object> WriteMotion(OCIChar c, List<float> times, List<OCIChar.BoneInfo> bones, Quaternion[][] local, Vector3[] pos, float end, List<int> edges, Quaternion[] rootRot = null)
         {
             var rotModel = Models.FirstOrDefault(m => m.owner == "Timeline" && m.id == "guideObjectRot") ?? throw new BridgeException("Timeline's rotation track type wasn't found");
             var posModel = Models.FirstOrDefault(m => m.owner == "Timeline" && m.id == "guideObjectPos") ?? throw new BridgeException("Timeline's position track type wasn't found");
@@ -1185,6 +1372,20 @@ namespace StudioEX.Bridge.Api
                 var keep = g.changeAmount.pos;
                 write(g, posModel, ks, k => g.changeAmount.pos = pos[k]);
                 g.changeAmount.pos = keep;
+                // its heading (walking a path); otherwise whatever it had stays
+                if (rootRot != null)
+                {
+                    var rks = Simplify(edges, 0, n - 1, (k, x, y, f) => Quaternion.Angle(Quaternion.SlerpUnclamped(rootRot[x], rootRot[y], f), rootRot[k]), 0.4f, times);
+                    var keepR = g.changeAmount.rot;
+                    write(g, rotModel, rks, k => g.changeAmount.rot = rootRot[k].eulerAngles);
+                    g.changeAmount.rot = keepR;
+                }
+                else if (Interpolables.TryGetValue(new Interpolable(c, g, rotModel).GetHashCode(), out var oldRot) && FolderNameOf(oldRot) == MotionFolderName(c))
+                {
+                    // no longer walking a path: the heading keys it made go
+                    History.Record(new[] { oldRot });
+                    M_removeInterpolable.Invoke(Ready, new object[] { oldRot });
+                }
             }
 
             // all of it in the character's Motion folder

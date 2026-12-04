@@ -36,6 +36,12 @@ export const SHORTCUTS: [string, string][] = [
   ['Ctrl + wheel', 'Zoom time'],
   ['Shift + wheel, middle drag', 'Pan time'],
   ['Outliner ↑↓←→', 'Select / collapse / expand (Shift = whole branch)'],
+  ['Ctrl D in the scene list', 'Duplicate the selected objects (in the same place, selected)'],
+  ['Ctrl G in the scene list', 'Put the selected objects in a new folder'],
+  ['H in the scene list', 'Hide / show the selected objects'],
+  ['Ctrl / Shift click a block', 'Motion builder: pick several blocks (Shift: a run of them) to change together'],
+  ['Ctrl A in the Motion builder', 'Pick every block on the lane'],
+  ['Map: double-click / Delete', 'Paths: add a point after the picked one / remove the picked one'],
   ['Right-click', 'Context menu (keys, tracks, folders, objects, looks)'],
 ];
 
@@ -46,5 +52,6 @@ export const SHORTCUT_GROUPS: [string, string[]][] = [
   ['Keying', ['K  or  I', 'Shift K', 'Shift Enter', 'R', 'Ctrl K in Studio']],
   ['Editing keys', ['Del / Backspace', 'Ctrl C / Ctrl V', 'Ctrl D', 'Ctrl A', '1 – 5', 'Ctrl G', 'Drag key', 'Graph: drag key ↕', 'Double-click row/curve']],
   ['Timeline view', ['F / Shift F', '+ / −', 'Ctrl + wheel', 'Shift + wheel, middle drag', 'Tab']],
-  ['Scene and characters', ['M', 'F2', 'Outliner ↑↓←→']],
+  ['Scene and characters', ['M', 'F2', 'Outliner ↑↓←→', 'Ctrl D in the scene list', 'Ctrl G in the scene list', 'H in the scene list']],
+  ['Motion builder and paths', ['Ctrl / Shift click a block', 'Ctrl A in the Motion builder', 'Map: double-click / Delete']],
 ];

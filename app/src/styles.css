@@ -1765,6 +1765,13 @@ button.toggle:focus-visible {
   cursor: pointer;
   color: var(--text-1);
 }
+button.menu-item {
+  width: 100%;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+}
 .menu-item:hover {
   background: var(--bg-4);
   color: var(--text-0);
@@ -8847,6 +8854,10 @@ a.btn {
   font-weight: 700;
   color: var(--text-2);
 }
+.cam-menu-h .cam-add {
+  float: right;
+  margin-top: -3px;
+}
 .cam-menu-moves > summary {
   cursor: pointer;
   font-size: 11px;
@@ -13662,4 +13673,174 @@ button.audio-file-row {
 .atm-follow .input {
   min-width: 0;
   flex: 1;
+}
+
+/* Settings › Studio window: Studio's camera settings under the window ones */
+.sw-sub {
+  margin: 18px 0 8px;
+  font-size: 13px;
+}
+.sw-num {
+  width: min(260px, 50%);
+}
+
+/* Animate › Routes: the map from above */
+.route-map-wrap {
+  display: grid;
+  gap: 6px;
+}
+.route-map {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 760 / 420;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+.route-map:focus-visible {
+  border-color: var(--accent);
+}
+.route-ground {
+  fill: var(--bg-1);
+}
+.route-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+.route-axis {
+  stroke: var(--text-3);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.route-other {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  opacity: 0.6;
+}
+.route-path {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.route-char circle {
+  fill: var(--bg-4);
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+}
+.route-char text,
+.route-pt text {
+  font-size: 10px;
+  text-anchor: middle;
+  fill: var(--text-1);
+  pointer-events: none;
+}
+.route-cam path {
+  fill: var(--text-2);
+  opacity: 0.8;
+}
+.route-pt {
+  cursor: move;
+}
+.route-pt circle {
+  fill: var(--bg-3);
+  stroke: var(--text-1);
+  stroke-width: 1.5;
+}
+.route-pt.on circle {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.route-pt.on text {
+  fill: var(--accent-ink, #111);
+  font-weight: 700;
+}
+.route-map-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.route-xyz {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.route-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.route-traveller {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.route-points-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.route-points-label {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.route-points-bar > .pj-seg {
+  margin: 0;
+}
+.route-points-tools {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.route-legacy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.path-rider {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  display: grid;
+  gap: 2px;
+}
+.path-rider-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.path-rider-head > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.path-rider-head > .pj-seg {
+  margin: 0;
+}
+.path-rider-tools {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.path-walk-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }

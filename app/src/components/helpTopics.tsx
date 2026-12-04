@@ -305,8 +305,12 @@ export const TOPICS: Topic[] = [
             <b>Duplicate</b> and <b>Remove</b>.
           </li>
           <li>
+            Several at once: <K>Ctrl</K>+click adds a block, <K>Shift</K>+click picks a run of them, <b>Select all</b> (<K>Ctrl A</K>) the
+            whole lane. Then Feet planted, Mirror, speed, the blend, clearing key edits and Remove go to all of them, as one undo step.
+          </li>
+          <li>
             <b>Feet planted</b> keeps a foot still while it's on the ground. Studio's walks and runs are on the spot, so with it on the
-            character really walks across the floor.
+            character really walks across the floor. A walk or run blending in from another starts in step with it.
           </li>
         </ol>
         <ul>
@@ -325,6 +329,46 @@ export const TOPICS: Topic[] = [
             (<K>Shift</K>: ten).
           </li>
           <li>To have the motion happen somewhere else, move the character in Studio and press <b>Place here</b>.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'routes',
+    group: 'Animate',
+    title: 'Paths (and Studio’s routes)',
+    summary: 'Smooth paths things follow on the timeline; a character walking one with the Motion builder; Studio’s own routes.',
+    where: { label: 'Animate › Paths', ws: 'animate', tab: 'routes' },
+    body: (
+      <>
+        <p>
+          A path is a smooth curve through a few points. What you put on it follows it <b>on the timeline</b>, so scrubbing, playing and
+          renders always match — a car down a street, a bird circling, a camera on a dolly, a character walking somewhere.
+        </p>
+        <ul>
+          <li>
+            <b>A path</b> (Add) starts one ahead of the selected character (or where the camera looks). <b>The map</b> shows it from above with
+            the characters and the camera: drag a point, double-click empty ground to add one, <K>Delete</K> removes the picked one; the{' '}
+            <b>Points</b> row picks one, <b>+ Add a point</b> and <b>Remove point</b>. The curve goes smoothly through every point, so a few
+            are enough. <b>Loops round</b> closes it; its line shows in Studio's view (never in renders).
+          </li>
+          <li>
+            <b>On this path</b>: select something and <b>Put the selected on it</b>. It <b>glides</b> along: from a time (<b>Playhead</b>
+            sets it), taking as long as you set, with an easing; it <b>faces the way it goes</b>, turning gradually (<b>Turns over</b> sets
+            how lazily), and <b>Its front</b> fixes an item modelled facing sideways. <b>Backwards along it</b> goes from the last point.
+          </li>
+          <li>
+            A character can <b>walk</b> it instead: give them a walk in the <b>Motion builder</b> (with Feet planted), then pick{' '}
+            <b>Walks</b>. Their walk carries them along the path at its own pace, turning gradually into the curves.
+          </li>
+          <li>
+            What's on a path keeps its keys in a <b>Path:</b> folder (a walk in its Motion folder), and the path owns that object's position
+            and heading tracks. Moving the path's points moves the keys. Every change is one <K>Ctrl Z</K>.
+          </li>
+          <li>
+            <b>Studio's routes</b> (older scenes) are listed below the paths: they run on their own clock, not the timeline. <b>Make a path
+            from it</b> turns one into a path.
+          </li>
         </ul>
       </>
     ),
@@ -525,6 +569,10 @@ export const TOPICS: Topic[] = [
         <li><b>Choose an outfit…</b> puts a saved outfit on.</li>
         <li>Accessories: show or hide each one or a whole area, or show one alone.</li>
         <li>Hold <b>No accessories</b> or <b>No clothes</b> to check for clipping.</li>
+        <li>
+          <b>Skin and display</b>: skin gloss; eyebrows and eyes drawn behind the bangs or over them (or as the game is set); the male
+          part and its length; for male characters, the whole body in one colour.
+        </li>
       </ul>
     ),
   },
@@ -817,6 +865,10 @@ export const TOPICS: Topic[] = [
             toon edge.
           </li>
           <li>
+            <b>A light</b> (Add): one of Studio's own spot, point or sun lights, placed from the view: frame the shot as you want it lit, then
+            add. A spot or sun shines from where the camera is; a point light goes a little above what it looks at.
+          </li>
+          <li>
             <b>Lighting rigs</b>: select a character and apply a rig, or <b>Make your own</b>: add spot, point or sun lights, aim them at the head
             or chest, place them around the character (drag them in the diagrams, or set each light's <b>Around</b>, <b>Distance</b> and{' '}
             <b>Height</b> under <b>Where it is</b>), then <b>Save as a rig</b>. A saved rig fits any character.{' '}
@@ -883,6 +935,10 @@ export const TOPICS: Topic[] = [
           <li>Click the marker at a cut to glide, dip or dissolve into the next shot.</li>
           <li>
             <b>Camera moves</b> at the playhead: orbit, dolly, zoom, pan, crane or truck, with a direction, amount and length.
+          </li>
+          <li>
+            <b>Scene cameras</b> (on the right): <b>+ Camera here</b> adds one of Studio's cameras where the view is; click one to look through
+            it.
           </li>
           <li><b>Frame guides</b> (<K>G</K>): thirds, centre, safe areas and more. Never in renders.</li>
           <li>
@@ -1013,7 +1069,7 @@ export const TOPICS: Topic[] = [
     id: 'scene-list',
     group: 'Scene & library',
     title: 'The scene list',
-    summary: 'Select, hide, rename, reorder and parent the objects in the scene.',
+    summary: 'Select, hide, rename, reorder, duplicate and group the objects in the scene; add lights, cameras, folders and routes.',
     body: (
       <>
         <ul>
@@ -1021,7 +1077,19 @@ export const TOPICS: Topic[] = [
             Click to select, <K>Ctrl</K>+click to add, <K>Shift</K>+click for a range, or <b>drag across rows</b> to select them. Click below the
             rows to let go of the selection.
           </li>
-          <li>Right-click for the menu. On a selected row it works on the whole selection: hide, rename (numbered), delete and more.</li>
+          <li>Right-click for the menu. On a selected row it works on the whole selection: hide, rename (numbered), duplicate, put in a new folder, delete and more.</li>
+          <li>
+            <b>Duplicate</b> (<K>Ctrl D</K>) makes Studio's copy in the same place, with what's inside, and selects it; projectors, fog banks,
+            smoke and an item's sculpting come along. <b>Put in a new folder</b> (<K>Ctrl G</K>) groups the selection where the first of it was.
+          </li>
+          <li>
+            <b>+</b> adds one of Studio's lights (a spot or sun shines from where the camera is, a point light sits above what it looks at), a
+            camera where the view is, an empty folder or a <b>route</b>.
+          </li>
+          <li>
+            <b>Routes</b>: Studio's own paths, which run on their own clock. <b>Animate › Paths</b> has smooth paths that follow the timeline
+            instead, and can make one from a route.
+          </li>
           <li>
             <b>Reorder</b>: drag a row by its grip (⋮⋮, on the right when you hover). Drop it between rows to move it, or on the middle of a folder
             or item to put it inside. <K>Alt ↑</K> <K>Alt ↓</K> move the selection up or down. The order is saved with the scene; <K>Ctrl Z</K>{' '}
@@ -1029,11 +1097,11 @@ export const TOPICS: Topic[] = [
           </li>
           <li>
             Keys: <K>↑</K> <K>↓</K> select, <K>←</K> <K>→</K> fold and unfold (<K>Shift</K>: the whole branch), <K>H</K> hide, <K>F2</K> rename,{' '}
-            <K>Del</K> delete, <K>Esc</K> deselect.
+            <K>Ctrl D</K> duplicate, <K>Ctrl G</K> group, <K>Del</K> delete, <K>Esc</K> deselect.
           </li>
           <li>The funnel filters by type or shows animated objects only. The target button follows what you select in Studio.</li>
         </ul>
-        <p>Deleting objects can't be undone (projectors can), so the app asks first.</p>
+        <p>Duplicating, grouping and adding are one <K>Ctrl Z</K> each. Deleting objects can't be undone (projectors can), so the app asks first.</p>
       </>
     ),
   },
@@ -1143,7 +1211,8 @@ export const TOPICS: Topic[] = [
           with a reset button. Saved instantly.
         </li>
         <li>
-          <b>Studio window</b>: hide Studio's menus and panels for a clean picture. Everything comes back when Keyframe Studio closes.
+          <b>Studio window</b>: hide Studio's menus and panels for a clean picture. Everything comes back when Keyframe Studio closes. Below
+          it, <b>Studio's camera</b>: how fast Studio's view moves and turns, and how thick routes are drawn.
         </li>
         <li>
           <b>Translations</b>: translate Japanese names with Google, DeepL or a local model, review them, or type your own. Your edits are never

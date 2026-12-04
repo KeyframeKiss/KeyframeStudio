@@ -364,7 +364,7 @@ namespace StudioEX.Bridge.Api
         /// Replace a guide object track's keys over [times[from], times[to]] with keys at the given samples (its track
         /// is made if needed). set(k) puts sample k's value on the guide object so the track reads it in its own type.
         /// </summary>
-        internal static int WriteGuideKeys(OCIChar c, GuideObject g, Timeline.InterpolableModel model, List<int> keys, List<float> times, int from, int to, bool keepEasingAfter, Action<int> set)
+        internal static int WriteGuideKeys(ObjectCtrlInfo c, GuideObject g, Timeline.InterpolableModel model, List<int> keys, List<float> times, int from, int to, bool keepEasingAfter, Action<int> set)
         {
             var ip = new Interpolable(c, g, model);
             if (Interpolables.TryGetValue(ip.GetHashCode(), out var already))
