@@ -9,8 +9,13 @@ export default async function (t) {
 
   const scenes = await ok('scene.list');
   check('scene.list', scenes.length > 0, `${scenes.length} scenes`);
+  const heard = t.studio.events.length;
   const { scene, chara, items, light } = await t.loadSample();
   check('sample scene loaded', scene.nodes.length > 0, `${scene.nodes.length} nodes`);
+  // the app holds its input while a scene opens: the bridge says when it starts and when it's in
+  const busy = t.studio.events.slice(heard).filter((e) => e.event === 'scene.busy').map((e) => e.data);
+  check('a load says it started, with the scene name', busy[0]?.busy === true && busy[0]?.name === 'sample_00', JSON.stringify(busy));
+  check('and that it finished', busy.length >= 2 && busy[busy.length - 1].busy === false && (await ok('scene.busy')).busy === false, JSON.stringify(busy));
   check('character type normalized to Char', !!chara);
   const sel = await ok('scene.get');
   check('scene.select', sel.selected.includes(chara.id), JSON.stringify(sel.selected));

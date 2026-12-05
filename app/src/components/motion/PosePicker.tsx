@@ -15,7 +15,7 @@ export interface PoseItem {
 const canThumb = !!window.studioEx?.isElectron;
 
 /** Pick a pose from the pose library (the Motion builder, the pose editor's Mix). `verb`: what a click does ("add", "mix it in"). */
-export function PosePicker({ title, onPick, onClose, verb = 'add' }: { title: string; onPick: (p: PoseItem) => void; onClose: () => void; verb?: string }) {
+export function PosePicker({ title, onPick, onClose }: { title: string; onPick: (p: PoseItem) => void; onClose: () => void; verb?: string }) {
   const [poses, setPoses] = useState<PoseItem[] | null>(null);
   const [q, setQ] = useState('');
   useEffect(() => {
@@ -43,11 +43,11 @@ export function PosePicker({ title, onPick, onClose, verb = 'add' }: { title: st
         </div>
         <div className="mo-pose-grid">
           {!poses && <div className="empty">Loading poses…</div>}
-          {poses && !list.length && <div className="empty">{poses.length ? `No poses match “${q}”.` : 'The pose library is empty — save poses in Character › Poses library first.'}</div>}
+          {poses && !list.length && <div className="empty">{poses.length ? 'No matches' : 'No saved poses yet'}</div>}
           {list.map((p) => {
             const img = canThumb ? (p.thumb ?? (p.png ? p.path : null)) : null;
             return (
-              <div {...pressable} key={p.path} className="mo-pose" onClick={() => onPick(p)} title={`${p.name}${p.nameEn ? `\n${p.nameEn}` : ''}\nClick to ${verb}`}>
+              <div {...pressable} key={p.path} className="mo-pose" onClick={() => onPick(p)} title={`${p.name}${p.nameEn ? `\n${p.nameEn}` : ''}`}>
                 {img ? <img src={`sximg://thumb/?p=${encodeURIComponent(img)}`} loading="lazy" alt="" /> : <span className="mo-pose-ph" />}
                 <span className="name">{displayName(p)}</span>
               </div>

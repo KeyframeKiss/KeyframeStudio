@@ -74,7 +74,7 @@ export function SculptSelect({
       <div className="sculpt-group">
         <h4>
           Pick
-          <Help text="In Studio's view: click a point (or a face) to pick it, Shift adds, Ctrl takes away; drag on the character or Shift-drag anywhere for a box (only the side facing you). = and − grow and shrink the pick. Picked faces are tinted; their points are what moves." />
+          <Help text="Click or drag in Studio's view · Shift adds · Ctrl removes." />
           <span className="sculpt-chip">{what}</span>
         </h4>
         <div className="seg sculpt-pick-kind" role="group" aria-label="Pick">
@@ -102,14 +102,11 @@ export function SculptSelect({
             Shrink
           </button>
         </div>
-        <NumRow label="Soft" help="A move spreads out around the pick this far, fading by the falloff below." value={soft} min={0} max={0.3} step={0.005} digits={3} limit={[0, 0.5]} onChange={onSoft} />
+        <NumRow label="Soft" help="How far a move spreads around the pick." value={soft} min={0} max={0.3} step={0.005} digits={3} limit={[0, 0.5]} onChange={onSoft} />
       </div>
 
       <div className="sculpt-group">
-        <h4>
-          Move the pick
-          <Help text="Drag a number (or type one) to move, turn or scale the pick, each drag one undo step. In Studio's view the arrows move along X / Y / Z, the square moves freely. Moves go into the active layer, mirrored when Mirror is on; masked points stay put." />
-        </h4>
+        <h4>Move the pick</h4>
         {[
           { label: 'Move', vals: move, setVals: setMove, step: 0.001, digits: 3, args: (v: number[]) => ({ move: v }) },
           { label: 'Turn', vals: turn, setVals: setTurn, step: 0.5, digits: 1, args: (v: number[]) => ({ turn: { axis: Math.max(0, v.findIndex((x) => x !== 0)), angle: v.find((x) => x !== 0) ?? 0 } }) },
@@ -166,7 +163,7 @@ export function SculptSelect({
             className="btn small solid"
             disabled={none}
             onClick={() => bridge.request('shape.faces', { id, op: 'hide' }).catch(fail)}
-            title={faces ? 'Hide the picked faces (saved; Show all faces brings them back)' : 'Hide the faces wholly inside the pick (saved; Show all faces brings them back)'}
+            title={faces ? 'Hide the picked faces' : 'Hide faces inside the pick'}
           >
             Hide faces
           </button>

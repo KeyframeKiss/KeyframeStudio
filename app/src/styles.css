@@ -565,6 +565,23 @@ html.compact .btn {
 .items-side .page-title {
   margin: 0 8px 0 0;
 }
+/* the bar's actions stay at the right end, also when the bar wraps */
+.page-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+/* a plain on/off in a bar: switch + short label */
+.tb-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
 .lib-nav {
   padding: 10px 8px;
   gap: 2px;
@@ -613,6 +630,39 @@ html.compact .btn {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+/* what a look applies (and saves), apart from the search on the left */
+.look-apply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.look-apply-label {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.look-apply-strength {
+  width: 180px;
+}
+.look-search {
+  flex: 0 1 220px;
+  min-width: 120px;
+}
+.look-parts-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 118px;
+  justify-content: space-between;
+}
+.look-parts-check {
+  width: 14px;
+  display: inline-flex;
+}
+.look-parts-all {
+  display: flex;
+  gap: 4px;
+  padding: 2px 6px 4px;
 }
 .look-grid {
   display: grid;
@@ -679,11 +729,27 @@ html.compact .btn {
   color: var(--text-3);
 }
 .pose-card > .name {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
   padding: 6px 8px 2px;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--text-0);
+}
+.pose-card > .name:last-child {
+  padding-bottom: 6px;
+}
+.pose-card > .name > .name-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pose-card > .name > .sex {
+  flex: none;
+  color: var(--text-3);
+  font-size: 10px;
 }
 .pose-card > .sub {
   padding: 0 8px 6px;
@@ -1832,6 +1898,12 @@ button.menu-item {
   border-bottom: 1px solid var(--line-soft);
   color: var(--text-1);
 }
+/* the keys stay on one line; the description wraps instead */
+.shortcut-grid .kbd {
+  flex-shrink: 0;
+  align-self: flex-start;
+  white-space: nowrap;
+}
 
 .disconnected {
   position: absolute;
@@ -2125,7 +2197,7 @@ button.menu-item {
 }
 .preview-bar select.input {
   width: auto;
-  min-width: 78px;
+  min-width: 80px;
 }
 
 /* ---------- Face Studio ---------- */
@@ -2144,7 +2216,9 @@ button.menu-item {
   gap: 8px;
 }
 .face-image {
-  flex: 1;
+  /* hugs the square close-up; shrinks (never grows) to leave room for the controls under it */
+  flex: 0 1 auto;
+  aspect-ratio: 1;
   min-height: 0;
   display: flex;
   align-items: center;
@@ -2163,9 +2237,23 @@ button.menu-item {
 }
 .face-view-bar {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.face-view-row {
+  display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 6px;
+}
+.face-view-row > .face-angles {
+  flex: 1;
+}
+.face-view-row > .face-angles button {
+  flex: 1;
+}
+.face-view-row.halves > .btn {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .face-zoom {
   display: flex;
@@ -2861,13 +2949,9 @@ button.menu-item {
   gap: 8px;
   margin-top: 6px;
 }
-.diag-h {
-  margin: 18px 0 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.diag-cards {
+  display: grid;
+  gap: 14px;
 }
 .diag-features {
   display: grid;
@@ -3251,7 +3335,7 @@ button.menu-item {
   width: auto;
   max-width: 100%;
   object-fit: contain;
-  margin: 0 0 14px -6px;
+  margin: 0 0 0 -6px;
   user-select: none;
 }
 
@@ -3789,6 +3873,23 @@ select.input {
 .transport > * {
   flex-shrink: 0;
 }
+/* ...but the search box and the track count give way first, so the row fits without a scrollbar */
+.sheet-toolbar > .track-search {
+  flex: 0 1 190px;
+  min-width: 96px;
+}
+.sheet-toolbar > .track-search .input {
+  width: 100%;
+  min-width: 0;
+}
+.sheet-toolbar > .sheet-count {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+}
 .kv .seg,
 .cleanup-row .seg {
   flex-wrap: wrap;
@@ -4198,6 +4299,31 @@ html.frameless .tooltip {
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
+}
+/* section headings here read like the other Character pages' card titles, not inspector caps */
+.outfit-col .section h3 {
+  font-size: 12.5px;
+  color: var(--text-0);
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* a piece of clothing: its name, then its state switch at the right edge so every switch lines up */
+.cloth-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cloth-value > span,
+.kv > label.cloth-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cloth-value > .seg {
+  flex-shrink: 0;
 }
 
 /* ---------- Animate › Face ---------- */
@@ -5479,6 +5605,11 @@ html.frameless .tooltip {
 .fx-slider .me-num {
   width: 64px;
 }
+/* the slider fills its column (track grows, number stays right) */
+.fx-slider > .rangenum,
+.sw-num > .rangenum {
+  flex: 1;
+}
 .fx-tools .btn.icon {
   width: 24px;
   height: 24px;
@@ -5850,6 +5981,10 @@ html.frameless .tooltip {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+/* the page's gap already spaces the title from what follows */
+.pg-inner > .page-title {
+  margin-bottom: 0;
 }
 .pg-section {
   display: flex;
@@ -6453,16 +6588,19 @@ html.frameless .tooltip {
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  /* rows run edge to edge, like the Animations navigator's (.tree-row) */
+  margin: 0 -12px;
 }
 .items-node {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 5px 8px;
+  height: 24px;
+  padding: 0 12px 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0;
   background: transparent;
   color: var(--text-1);
   font: inherit;
@@ -6474,11 +6612,16 @@ html.frameless .tooltip {
   background: var(--bg-2);
 }
 .items-node.on {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: var(--accent-2-soft);
   color: var(--text-0);
+  box-shadow: inset 2px 0 0 var(--accent-2);
 }
 .items-node.sub {
-  padding-left: 30px;
+  padding-left: 32px;
+  color: var(--text-2);
+}
+.items-node.sub.on {
+  color: var(--text-0);
 }
 .items-node span {
   flex: 1;
@@ -6489,13 +6632,20 @@ html.frameless .tooltip {
 }
 .items-node small {
   color: var(--text-3);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .items-twist {
   width: 14px;
+  height: 14px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-style: normal;
   color: var(--text-3);
-  text-align: center;
+}
+.items-twist:hover {
+  color: var(--text-0);
 }
 .items-main {
   display: flex;
@@ -7154,11 +7304,8 @@ html.frameless .header.mini-header {
 .bridge-go {
   align-self: flex-start;
 }
-.bridge-setup {
-  margin-bottom: 14px;
-}
 .bridge-setup .diag-row {
-  grid-template-columns: 120px minmax(0, 1fr) auto;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
 }
 
 /* ---- viewport overlays & handles ---- */
@@ -7640,7 +7787,6 @@ html.frameless .header.mini-header {
   background: color-mix(in srgb, var(--danger) 24%, transparent);
 }
 .update-card {
-  margin-bottom: 14px;
   gap: 8px;
 }
 .update-card.has-update {
@@ -9291,10 +9437,22 @@ a.btn {
 .mo-who {
   margin-right: 4px;
 }
+.mo-who {
+  max-width: 160px;
+  min-width: 48px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .mo-status {
   color: var(--text-2);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0.2;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .mo-lanes {
   position: relative;
@@ -12270,21 +12428,14 @@ button.audio-file-row {
 .outfit-acc:focus-within > .btn.small {
   opacity: 1;
 }
-/* Library › Objects: the game's groups, then mods' under their own (closed) heading */
-.items-kind + .items-kind {
-  margin-top: 6px;
-  border-top: 1px solid var(--line-soft);
-}
+/* Library › Objects: the game's groups, then mods' under their own (closed) heading; the heads are the
+   Animations navigator's (.ab-nav-head) */
 .items-kind-head {
-  padding: 8px 6px;
-}
-.items-kind-head:disabled {
-  cursor: default;
-  opacity: 1;
+  flex: none;
 }
 .items-kind-find {
-  margin: 2px 0 6px;
-  width: 100%;
+  margin: 2px 10px 6px;
+  width: calc(100% - 20px);
 }
 /* Look › Lighting › Projectors: several as one-line rows, the picked one's card below */
 .pj-list {
@@ -12489,6 +12640,13 @@ button.audio-file-row {
   gap: 6px;
   color: var(--text-2);
   font-size: var(--fs-sm);
+}
+/* "With the face" and the key button it changes: one unit, at the right, wrapping together */
+.pe-keyall {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .pe {
   display: grid;
@@ -13515,10 +13673,23 @@ button.audio-file-row {
 }
 /* sculpt panels are half width: a narrower label column, rows that shrink instead of spilling */
 .sculpt-panel .fx-row {
-  grid-template-columns: 74px minmax(0, 1fr) auto;
+  grid-template-columns: 108px minmax(0, 1fr) auto;
 }
 .sculpt-panel .fx-row > label {
-  white-space: normal;
+  white-space: nowrap;
+}
+/* Options: one switch per row, each the panel's full width, so they line up */
+.sculpt-panel .ed-options {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.sculpt-panel .ed-options > * {
+  width: 100%;
+}
+.sculpt-panel .ed-options .ed-option-btn {
+  flex: 1;
+  min-width: 0;
 }
 .sculpt-panel .fx-slider .me-num,
 .sculpt-panel .rangenum .me-num {
@@ -13676,10 +13847,6 @@ button.audio-file-row {
 }
 
 /* Settings › Studio window: Studio's camera settings under the window ones */
-.sw-sub {
-  margin: 18px 0 8px;
-  font-size: 13px;
-}
 .sw-num {
   width: min(260px, 50%);
 }
@@ -13843,4 +14010,166 @@ button.audio-file-row {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* ---------- an item's details (ObjectPanel › ItemSection): its colours as a short list, one editor below ---------- */
+.item-cols {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.item-col {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-2);
+}
+.item-col:hover {
+  background: var(--bg-3);
+}
+.item-col.on {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+.item-swatch {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 15%, transparent);
+}
+.item-col-name {
+  flex: 1;
+  min-width: 0;
+}
+.item-col-sub {
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.item-editor {
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+.item-reset-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.item-reset-row .btn.icon {
+  flex: none;
+  height: 24px;
+  width: 24px;
+}
+.btn.item-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 26px;
+  justify-content: flex-start;
+  min-width: 0;
+}
+.btn.item-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item-grid-pop {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+}
+.item-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  grid-auto-rows: 56px;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.item-grid.wide {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  grid-auto-rows: 60px;
+}
+.item-tile {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: var(--bg-1);
+  cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease-out);
+}
+.item-tile:hover {
+  border-color: var(--line);
+}
+.item-tile.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.item-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.item-tile-none {
+  padding: 2px;
+  font-size: 10px;
+  text-align: center;
+  color: var(--text-3);
+  overflow: hidden;
+}
+
+/* ---------- A scene being opened: the window waits ---------- */
+.overlay.scene-loading {
+  z-index: 200; /* over dialogs, menus and the palette: nothing behind it takes input */
+  cursor: progress;
+  animation: kf-fade-in 160ms var(--ease-out) both;
+}
+.scene-loading-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 16px 18px;
+  background: var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  cursor: default;
+  outline: none;
+}
+.scene-loading-spin {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+.scene-loading-title {
+  font-size: 13px;
+  color: var(--text-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scene-loading-card .btn {
+  flex: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-loading-spin {
+    animation-duration: 2.4s;
+  }
 }

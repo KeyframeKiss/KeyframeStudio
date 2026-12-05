@@ -88,8 +88,8 @@ const ALL_PARTS = [...FACE_FEATURES.map((f) => f.id), 'shapes'];
 /** The same library UI serves saved faces (KKPE bone offsets) and saved expressions (expression values). */
 export type PresetKind = 'face' | 'expression';
 const KIND = {
-  face: { cmd: 'face', noun: 'face', title: 'Saved faces', ls: 'studioex.face', empty: 'Adjust a face, then “Save current” to keep it here.' },
-  expression: { cmd: 'expr', noun: 'expression', title: 'Saved expressions', ls: 'studioex.expr', empty: 'Set an expression, then “Save current” to keep it here.' },
+  face: { cmd: 'face', noun: 'face', title: 'Saved faces', ls: 'studioex.face' },
+  expression: { cmd: 'expr', noun: 'expression', title: 'Saved expressions', ls: 'studioex.expr' },
 } as const;
 
 /** Expression fields a saved expression stores (and that "Default" resets). */
@@ -168,7 +168,7 @@ export function FacePresets({ ids, onApplied, kind = 'face' }: { ids: number[]; 
       setActive(f.file);
       onApplied();
       setList((l) => l.map((x) => (x.file === f.file ? { ...x, lastUsed: Date.now() } : x)));
-      toast(`${f.name} applied${ids.length > 1 ? ` to ${ids.length} characters` : ''}${kind === 'face' && !allParts ? ' (selected parts)' : ''} — Ctrl+Z to undo`);
+      toast(`${f.name} applied${ids.length > 1 ? ` to ${ids.length} characters` : ''}${kind === 'face' && !allParts ? ' (selected parts)' : ''}`);
     } catch (e) {
       toast((e as Error).message, 'error');
     }
@@ -218,7 +218,7 @@ export function FacePresets({ ids, onApplied, kind = 'face' }: { ids: number[]; 
   };
 
   const remove = async (files: string[], label: string) => {
-    if (!(await ask(`Delete ${label}? Characters that already use ${files.length > 1 ? 'them' : 'it'} keep their face.`))) return false;
+    if (!(await ask(`Delete ${label}?`))) return false;
     try {
       setList(normalize(await bridge.request<SavedFace[]>(`${K.cmd}.deletePreset`, { files })));
       if (active && files.includes(active)) setActive(null);
@@ -244,7 +244,7 @@ export function FacePresets({ ids, onApplied, kind = 'face' }: { ids: number[]; 
           action: () =>
             setPrompt({
               title: `Tags for “${f.name}”`,
-              hint: 'Separate tags with commas, e.g. anime, soft, OC Rin',
+              hint: 'Separate with commas',
               value: f.tags.join(', '),
               placeholder: 'anime, soft, …',
               ok: (v) => update(f, { tags: v.split(',').map((t) => t.trim()).filter(Boolean) }),
@@ -262,7 +262,6 @@ export function FacePresets({ ids, onApplied, kind = 'face' }: { ids: number[]; 
     lsSet(`${K.ls}.presetsCollapsed`, collapsed ? '0' : '1');
   };
 
-  const filtersActive = !!query || favOnly || tagFilter.length > 0;
   const filters = (
     <FaceFilters
       query={query}
@@ -293,7 +292,7 @@ export function FacePresets({ ids, onApplied, kind = 'face' }: { ids: number[]; 
             <span className="face-presets-sub">{ids.length > 1 ? `applies to ${ids.length} characters` : ''}</span>
             <span style={{ flex: 1 }} />
             {list.length > 0 && (
-              <button className="btn small" onClick={() => setGallery(true)} title={`Browse every saved ${K.noun} in a large gallery`}>
+              <button className="btn small" onClick={() => setGallery(true)}>
                 Browse all
               </button>
             )}
@@ -302,7 +301,7 @@ export function FacePresets({ ids, onApplied, kind = 'face' }: { ids: number[]; 
               align="right"
               width={300}
               trigger={(open, toggle) => (
-                <button className={`btn small ${open || !allParts || strength < 1 || !clear ? 'on' : ''}`} onClick={toggle} title="What a saved face changes when applied">
+                <button className={`btn small ${open || !allParts || strength < 1 || !clear ? 'on' : ''}`} onClick={toggle}>
                   Apply options ▾
                 </button>
               )}
@@ -353,14 +352,14 @@ export function FacePresets({ ids, onApplied, kind = 'face' }: { ids: number[]; 
                 </div>
               </form>
             ) : (
-              <button className="face-preset face-preset-new" title={`Save the current ${K.noun} of the selected character`} onClick={() => setSaving(true)} disabled={!ids.length}>
+              <button className="face-preset face-preset-new" title={`Save the current ${K.noun}`} onClick={() => setSaving(true)} disabled={!ids.length}>
                 <span className="face-preset-plus">+</span>
                 <span className="face-preset-name">Save current</span>
               </button>
             )}
             <button
               className={`face-preset ${active === '' ? 'active' : ''}`}
-              title={kind === 'face' ? 'Back to the character’s own face (the chosen parts)' : 'Neutral expression (default eyebrows, eyes and mouth; no blush or tears)'}
+              title={kind === 'face' ? 'Back to the character’s own face' : 'Neutral expression'}
               onClick={original}
               disabled={!ids.length}
             >
@@ -370,8 +369,7 @@ export function FacePresets({ ids, onApplied, kind = 'face' }: { ids: number[]; 
             {shown.map((f) => (
               <FaceCard key={f.file} f={f} active={active === f.file} onClick={() => apply(f)} onMenu={(e) => openMenu(e, f)} onStar={() => update(f, { favorite: !f.favorite })} />
             ))}
-            {!list.length && !saving && <span className="face-presets-empty">{K.empty}</span>}
-            {list.length > 0 && !shown.length && <span className="face-presets-empty">No saved {K.noun} matches{filtersActive ? ' these filters' : ''}.</span>}
+            {list.length > 0 && !shown.length && <span className="face-presets-empty">Nothing matches</span>}
           </div>
         </>
       )}
@@ -404,14 +402,14 @@ function FaceCard({ f, active, big, selected, onClick, onMenu, onStar }: { f: Sa
       role="button"
       tabIndex={0}
       className={`face-preset ${big ? 'big' : ''} ${active ? 'active' : ''} ${selected ? 'selected' : ''}`}
-      title={`${f.name}${f.tags.length ? `\nTags: ${f.tags.join(', ')}` : ''}${f.bones.length || f.shapes ? `\nChanges: ${featuresOf(f).join(', ')}` : ''}${f.from ? `\nSaved from: ${f.from}` : ''}\nClick to apply · right-click for more`}
+      title={`${f.name}${f.tags.length ? `\nTags: ${f.tags.join(', ')}` : ''}${f.bones.length || f.shapes ? `\nChanges: ${featuresOf(f).join(', ')}` : ''}${f.from ? `\nSaved from: ${f.from}` : ''}`}
       onClick={onClick}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onClick())}
       onContextMenu={onMenu}
     >
       <button
         className={`face-star ${f.favorite ? 'on' : ''}`}
-        title={f.favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
+        title={f.favorite ? 'Remove from favourites' : 'Add to favourites'}
         onClick={(e) => {
           e.stopPropagation();
           onStar();
@@ -440,7 +438,7 @@ function FaceFilters(p: {
   return (
     <div className="face-filters">
       <input className="input search" placeholder="Search names and tags…" value={p.query} onChange={(e) => p.setQuery(e.target.value)} />
-      <select className="input" value={p.sort} onChange={(e) => p.setSort(e.target.value as Sort)} title="Sort (favourites always first)">
+      <select className="input" value={p.sort} onChange={(e) => p.setSort(e.target.value as Sort)} title="Sort">
         <option value="recent">Recently used</option>
         <option value="newest">Newest</option>
         <option value="name">Name</option>
@@ -481,7 +479,7 @@ function ApplyOptions(p: { parts: string[]; setParts: (v: string[]) => void; str
           <button
             key={f.id}
             className={`face-feature ${p.parts.includes(f.id) ? 'on' : ''}`}
-            title={f.id === 'shapes' ? 'Shape (blendshape) edits saved with the face' : undefined}
+            title={f.id === 'shapes' ? 'Blendshape edits' : undefined}
             onClick={() => p.setParts(p.parts.includes(f.id) ? p.parts.filter((x) => x !== f.id) : [...p.parts, f.id])}
           >
             {f.label}
@@ -492,9 +490,9 @@ function ApplyOptions(p: { parts: string[]; setParts: (v: string[]) => void; str
         Strength
         <RangeNumber value={p.strength * 100} min={0} max={100} step={5} digits={0} unit="%" label="Strength" onChange={(v) => p.setStrength(v / 100)} />
       </div>
-      <label className="face-apply-row" title="Parts the saved face doesn't change go back to default, so switching faces is clean">
+      <label className="face-apply-row">
         <input type="checkbox" checked={p.clear} onChange={(e) => p.setClear(e.target.checked)} />
-        Replace (reset parts the saved face doesn’t change)
+        Replace
       </label>
     </div>
   );
@@ -556,7 +554,7 @@ function FaceGallery(p: {
               </button>
             </>
           ) : (
-            <button className="btn solid" onClick={() => setSelecting(true)} title="Pick several faces to delete">
+            <button className="btn solid" onClick={() => setSelecting(true)} title="Pick several to delete">
               Select…
             </button>
           )}
@@ -586,7 +584,7 @@ function FaceGallery(p: {
               onStar={() => p.onStar(f)}
             />
           ))}
-          {!p.shown.length && <div className="empty">Nothing matches these filters.</div>}
+          {!p.shown.length && <div className="empty">Nothing matches</div>}
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Help } from './Help';
+import { NumRow, useRepeatsHead } from './EditorBits';
 import { bridge } from '../bridge/client';
 import { call, displayName, toast, useStore } from '../state/store';
 import { Slider } from './CharacterPanel';
@@ -106,7 +107,7 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
               </select>
               {look.twoLut && (
                 <>
-                  <label title="Second LUT (KK_TwoLut) — Blend fades from LUT to LUT 2">LUT 2</label>
+                  <label title="Second LUT (KK_TwoLut)">LUT 2</label>
                   <select className="input" value={e.lut2} onChange={(ev) => patch('effects', { lut2: Number(ev.target.value) })}>
                     {look.luts.map((x) => (
                       <option key={x.id} value={x.id}>
@@ -134,13 +135,13 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
           </LookCard>
         )}
         {has('vignette') && (
-          <LookCard tag={tag} title="Vignette" desc="Darkened corners (Studio only has on/off)" on={e.vignette} onToggle={(v) => patch('effects', { vignette: v })}>
-            <div className="pn-note">On or off only. Keyframe Studio's vignette has strength, roundness and colour.</div>
+          <LookCard tag={tag} title="Vignette" desc="Darkened corners" on={e.vignette} onToggle={(v) => patch('effects', { vignette: v })}>
+            <div className="pn-note">On or off only</div>
           </LookCard>
         )}
       </LookGroup>
 
-      <LookGroup flat={!!only} title="Depth & atmosphere" hint="Focus, contact shadows and the air between camera and scene">
+      <LookGroup flat={!!only} title="Depth & atmosphere" hint="Focus, contact shadows and haze">
         {has('dof') && (
           <LookCard tag={tag} title="Depth of field" desc="Blur away from the focus point" on={e.dof} onToggle={(v) => patch('effects', { dof: v })}>
             <div className="kv">
@@ -174,7 +175,7 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
           </LookCard>
         )}
         {has('sun') && (
-          <LookCard tag={tag} title="Sun shafts" desc="Light rays from a sun caster set in Studio" on={e.sunShafts} onToggle={(v) => patch('effects', { sunShafts: v })}>
+          <LookCard tag={tag} title="Sun shafts" desc="Light rays from the sun caster" on={e.sunShafts} onToggle={(v) => patch('effects', { sunShafts: v })}>
             <div className="kv">
               <label>Colour</label>
               <ColorInput value={e.sunColor} onChange={(c) => patch('effects', { sunColor: c })} />
@@ -216,7 +217,7 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
                   <button className={`btn solid ${t.faceShadow ? 'on' : ''}`} onClick={() => patch('toon', { faceShadow: !t.faceShadow })} title="Shadows on the face">
                     Face shadow
                   </button>
-                  <button className={`btn solid ${e.shadow ? 'on' : ''}`} onClick={() => patch('effects', { shadow: !e.shadow })} title="Characters cast shadows on themselves">
+                  <button className={`btn solid ${e.shadow ? 'on' : ''}`} onClick={() => patch('effects', { shadow: !e.shadow })}>
                     Self shadows
                   </button>
                 </div>
@@ -226,7 +227,7 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
         )}
       </LookGroup>
 
-      <LookGroup flat={!!only} title="Lights" hint="Studio's two built-in lights (lights you add and rigs are under Lighting rigs)">
+      <LookGroup flat={!!only} title="Lights" hint="Studio's two built-in lights">
         {has('charaLight') && (
           <LookCard tag={tag} title="Character light" desc="Lights the characters" extra={<ShadowToggle on={l.charaShadow} onChange={(v) => patch('lights', { charaShadow: v })} />}>
             <LightRows prefix="chara" lights={l} onPatch={(v) => patch('lights', v)} />
@@ -240,7 +241,7 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
       </LookGroup>
 
       {look.materialEditor && has('materials') && (
-        <LookGroup flat={!!only} title="Materials by shader" hint="One value across every material of the same shader on the selected characters or items, through MaterialEditor (saved like MaterialEditor edits). To edit a single material — textures, shader, renderer switches — use the Materials tab.">
+        <LookGroup flat={!!only} title="Materials by shader" hint="One value for every material of a shader">
           <LookCard
             title={selection.length ? 'Selected objects' : 'Nothing selected'}
             wide
@@ -267,14 +268,17 @@ function LookGroup({ children }: { title: string; hint?: string; children: React
 
 /** One effect: title, what it does, its switch; switched off it dims but stays editable. */
 function LookCard({ title, desc, on, onToggle, extra, wide, children, tag }: { title: string; desc?: string; on?: boolean; onToggle?: (v: boolean) => void; extra?: React.ReactNode; wide?: boolean; children?: React.ReactNode; tag?: string }) {
+  const repeats = useRepeatsHead(title);
   return (
     <div className={`look-card ${on === false ? 'off' : ''} ${wide ? 'wide' : ''}`}>
       <div className="look-card-head">
         <div>
-          <b>
-            {title}
-            {desc && <Help text={desc} />}
-          </b>
+          {!repeats && (
+            <b>
+              {title}
+              {desc && <Help text={desc} />}
+            </b>
+          )}
           {tag && <small className="src-tag">{tag}</small>}
         </div>
         {extra}
@@ -324,16 +328,16 @@ function LightRows({ prefix, lights, onPatch }: { prefix: 'chara' | 'map'; light
   const intensity = lights[`${prefix}Intensity`];
   const rot = lights[`${prefix}Rot`];
   return (
-    <div className="kv">
-      <label>Colour</label>
-      <ColorInput value={color} onChange={(c) => onPatch({ [`${prefix}Color`]: c })} />
-      <label>Strength</label>
-      <Slider value={intensity} min={0} max={2} step={0.01} onChange={(v) => onPatch({ [`${prefix}Intensity`]: v })} />
-      <label title="Up / down">Pitch</label>
-      <Slider value={rot[0]} min={-90} max={90} step={1} onChange={(v) => onPatch({ [`${prefix}Rot`]: [v, rot[1]] })} />
-      <label title="Around">Yaw</label>
-      <Slider value={rot[1]} min={-180} max={180} step={1} onChange={(v) => onPatch({ [`${prefix}Rot`]: [rot[0], v] })} />
-    </div>
+    <>
+      <div className="fx-row">
+        <label>Colour</label>
+        <ColorInput value={color} onChange={(c) => onPatch({ [`${prefix}Color`]: c })} />
+        <span className="fx-tools" />
+      </div>
+      <NumRow label="Strength" value={intensity} min={0} max={2} step={0.01} digits={2} onChange={(v) => onPatch({ [`${prefix}Intensity`]: v })} />
+      <NumRow label="Pitch" help="Up and down." value={rot[0]} min={-90} max={90} step={1} onChange={(v) => onPatch({ [`${prefix}Rot`]: [v, rot[1]] })} />
+      <NumRow label="Yaw" help="Around." value={rot[1]} min={-180} max={180} step={1} onChange={(v) => onPatch({ [`${prefix}Rot`]: [rot[0], v] })} />
+    </>
   );
 }
 
@@ -385,7 +389,7 @@ function MaterialsSection({ onRule }: { onRule: (r: MatRule) => void }) {
     });
   };
 
-  if (!selection.length) return <div className="hint" style={{ marginTop: 0 }}>Select characters or items to edit their materials. Tweaks are saved like MaterialEditor edits.</div>;
+  if (!selection.length) return <div className="hint" style={{ marginTop: 0 }}>Select characters or items</div>;
   if (!list) return <div className="empty">Loading materials…</div>;
   const q = query.trim().toLowerCase();
 
@@ -396,7 +400,7 @@ function MaterialsSection({ onRule }: { onRule: (r: MatRule) => void }) {
           <button
             key={p}
             className={`btn small solid ${parts.includes(p) ? 'on' : ''}`}
-            title="Limit edits to these parts (none selected = all parts)"
+            title="Limit edits to these parts"
             onClick={() => setParts((ps) => (ps.includes(p) ? ps.filter((x) => x !== p) : [...ps, p]))}
           >
             {({ body: 'Body', clothes: 'Clothes', hair: 'Hair', accessory: 'Accessories', item: 'Items' } as Record<string, string>)[p]}
@@ -448,13 +452,13 @@ function MaterialsSection({ onRule }: { onRule: (r: MatRule) => void }) {
                           <Slider value={p.value as number} min={p.min ?? Math.min(0, rangeFor(`${s.shader}|${p.name}`, p.value as number, -1))} max={p.max ?? rangeFor(`${s.shader}|${p.name}`, p.value as number, 1)} step={0.005} onChange={(v) => set(s.shader, p, v)} />
                         )}
                         <span style={{ display: 'flex', gap: 2 }}>
-                          <button className="btn icon" style={{ width: 20, height: 20 }} title="Add this value to the look you save next" onClick={() => onRule({ shader: s.shader, prop: p.name, type: p.type, value: p.value, parts: parts.length ? parts : undefined })}>
+                          <button className="btn icon" style={{ width: 20, height: 20 }} title="Add to the look" onClick={() => onRule({ shader: s.shader, prop: p.name, type: p.type, value: p.value, parts: parts.length ? parts : undefined })}>
                             +
                           </button>
                           <button
                             className="btn icon"
                             style={{ width: 20, height: 20 }}
-                            title="Remove the override (back to the material's original value)"
+                            title="Reset"
                             onClick={() => call('material.reset', { ids: useStore.getState().studioSelection, shader: s.shader, prop: p.name, type: p.type }).then(load)}
                           >
                             ↺
@@ -472,7 +476,7 @@ function MaterialsSection({ onRule }: { onRule: (r: MatRule) => void }) {
             </div>
           );
         })}
-      {!list.length && <div className="hint">No editable materials on the selection.</div>}
+      {!list.length && <div className="hint">No editable materials</div>}
     </div>
   );
 }

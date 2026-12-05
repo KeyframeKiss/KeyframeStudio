@@ -17,7 +17,7 @@ namespace StudioEX.Bridge
     {
         public const string GUID = "studioex.bridge";
         public const string Name = "Keyframe Studio Bridge";
-        public const string Version = "0.4.5";
+        public const string Version = "0.4.6";
         public const int ProtocolVersion = 1;
         internal const string TimelineGuid = "com.joan6694.illusionplugins.timeline";
 
@@ -159,6 +159,7 @@ namespace StudioEX.Bridge
                 while (_logQueue.Count > 0) Logger.LogInfo(_logQueue.Dequeue());
 
             ViewportTools.Watchdog();
+            SceneBusy.Tick();
             // the app went away mid-preview: put the characters back in their own poses
             if (PoseApi.Previewing && ClientCount == 0) PoseApi.EndPreview();
             StudioUiApi.Tick(ClientCount);

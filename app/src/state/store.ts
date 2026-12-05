@@ -251,6 +251,8 @@ export interface AppState {
   loopShot: boolean;
   renderShotIds: string[] | null;
   sceneName: string | null;
+  /** A scene is being opened (from here, Studio's Load screen or a recovery backup): the app holds its input until it's in. */
+  sceneBusy: { name: string | null; since: number } | null;
   sceneFilter: 'all' | 'fav' | 'recent';
   /** Waveform per clip id. */
   audioPeaks: Record<number, AudioPeaks>;
@@ -373,7 +375,7 @@ export const useStore = create<AppState>(() => ({
   })(),
   audioBeats: {},
   miniMode: false,
-  shots: [], selShotId: null, liveCuts: false, studioEdit: false, angles: [], keyedShots: [], workingShotId: null, frameFullTimeline: false, loopShot: false, renderShotIds: null, sceneName: null, sceneFilter: 'all',
+  shots: [], selShotId: null, liveCuts: false, studioEdit: false, angles: [], keyedShots: [], workingShotId: null, frameFullTimeline: false, loopShot: false, renderShotIds: null, sceneName: null, sceneBusy: null, sceneFilter: 'all',
   groupMode: (lsGet('studioex.groupMode') as 'objects' | 'folders') || 'objects',
   settingsOpen: false,
   workspace: WORKSPACES.includes(lsGet('studioex.workspace') as Workspace) && lsGet('studioex.workspace') !== 'settings' ? (lsGet('studioex.workspace') as Workspace) : 'animate',
@@ -434,7 +436,7 @@ export function setSaveOver(on: boolean) {
 export async function saveSceneFile(mode: 'over' | 'new' = saveOverOn() ? 'over' : 'new') {
   const over = mode === 'over' && !!get().hello?.commands.includes('scene.backups');
   const result = await call<boolean | string | { file: string; overwritten: boolean }>('scene.save', over ? { returnName: true, overwrite: true } : { returnName: true });
-  if (result && typeof result === 'object') toast(result.overwritten ? `Saved over ${result.file} (the old version is kept in backups)` : `Saved as a new file: ${result.file}`, 'done');
+  if (result && typeof result === 'object') toast(result.overwritten ? `Saved over ${result.file}` : `Saved as ${result.file}`, 'done');
   else if (typeof result === 'string') toast(`Saved ${result}`, 'done');
   else if (result === true) toast('Save requested in CharaStudio');
   return result;
@@ -535,7 +537,7 @@ export async function addAudio(input: string | { path?: string; file?: File }, o
   const r = await call<AudioGet>('audio.add', values ? { file, offset, values } : { file, offset });
   if (!r) return undefined;
   await refreshAudio();
-  toast('Audio added: it plays with the timeline and is saved with the scene. Ctrl+Z to undo');
+  toast('Audio added');
   return r.added;
 }
 /** Swap one clip's file, keeping where it starts. */
@@ -613,12 +615,12 @@ export async function duplicateAudio(id: number, offset?: number) {
 /** This clip fades out while the next one that starts during it fades in. */
 export async function crossfadeAudio(id: number) {
   const r = await call('audio.crossfade', { id });
-  if (r) (await refreshAudio(), toast('Crossfaded over their overlap', 'done'));
+  if (r) (await refreshAudio(), toast('Crossfaded', 'done'));
 }
 /** Each clip's boost set so they sound about as loud as each other. */
 export async function evenOutAudio(ids?: number[]) {
   const r = await call('audio.normalize', ids ? { ids } : {});
-  if (r) (await refreshAudio(), toast('Loudness evened out. Ctrl+Z to undo', 'done'));
+  if (r) (await refreshAudio(), toast('Loudness evened out', 'done'));
 }
 /** Listen to the air's sounds while the timeline is stopped (on / off). */
 export async function listenAir(on: boolean) {
@@ -728,7 +730,7 @@ export async function resetPose() {
 export async function keyChanged() {
   const n = await call<number>('timeline.keyChanged', { includeNew: get().autoKeyNew });
   if (n === undefined) return;
-  if (n === 0) toast('Nothing changed since the last key — move something in Studio first');
+  if (n === 0) toast('Nothing changed since the last key');
   else toast(`Keyed ${n} change${n > 1 ? 's' : ''}`);
   set({ pending: 0 });
   await refreshTimeline();
@@ -739,7 +741,7 @@ export async function setAutoKey(on: boolean, newTracks = get().autoKeyNew) {
   if (r) {
     set({ autoKey: r.on, autoKeyNew: r.newTracks });
     lsSet('studioex.autoKeyNew', r.newTracks ? '1' : '0');
-    toast(r.on ? 'Auto-key on: what you move in Studio gets keyed' : 'Auto-key off');
+    toast(r.on ? 'Auto-key on' : 'Auto-key off');
   }
 }
 
@@ -748,7 +750,7 @@ export async function setAutoKey(on: boolean, newTracks = get().autoKeyNew) {
 // ---------------------------------------------------------------------------
 export async function createFolder(name: string, trackIds: number[]): Promise<number | undefined> {
   if (!trackIds.length) {
-    toast('Select some tracks first (click their names; Ctrl or Shift for more)');
+    toast('Select some tracks first');
     return undefined;
   }
   const id = await call<number>('timeline.groupCreate', { name, tracks: trackIds });
@@ -1037,6 +1039,37 @@ function scheduleSceneRefresh() {
   sceneTimer = window.setTimeout(refreshScene, 80);
 }
 
+interface SceneBusyState {
+  busy: boolean;
+  name: string | null;
+  seconds: number;
+}
+let busyFallback = 0;
+let busyNews = 0; // "scene.busy" events heard so far
+function applySceneBusy(d: SceneBusyState | undefined) {
+  if (!d) return;
+  busyNews++;
+  window.clearTimeout(busyFallback);
+  const was = get().sceneBusy; // a load started here keeps the name and start time it showed
+  set({ sceneBusy: d.busy ? { name: was?.name ?? d.name ?? null, since: was?.since ?? Date.now() - (d.seconds ?? 0) * 1000 } : null });
+}
+
+/**
+ * Open a scene file in Studio. The app holds its input at once; the bridge says when the load starts (usually
+ * before this call even answers) and when the scene is in, which ends the hold. A bridge too old to say so, or a
+ * load that never started, lets go after a few seconds.
+ */
+export async function loadSceneFile(path: string): Promise<boolean> {
+  const name = path.split(/[\\/]/).pop()?.replace(/\.png$/i, '') ?? null;
+  const heard = busyNews;
+  window.clearTimeout(busyFallback);
+  set({ sceneBusy: { name, since: Date.now() } });
+  const ok = (await call('scene.load', { path })) !== undefined;
+  if (!ok) set({ sceneBusy: null });
+  else if (busyNews === heard) busyFallback = window.setTimeout(() => busyNews === heard && set({ sceneBusy: null }), 4000);
+  return ok;
+}
+
 let bridgeStarted = false;
 export function initBridge() {
   if (bridgeStarted) return;
@@ -1048,7 +1081,7 @@ export function initBridge() {
     // Offline: stop extrapolating the playhead (and the canvases redrawing every frame for it).
     if (s !== 'open') {
       import('./studioUi').then((m) => m.useStudioUi.setState({ ui: null }));
-      set({ workingShotId: null, frameFullTimeline: false, loopShot: false, renderShotIds: null, sceneName: null });
+      set({ workingShotId: null, frameFullTimeline: false, loopShot: false, renderShotIds: null, sceneName: null, sceneBusy: null });
       sentLoop = ''; // the bridge drops its loop when the app goes away
       const tl = get().tl;
       if (tl?.playing) set({ tl: { ...tl, playing: false, time: liveTime() } });
@@ -1063,6 +1096,7 @@ export function initBridge() {
       // Plugin state survives app restarts; read auto-key back instead of assuming off.
       // ...and unkeyed changes / held-back edits (only their changes are pushed as events). Quiet: while Studio
       // is still starting Timeline isn't loaded yet; the timeline refresh below retries and these follow it.
+      if (hello?.commands.includes('scene.busy')) void call<SceneBusyState>('scene.busy').then(applySceneBusy);
       if (hello?.timeline) syncTimelineFlags();
       if (hello?.commands.includes('audio.get')) refreshAudio();
       if (hello?.commands.includes('shots.get')) refreshShots();
@@ -1110,6 +1144,7 @@ export function initBridge() {
     window.clearTimeout(shotsTimer);
     shotsTimer = window.setTimeout(refreshShots, 60);
   });
+  bridge.on('scene.busy', (d) => applySceneBusy(d as SceneBusyState));
   bridge.on('scene.file', (name) => set({ sceneName: typeof name === 'string' ? name : null }));
   bridge.on('scene.reset', () => {
     set({ workingShotId: null, frameFullTimeline: false, loopShot: false, renderShotIds: null, sceneName: null, shots: [], selShotId: null, liveCuts: false, studioEdit: false, angles: [] });
@@ -1347,7 +1382,7 @@ export function targetTracks(): number[] {
 
 export async function keyTracks(trackIds: number[], t = liveTime()) {
   if (!trackIds.length) {
-    toast('Select one or more tracks (click a track name) to key them');
+    toast('Select tracks to key');
     return;
   }
   const tl = get().tl;
@@ -1364,7 +1399,7 @@ export function keyAllOfSelectedObjects() {
   const sel = new Set(get().studioSelection);
   const ids = get().tracks.filter((t) => sel.has(t.oci)).map((t) => t.id);
   if (!ids.length) {
-    toast('No tracks on this object yet. Add one with + Track');
+    toast('No tracks on this object');
     return;
   }
   return keyTracks(ids);
@@ -1435,7 +1470,7 @@ function clipMuteNote(ids: number[]) {
   const clipOf = tracks.filter((t) => muting.has(t.id) && /^charAnimation(Time)?$/.test(t.model ?? '')).map((t) => t.oci);
   const held = clipOf.some((oci) => tracks.some((t) => t.oci === oci && !muting.has(t.id) && t.enabled && t.keys.length > 0 && t.model === 'guideObjectRot'));
   if (held)
-    toast('Clip muted, but the bone keys still play. Mute the Motion folder to stop them too', 'info');
+    toast('Clip muted; its bone keys still play', 'info');
 }
 
 export function removeTracks(ids: number[]) {
@@ -1511,7 +1546,7 @@ export function setNodesVisible(ids: number[], visible: boolean) {
 /** Studio's copy of these objects (with what's inside), in the same place, selected. One undo step. */
 export async function duplicateObjects(ids: number[]) {
   const r = await call<{ ids: number[] }>('object.duplicate', { ids });
-  if (r) toast(r.ids.length === 1 ? 'Duplicated: the copy is selected, in the same place' : `${r.ids.length} copies made, selected, in the same place`, 'done');
+  if (r) toast(r.ids.length === 1 ? 'Duplicated' : `${r.ids.length} copies made`, 'done');
   scheduleSceneRefresh();
   return r?.ids;
 }
@@ -1525,21 +1560,21 @@ export async function groupObjects(ids: number[], name?: string) {
 /** One of Studio's lights: a spot or sun where the camera is, shining where it looks; a point light above what it looks at. */
 export async function addSceneLight(kind: 'spot' | 'point' | 'sun') {
   const r = await call<{ id: number }>('object.addLight', { kind });
-  if (r) toast(kind === 'point' ? 'Point light added above where the camera looks' : `${kind === 'sun' ? 'Sun' : 'Spot'} light added, shining from the camera`, 'done');
+  if (r) toast(kind === 'point' ? 'Point light added' : `${kind === 'sun' ? 'Sun' : 'Spot'} light added`, 'done');
   scheduleSceneRefresh();
   return r?.id;
 }
 /** One of Studio's camera objects where the view is. */
 export async function addSceneCamera() {
   const r = await call<{ id: number }>('object.addCamera', {});
-  if (r) toast('Camera added where the view is', 'done');
+  if (r) toast('Camera added', 'done');
   scheduleSceneRefresh();
   return r?.id;
 }
 /** A route (a path objects travel along) with two points. */
 export async function addRoute() {
   const r = await call<{ id: number }>('route.add', {});
-  if (r) toast('Route added: move its points, then put things in it to send them along', 'done');
+  if (r) toast('Route added', 'done');
   scheduleSceneRefresh();
   return r?.id;
 }

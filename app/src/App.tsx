@@ -11,6 +11,7 @@ import { MotionOffChip } from './components/motion/MotionOffChip';
 import { Header, MiniHeader, TransportBar } from './components/Shell';
 import { DopeSheet } from './components/DopeSheet';
 import { ShortcutList } from './components/ShortcutList';
+import { SceneLoading } from './components/SceneLoading';
 import { Disconnected, AnimateWorkspace, LibraryWorkspace, LookWorkspace, PoseWorkspace, SettingsWorkspace, ShootWorkspace } from './components/Workspaces';
 import { PRESETS, toFlat } from './lib/curve';
 import { isInteractive } from './lib/pressable';
@@ -198,13 +199,13 @@ export function App() {
     {poseStale && pending > 0 && (
       <div className="toast notice" role="status">
         <div>
-          <b>Your key edits aren’t on the pose yet.</b> Studio is keeping your {pending} unkeyed change{pending > 1 ? 's' : ''} instead of overwriting {pending > 1 ? 'them' : 'it'}.
+          <b>Key edits not shown yet.</b> {pending} unkeyed change{pending > 1 ? 's' : ''} in Studio.
         </div>
         <div className="toast-actions">
-          <button className="btn primary" onClick={keyChanged} title="Key the changes at the playhead, then show the edits (Shift+Enter)">
+          <button className="btn primary" onClick={keyChanged} title="Key changes (Shift+Enter)">
             Key changes
           </button>
-          <button className="btn solid" onClick={resetPose} title="Discard the unkeyed changes: the pose goes back to what the keys say">
+          <button className="btn solid" onClick={resetPose} title="Discard unkeyed changes">
             Reset pose to keys
           </button>
         </div>
@@ -234,6 +235,7 @@ export function App() {
         {toastStack}
         <CommandPalette />
         <DialogHost />
+        <SceneLoading />
       </div>
     );
 
@@ -271,7 +273,7 @@ export function App() {
             <RecordingBadge />
             {hello && !hello.translator && <span>AutoTranslator not detected</span>}
             {translateJob && (
-              <span className="sb-job" title="Translating Japanese names — Settings › Translations">
+              <span className="sb-job" title="Translating Japanese names">
                 Translating {translateJob.done}/{translateJob.total} · {translateJob.engine}
                 <span className="sb-progress">
                   <span style={{ width: `${(100 * translateJob.done) / Math.max(1, translateJob.total)}%` }} />
@@ -298,6 +300,7 @@ export function App() {
       {previewOpen && <PreviewPanel />}
 
       <AnimationsOverlay />
+      <SceneLoading />
       {helpOpen && (
         <div className="overlay" onClick={() => useStore.setState({ helpOpen: false })}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>

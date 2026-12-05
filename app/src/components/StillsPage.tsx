@@ -41,10 +41,10 @@ const SIZES: { label: string; w?: number; h?: number; hint: string }[] = [
   { label: 'Wallpaper', w: 3440, h: 1440, hint: 'Ultrawide' },
 ];
 const QUALITY = [
-  { n: 1, label: 'Draft', hint: 'Rendered once at the size' },
-  { n: 2, label: 'Good', hint: 'Rendered 2× larger, scaled down: smooth edges' },
-  { n: 3, label: 'Best', hint: '3× — very smooth, slower' },
-  { n: 4, label: 'Max', hint: '4× — for small sizes; big sizes may run out of memory' },
+  { n: 1, label: 'Draft', hint: 'No supersampling' },
+  { n: 2, label: 'Good', hint: '2× supersampled' },
+  { n: 3, label: 'Best', hint: '3×, slower' },
+  { n: 4, label: 'Max', hint: '4×, for small sizes' },
 ];
 const KEY = 'kf.stills';
 
@@ -112,7 +112,7 @@ export function StillsPage() {
     return () => clearInterval(t);
   }, [st?.batch.running, load]);
 
-  if (!st) return status === 'open' ? <div className="empty">Loading…</div> : <EmptyState title="Not connected">Start CharaStudio to take pictures.</EmptyState>;
+  if (!st) return status === 'open' ? <div className="empty">Loading…</div> : <EmptyState title="Not connected">Start CharaStudio</EmptyState>;
 
   const def = SIZES.find((x) => x.label === size) ?? SIZES[0];
   const [w, h] = def.w ? [def.w, def.h!] : st.screen;
@@ -171,7 +171,7 @@ export function StillsPage() {
           <span>
             {st.batch.running
               ? st.batch.current
-              : [versions.length > 1 ? `${versions.length} versions (${versions.map((v) => v.label).join(', ')}) — one picture each` : sizeOf(versions[0]), ss > 1 ? `${ss}× supersampled` : 'no supersampling', opts.transparent ? 'transparent PNG' : format.toUpperCase(), `by ${provider}`].join(' · ')}
+              : [versions.length > 1 ? `${versions.length} versions (${versions.map((v) => v.label).join(', ')})` : sizeOf(versions[0]), ss > 1 ? `${ss}× supersampled` : 'no supersampling', opts.transparent ? 'transparent PNG' : format.toUpperCase(), `by ${provider}`].join(' · ')}
           </span>
           {st.batch.running && (
             <div className="render-progress">
@@ -180,13 +180,13 @@ export function StillsPage() {
           )}
         </div>
         <div className="still-actions">
-          <button className="btn solid" disabled={running} onClick={() => batch('views')} title="One picture from each saved view (Shoot › Shots & camera); your view is put back afterwards">
+          <button className="btn solid" disabled={running} onClick={() => batch('views')} title="One picture per saved view">
             Each saved view
           </button>
-          <button className="btn solid" disabled={running} onClick={() => batch('shots')} title="One picture per shot, at its start through its camera; camera and playhead are put back afterwards">
+          <button className="btn solid" disabled={running} onClick={() => batch('shots')} title="One picture per shot">
             Each shot
           </button>
-          <button className="btn primary render-go" disabled={running} onClick={take} title="A picture of what Studio's camera sees now (no menus, no guides)">
+          <button className="btn primary render-go" disabled={running} onClick={take} title="What Studio's camera sees now">
             Take picture
           </button>
         </div>
@@ -198,7 +198,7 @@ export function StillsPage() {
             <div>
               <b>
                 Size
-                <Help text="The picture's size in pixels. Its shape can differ from Studio's window — turn on a matching frame in Shoot › Shots & camera › Frame guides to see what will be in it." />
+                <Help text="The picture's size in pixels." />
               </b>
             </div>
           </div>
@@ -213,7 +213,7 @@ export function StillsPage() {
                     className={`render-also ${has(x) ? 'on' : ''}`}
                     role="checkbox"
                     aria-checked={has(x)}
-                    title={has(x) ? (versions.length > 1 ? 'Don’t make this version' : 'The only version') : 'Also take this size — one picture each'}
+                    title={has(x) ? (versions.length > 1 ? 'Don’t make this version' : 'The only version') : 'Also take this size'}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!running) toggle(x);
@@ -224,12 +224,10 @@ export function StillsPage() {
                 </button>
               ))}
             </div>
-            <div className="render-versions-hint">
-              {versions.length > 1 ? `${versions.length} versions — one picture each. ` : ''}Click a size to use just that one; tick <b>+</b> on more sizes to get a picture of each with one press.
-            </div>
+            {versions.length > 1 && <div className="render-versions-hint">{versions.length} versions, one picture each</div>}
             <div className="cleanup-row" style={{ marginTop: 10 }}>
               <span>
-                Quality <Help text="Supersampling: render bigger, then scale down — smoother edges, hair and lines." />
+                Quality <Help text="Render bigger, then scale down." />
               </span>
               <div className="seg">
                 {QUALITY.map((q) => (
@@ -247,7 +245,7 @@ export function StillsPage() {
             <div>
               <b>
                 Quality
-                <Help text="Smooth: the picture is rendered many times, each nudged within its pixels, and averaged — clean edges, hair and effects, no flicker in fine detail. Real lens: each render also moves the camera across a lens opening while the focus distance stays sharp, for true depth of field (it focuses where Look › Picture › Depth of field says — a character's eyes, the view centre or a fixed distance — even with that effect off). Everything stays still while it renders. Takes a few seconds." />
+                <Help text="Many renders averaged, for clean edges and real lens blur." />
               </b>
             </div>
           </div>
@@ -257,9 +255,9 @@ export function StillsPage() {
               <div className="seg">
                 {[
                   { n: 1, label: 'Off', hint: 'One render' },
-                  { n: 16, label: '16', hint: '16 renders averaged: quick' },
-                  { n: 64, label: '64', hint: '64 renders averaged: clean' },
-                  { n: 256, label: '256', hint: '256 renders averaged: the smoothest lens blur' },
+                  { n: 16, label: '16', hint: '16 renders, quick' },
+                  { n: 64, label: '64', hint: '64 renders, clean' },
+                  { n: 256, label: '256', hint: '256 renders, smoothest' },
                 ].map((q) => (
                   <button key={q.n} className={samples === q.n ? 'on' : ''} disabled={running} onClick={() => setSamples(q.n)} title={q.hint}>
                     {q.label}
@@ -269,14 +267,14 @@ export function StillsPage() {
             </div>
             <div className="cleanup-row">
               <span>
-                Real lens blur <Help text="True depth of field from the lens itself: out-of-focus things blur by how far they are from the focus, with round highlights, and nothing bleeds around edges. Our own depth of field steps aside while it renders. Uses at least 64 renders." />
+                Real lens blur <Help text="True depth of field from the lens." />
               </span>
               <Switch on={lens} onChange={setLens} />
             </div>
             {lens && (
               <div className="cleanup-row">
                 <span>
-                  Aperture (f-stop) <Help text="Like a camera: lower = a wider opening and more blur (f/1.4 dreamy, f/2.8 portrait, f/8 mostly sharp)" />
+                  Aperture (f-stop) <Help text="Lower is more blur." />
                 </span>
                 <DragNumber value={fstop} step={0.05} digits={1} min={0.7} max={32} width={70} onCommit={(v) => setFstop(Math.max(0.7, Math.min(32, v)))} />
               </div>
@@ -284,7 +282,7 @@ export function StillsPage() {
             {lens && (
               <div className="cleanup-row">
                 <span>
-                  Also sharp at <Help text="A second distance kept sharp, in metres (0 = none): two renders through the lens, joined where each is sharper — focus stacking, e.g. a face and a hand held out toward the camera" />
+                  Also sharp at <Help text="A second sharp distance in metres (0 is none)." />
                 </span>
                 <DragNumber value={focus2} step={0.01} digits={2} min={0} max={100} width={70} onCommit={(v) => setFocus2(Math.max(0, Math.min(100, v)))} />
               </div>
@@ -292,20 +290,20 @@ export function StillsPage() {
             {lens && (
               <div className="cleanup-row">
                 <span>
-                  Tilt focus <Help text="Tilts the sharp plane, in degrees, like a tilt lens: above 0 the top of the frame is focused further away (a floor running into the distance stays sharp), below 0 nearer. Large tilts with a wide aperture give the miniature look" />
+                  Tilt focus <Help text="Tilts the sharp plane, in degrees." />
                 </span>
                 <DragNumber value={tilt} step={0.1} digits={1} min={-45} max={45} width={70} onCommit={(v) => setTilt(Math.max(-45, Math.min(45, v)))} />
               </div>
             )}
             <div className="cleanup-row">
               <span>
-                Ray-traced shade <Help text="Soft shade where things meet, from the scene's real shapes rather than what's on screen: under a chin, inside a hand, where a body sits on a sofa, also from things out of view. Uses Look › Picture › Ambient occlusion's radius, strength and colour (and takes its place for the picture). Needs a few seconds more; best with Smooth on." />
+                Ray-traced shade <Help text="Soft shade where things meet." />
               </span>
               <Switch on={rtshade} onChange={setRtshade} />
             </div>
             <div className="cleanup-row">
               <span>
-                16 bits per colour <Help text="PNG with 65,536 levels per colour instead of 256: smooth gradients that hold up to heavy editing afterwards. Bigger files." />
+                16 bits per colour <Help text="Smoother gradients, bigger files. PNG only." />
               </span>
               <Switch on={bits16 && format === 'png'} onChange={(v) => (format === 'png' ? setBits16(v) : toast('16-bit pictures are PNG only', 'error'))} />
             </div>
@@ -317,7 +315,6 @@ export function StillsPage() {
             <div>
               <b>
                 File
-                <Help text="PNG keeps every detail (and transparency); JPG is much smaller." />
               </b>
             </div>
           </div>
@@ -341,14 +338,14 @@ export function StillsPage() {
             <div className="cleanup-row">
               <span>
                 Transparent background{' '}
-                <Help text={canTransparent ? 'Leaves out the background (map and sky): cut-out characters with soft edges, ready to put on something else. Uses Screencap. PNG only.' : 'Needs Screencap (Screenshot Manager, part of BepisPlugins).'} />
+                <Help text={canTransparent ? 'PNG only. Uses Screencap.' : 'Needs Screencap (BepisPlugins).'} />
               </span>
               <Switch on={transparent && format === 'png' && canTransparent} onChange={(v) => (canTransparent ? setTransparent(v) : toast('Transparent pictures need Screencap (BepisPlugins)', 'error'))} />
             </div>
             {st.screencap && (
               <div className="cleanup-row">
                 <span>
-                  Use Screencap <Help text="Screencap is installed: it takes the pictures (always for transparent ones). Off uses Keyframe Studio's own capture for normal pictures." />
+                  Use Screencap <Help text="Off uses Keyframe Studio's own capture." />
                 </span>
                 <Switch on={st.useScreencap} onChange={(v) => bridge.request<Status>('still.set', { useScreencap: v }).then(setSt)} />
               </div>
@@ -363,7 +360,7 @@ export function StillsPage() {
             <div>
               <b>
                 Pictures
-                <Help text="Saved in UserData\cap, next to Screencap's own screenshots." />
+                <Help text="Saved in UserData\cap." />
               </b>
             </div>
             {window.studioEx?.openFolder && (
@@ -374,7 +371,7 @@ export function StillsPage() {
           </div>
           <div className="look-card-body">
             {recent.length === 0 ? (
-              <div className="hint">Pictures you take show up here.</div>
+              <div className="hint">No pictures yet</div>
             ) : (
               <div className="still-grid">
                 {recent.map((r) => (

@@ -80,25 +80,25 @@ export function ClipsPanel({ wide }: { wide?: boolean } = {}) {
   const target = selection.length ? nodes[selection[0]] : undefined;
 
   const save = async () => {
-    if (!sel.ok) return toast('Select keys (or tracks) spanning some time first');
+    if (!sel.ok) return toast('Select keys or tracks first');
     const n = name.trim() || `Clip ${clips.length + 1}`;
     if (clips.some((c) => c.name === n) && !(await ask(`Replace the clip “${n}”?`))) return;
     const r = await call<Clip[]>('clips.save', { name: n, tracks: sel.tracks, t0: sel.t0, t1: sel.t1 });
     if (r) {
       setClips(r);
       setName('');
-      toast(`Saved “${n}” (${(sel.t1 - sel.t0).toFixed(2)}s) with a thumbnail of the current view`);
+      toast(`Saved “${n}” (${(sel.t1 - sel.t0).toFixed(2)}s)`);
     }
   };
 
   const apply = async (c: Clip) => {
-    if (c.sourceType !== 'Scene' && !target) return toast('Select the character or object to put the clip on');
+    if (c.sourceType !== 'Scene' && !target) return toast('Select a character or object');
     const r = await editTimeline<ApplyResult>('clips.apply', { file: c.file, oci: target?.id ?? -1, t: liveTime(), mode, strength, blend, speed, loops });
     if (!r) return;
     const extra = [r.created ? `${r.created} new track${r.created > 1 ? 's' : ''}` : '', r.trimmed ? 'cut at the end of the timeline' : '', r.skipped.length ? `skipped ${r.skipped.length}: ${r.skipped.slice(0, 2).join(', ')}` : '']
       .filter(Boolean)
       .join(' · ');
-    toast(`“${c.name}” on ${target ? displayName(target) : 'the scene'}: ${r.tracks} tracks, ${r.keys} keys${extra ? ` (${extra})` : ''} — Ctrl+Z to undo`, r.skipped.length ? 'info' : undefined);
+    toast(`“${c.name}” on ${target ? displayName(target) : 'the scene'}: ${r.tracks} tracks, ${r.keys} keys${extra ? ` (${extra})` : ''}`, r.skipped.length ? 'info' : undefined);
   };
 
   const q = query.trim().toLowerCase();
@@ -112,7 +112,7 @@ export function ClipsPanel({ wide }: { wide?: boolean } = {}) {
         <div className="hint" style={{ marginTop: 0 }}>
           {sel.ok
             ? `${sel.tracks.length} track${sel.tracks.length > 1 ? 's' : ''}, ${sel.t0.toFixed(2)}–${sel.t1.toFixed(2)}s (${(sel.t1 - sel.t0).toFixed(2)}s).`
-            : 'Select keys in the dope sheet (or click track names) — one character or object.'}
+            : 'Select keys of one object'}
         </div>
         <div style={{ display: 'flex', gap: 4 }}>
           <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Name, e.g. Wave hello" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
@@ -125,14 +125,14 @@ export function ClipsPanel({ wide }: { wide?: boolean } = {}) {
       <div className="section">
         <h3>
           Clips
-          <Help text="A clip is a stretch of one object's animation — a wave, a nod, a laugh, a walk cycle — to reuse on any character. Click a clip for its options, double-click to apply it at the playhead, right-click to retake its thumbnail or delete it." />
+          <Help text="Saved bits of animation to reuse. Double-click to apply." />
           <span className="spacer" />
           <small className="hint" style={{ margin: 0, textTransform: 'none', letterSpacing: 0 }}>
             {clips.length}
           </small>
         </h3>
         {clips.length > 5 && <input className="input" placeholder="Find a clip…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: '100%', marginBottom: 6 }} />}
-        {!clips.length && <div className="hint">No clips yet.</div>}
+        {!clips.length && <div className="hint">No clips yet</div>}
         <div className="clip-list">
           {list.map((c) => (
             <div key={c.file} className={`clip-item ${open === c.file ? 'open' : ''}`}>
@@ -157,7 +157,7 @@ export function ClipsPanel({ wide }: { wide?: boolean } = {}) {
                     ],
                   });
                 }}
-                title={`${c.name}\n${c.trackNames.join(', ')}${c.tracks > c.trackNames.length ? ', …' : ''}\nDouble-click to apply · right-click for more`}
+                title={`${c.name}\n${c.trackNames.join(', ')}${c.tracks > c.trackNames.length ? ', …' : ''}\nDouble-click to apply`}
               >
                 {c.thumb ? <img src={c.thumb} alt="" /> : <span className="clip-ph">{c.name.slice(0, 1)}</span>}
                 <span className="clip-text">
@@ -184,10 +184,10 @@ export function ClipsPanel({ wide }: { wide?: boolean } = {}) {
                   <div className="cleanup-row">
                     <span>Mode</span>
                     <div className="seg">
-                      <button className={mode === 'replace' ? 'on' : ''} onClick={() => setMode('replace')} title="The clip's motion replaces what's there">
+                      <button className={mode === 'replace' ? 'on' : ''} onClick={() => setMode('replace')} title="Replace what's there">
                         Replace
                       </button>
-                      <button className={mode === 'add' ? 'on' : ''} onClick={() => setMode('add')} title="The clip's movement is added on top of what's there (e.g. a nod over an idle)">
+                      <button className={mode === 'add' ? 'on' : ''} onClick={() => setMode('add')} title="Add on top of what's there">
                         Add on top
                       </button>
                     </div>
@@ -198,7 +198,7 @@ export function ClipsPanel({ wide }: { wide?: boolean } = {}) {
                   </div>
                   <div className="cleanup-row">
                     <span>Blend</span>
-                    <div className="seg" title="Ease in and out of the clip over this many seconds">
+                    <div className="seg" title="Ease in and out">
                       {BLENDS.map((b) => (
                         <button key={b} className={blend === b ? 'on' : ''} onClick={() => setBlend(b)}>
                           {b ? `${b}s` : 'Cut'}

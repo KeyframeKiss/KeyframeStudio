@@ -38,7 +38,7 @@ import { Switch } from './LookPanel';
 
 /** A seconds box: drag to scrub (one change per drag), or click and type (commits on Enter or leaving the box). */
 export function Secs({ value, onCommit, title, min = 0 }: { value: number; onCommit: (v: number) => void; title?: string; min?: number }) {
-  return <DragNumber value={value} step={0.01} digits={2} unit=" s" min={min} width={84} title={title ? `${title} · drag sideways to change, click to type` : undefined} onCommit={(v) => Math.abs(v - value) > 1e-4 && onCommit(Math.max(min, v))} />;
+  return <DragNumber value={value} step={0.01} digits={2} unit=" s" min={min} width={84} title={title} onCommit={(v) => Math.abs(v - value) > 1e-4 && onCommit(Math.max(min, v))} />;
 }
 
 
@@ -49,20 +49,20 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
  * `flat`: no size (no reverb or echo to make bigger).
  */
 export const SOUND_FX: { id: string; label: string; help: string; flat?: boolean; through?: boolean }[] = [
-  { id: 'underwater', label: 'Underwater', help: 'Muffled and wobbling, as heard under water' },
-  { id: 'tunnel', label: 'Tunnel', help: 'A ringing, fluttering echo off close hard walls' },
-  { id: 'cave', label: 'Cave', help: 'A long, dark reverb with far-off echoes' },
-  { id: 'room', label: 'Small room', help: 'A short, soft reverb' },
-  { id: 'bathroom', label: 'Bathroom', help: 'A bright reverb off tiles' },
-  { id: 'hall', label: 'Big hall', help: 'A long, open reverb' },
-  { id: 'church', label: 'Church', help: 'A very long reverb, the sound far into it' },
+  { id: 'underwater', label: 'Underwater', help: 'Muffled and wobbling' },
+  { id: 'tunnel', label: 'Tunnel', help: 'Ringing echo' },
+  { id: 'cave', label: 'Cave', help: 'Long, dark reverb' },
+  { id: 'room', label: 'Small room', help: 'Short, soft reverb' },
+  { id: 'bathroom', label: 'Bathroom', help: 'Bright reverb' },
+  { id: 'hall', label: 'Big hall', help: 'Long, open reverb' },
+  { id: 'church', label: 'Church', help: 'Very long reverb' },
   { id: 'wall', label: 'Behind a wall', help: 'Muffled, from the next room' },
-  { id: 'far', label: 'Far away', help: 'Thin and distant, with a faint echo' },
-  { id: 'canyon', label: 'Echo', help: 'Clear repeats, as across a valley' },
-  { id: 'phone', label: 'Phone', help: 'Thin and a little crunchy, through a phone', flat: true, through: true },
-  { id: 'radio', label: 'Radio', help: 'Through a small speaker', flat: true, through: true },
+  { id: 'far', label: 'Far away', help: 'Thin and distant' },
+  { id: 'canyon', label: 'Echo', help: 'Clear repeats' },
+  { id: 'phone', label: 'Phone', help: 'Thin and crunchy', flat: true, through: true },
+  { id: 'radio', label: 'Radio', help: 'Small speaker', flat: true, through: true },
   { id: 'megaphone', label: 'Megaphone', help: 'Loud, harsh and thin', through: true },
-  { id: 'dream', label: 'Dream', help: 'Washed out, floating and wobbling' },
+  { id: 'dream', label: 'Dream', help: 'Washed out and floating' },
 ];
 export const fxName = (id: string) => SOUND_FX.find((x) => x.id === id)?.label ?? '';
 const FX_PLACES = SOUND_FX.filter((x) => !x.through);
@@ -78,7 +78,7 @@ function FxRows(p: { kind: string; amount: number; size: number; tone: number; n
       <div className="fx-row">
         <label>
           Somewhere
-          <Help text="As if it were heard there: under water, in a tunnel or a cave, a room, a hall, behind a wall, far away." />
+          <Help text="Where it's heard." />
         </label>
         <Chips list={[{ id: '', label: p.none, help: 'No effect' }, ...FX_PLACES]} value={p.kind} onPick={p.onPick} />
         <span className="fx-tools" />
@@ -86,18 +86,18 @@ function FxRows(p: { kind: string; amount: number; size: number; tone: number; n
       <div className="fx-row">
         <label>
           Through
-          <Help text="As if it came through something: a phone, a radio, a megaphone. Picking one here replaces a place above." />
+          <Help text="What it comes through." />
         </label>
         <Chips list={FX_THROUGH} value={p.kind} onPick={p.onPick} />
         <span className="fx-tools" />
       </div>
       {p.kind && (
         <>
-          <NumRow label="Amount" help="How much of the effect: 100% is all of it, lower blends it with the sound as it is." value={Math.round(p.amount * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => p.onLive({ amount: v / 100 })} tools={p.amountTools} />
+          <NumRow label="Amount" value={Math.round(p.amount * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => p.onLive({ amount: v / 100 })} tools={p.amountTools} />
           {!SOUND_FX.find((x) => x.id === p.kind)?.flat && (
           <NumRow
             label="Size"
-            help="Smaller or bigger: shorter or longer reverb and echoes. 50% is the effect as it comes."
+            help="Reverb and echo length."
             value={Math.round(p.size * 100)}
             min={0}
             max={100}
@@ -107,7 +107,7 @@ function FxRows(p: { kind: string; amount: number; size: number; tone: number; n
             onChange={(v) => p.onLive({ size: v / 100 })}
             tools={
               Math.abs(p.size - 0.5) > 0.005 ? (
-                <button className="btn small solid" onClick={() => p.onReset({ size: 0.5 })} title="As the effect comes">
+                <button className="btn small solid" onClick={() => p.onReset({ size: 0.5 })}>
                   Reset
                 </button>
               ) : undefined
@@ -116,7 +116,6 @@ function FxRows(p: { kind: string; amount: number; size: number; tone: number; n
           )}
           <NumRow
             label={`Tone · ${Math.abs(p.tone) < 0.02 ? 'as it is' : p.tone < 0 ? 'darker' : 'brighter'}`}
-            help="Darker (duller, more muffled) or brighter (clearer, more top)."
             value={Math.round(p.tone * 100)}
             min={-100}
             max={100}
@@ -125,7 +124,7 @@ function FxRows(p: { kind: string; amount: number; size: number; tone: number; n
             onChange={(v) => p.onLive({ tone: Math.abs(v) < 3 ? 0 : v / 100 })}
             tools={
               Math.abs(p.tone) > 0.005 ? (
-                <button className="btn small solid" onClick={() => p.onReset({ tone: 0 })} title="As the effect comes">
+                <button className="btn small solid" onClick={() => p.onReset({ tone: 0 })}>
                   Reset
                 </button>
               ) : undefined
@@ -178,52 +177,51 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
   const remove = async () => {
     await removeAudio(c.id);
     onRemoved();
-    toast(`Removed “${audioName(c)}”. Ctrl+Z brings it back`);
+    toast(`Removed “${audioName(c)}”`);
   };
 
   return (
     <>
       <EditorHead
         title={<ClipName clip={c} index={index} />}
-        sub={`${GROUPS.find((g) => g.id === c.group)?.label ?? 'Voice'} · plays ${c.offset.toFixed(2)}–${end.toFixed(2)} s${c.studio ? ' · one of Studio’s own sounds' : ''}`}
-        help="Plays with the timeline (Space) and in renders; saved with the scene. Everything here can be undone (Ctrl+Z). The same clip is a lane at the top of Animate › Timeline: drag it there, right-click it for these tools."
+        sub={`${GROUPS.find((g) => g.id === c.group)?.label ?? 'Voice'} · plays ${c.offset.toFixed(2)}–${end.toFixed(2)} s${c.studio ? ' · Studio sound' : ''}`}
       >
-        <button className={`btn small ${listen != null ? 'on' : 'solid'}`} onClick={() => listenAudio(listen != null ? null : c.id, c.trimIn)} title="Studio plays this clip by itself, as it will sound (the animation doesn't move)">
+        <button className={`btn small ${listen != null ? 'on' : 'solid'}`} onClick={() => listenAudio(listen != null ? null : c.id, c.trimIn)} title="Play this clip alone">
           {listen != null ? `■ ${Math.max(0, (listen - c.trimIn) / c.speed).toFixed(1)} s` : '▶ Listen'}
         </button>
-        <button className="btn small solid" onClick={() => splitAudio(c.id)} title="Cut it in two at the playhead (each half keeps its side's fades and volume keys)">
+        <button className="btn small solid" onClick={() => splitAudio(c.id)} title="Split at the playhead">
           Split
         </button>
-        <button className="btn small solid" onClick={() => duplicateAudio(c.id)} title="A copy right after this one">
+        <button className="btn small solid" onClick={() => duplicateAudio(c.id)}>
           Duplicate
         </button>
         {overlapsNext && (
-          <button className="btn small solid" onClick={() => crossfadeAudio(c.id)} title="Fade this one out while the clip that starts during it fades in, over their overlap">
+          <button className="btn small solid" onClick={() => crossfadeAudio(c.id)} title="Fade into the overlapping clip">
             Crossfade
           </button>
         )}
         {!c.studio && window.studioEx?.openAudio && (
-          <button className="btn small solid" onClick={() => pickAudio(0, c.id)} title="Swap this clip's file, keeping where it starts and its name">
+          <button className="btn small solid" onClick={() => pickAudio(0, c.id)} title="Swap the file">
             Replace…
           </button>
         )}
-        <button className="btn icon danger" onClick={remove} title="Remove this clip from the scene (Ctrl+Z brings it back)" aria-label="Remove this clip">
+        <button className="btn icon danger" onClick={remove} title="Remove clip" aria-label="Remove clip">
           <Icon name="trash" size={13} />
         </button>
       </EditorHead>
       <div className="pic-editor-cards">
         <div className={`look-card fx-card atm-card audio-card ${c.muted ? 'off' : ''}`}>
           <div className="look-card-body">
-            {!c.readable && <div className="fx-warn">This sound can't be read: it plays in Studio, but it has no waveform or beats and isn't in renders.</div>}
+            {!c.readable && <div className="fx-warn">Can't read this sound. It plays in Studio only.</div>}
             <Group title="When">
               <div className="fx-row">
                 <label>Starts at</label>
                 <span className="ed-pair">
-                  <Secs value={c.offset} min={-600} onCommit={(v) => set({ offset: v })} title="Where on the timeline it starts" />
-                  <button className="btn small solid" onClick={() => set({ offset: now() })} title="Start this clip at the playhead">
+                  <Secs value={c.offset} min={-600} onCommit={(v) => set({ offset: v })} />
+                  <button className="btn small solid" onClick={() => set({ offset: now() })} title="Start at the playhead">
                     Playhead
                   </button>
-                  <button className="btn small solid" onClick={() => set({ offset: 0 })} title="Start this clip at 0 s">
+                  <button className="btn small solid" onClick={() => set({ offset: 0 })} title="Start at 0 s">
                     0
                   </button>
                 </span>
@@ -232,33 +230,33 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
               <div className="fx-row">
                 <label>
                   Trim
-                  <Help text="Skip seconds of the file at its start or end: silence, a count-in, a tail." />
+                  <Help text="Skip the file's start or end." />
                 </label>
                 <span className="ed-pair">
-                  <Secs value={c.trimIn} onCommit={(v) => set({ trimIn: v })} title="Seconds skipped at the start of the file" />
-                  <Secs value={c.trimOut} onCommit={(v) => set({ trimOut: v })} title="Seconds skipped at the end of the file" />
+                  <Secs value={c.trimIn} onCommit={(v) => set({ trimIn: v })} title="Trim start" />
+                  <Secs value={c.trimOut} onCommit={(v) => set({ trimOut: v })} title="Trim end" />
                 </span>
                 <span className="fx-tools" />
               </div>
               <div className="fx-row">
                 <label>Fade in, out</label>
                 <span className="ed-pair">
-                  <Secs value={c.fadeIn} onCommit={(v) => set({ fadeIn: v })} title="Seconds it takes to fade in" />
-                  <Secs value={c.fadeOut} onCommit={(v) => set({ fadeOut: v })} title="Seconds it takes to fade out" />
+                  <Secs value={c.fadeIn} onCommit={(v) => set({ fadeIn: v })} title="Fade in" />
+                  <Secs value={c.fadeOut} onCommit={(v) => set({ fadeOut: v })} title="Fade out" />
                 </span>
                 <span className="fx-tools" />
               </div>
               <div className="fx-row">
                 <label>
                   Repeat
-                  <Help text="Play the part between the trims over and over, for as long as set: a music bed, rain, a hum. Off: it plays once." />
+                  <Help text="Loop the trimmed part." />
                 </label>
                 <span className="ed-pair">
                   <Switch on={c.loopFor > 0} onChange={(on) => set({ loopFor: on ? Math.max(0.1, tlDuration - c.offset) : 0, phase: 0 })} label="Repeat" />
                   {c.loopFor > 0 && (
                     <>
-                      <Secs value={c.loopFor} onCommit={(v) => set({ loopFor: Math.max(0.1, v) })} title="How long it keeps repeating" />
-                      <button className="btn small solid" onClick={() => set({ loopFor: Math.max(0.1, tlDuration - c.offset) })} title="Repeat until the end of the timeline">
+                      <Secs value={c.loopFor} onCommit={(v) => set({ loopFor: Math.max(0.1, v) })} title="Repeat length" />
+                      <button className="btn small solid" onClick={() => set({ loopFor: Math.max(0.1, tlDuration - c.offset) })}>
                         To the end
                       </button>
                     </>
@@ -273,7 +271,7 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
                 <div className="fx-row">
                   <label>
                     Boost
-                    <Help text="Set by Even out loudness (Mix), on top of the volume, so clips sound about as loud as each other." />
+                    <Help text="Set by Even out loudness." />
                   </label>
                   <span className="hint" style={{ margin: 0 }}>
                     {c.boost > 1 ? '+' : ''}
@@ -289,7 +287,7 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
               <NumRow label={`Balance · ${balanceLabel(c.pan)}`} value={c.pan} min={-1} max={1} step={0.05} digits={2} onChange={(v) => live({ pan: Math.abs(v) < 0.03 ? 0 : v })} />
               <NumRow
                 label="Speed"
-                help="Faster or slower: the pitch goes up or down with it, like a tape."
+                help="Pitch changes with speed."
                 value={c.speed}
                 min={0.25}
                 max={4}
@@ -308,7 +306,7 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
               <div className="fx-row">
                 <label>
                   Group
-                  <Help text="Each group has its own level in the Mix. Music and effects can duck while a voice plays." />
+                  <Help text="Sets its level in the Mix." />
                 </label>
                 <div className="seg">
                   {GROUPS.map((g) => (
@@ -319,10 +317,30 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
                 </div>
                 <span className="fx-tools" />
               </div>
-              {c.group !== 'voice' && <SwitchCard on={c.duck} label="Quieter while voices play" help="Ducking: it dips while a Voice clip is talking and comes back up after (how far: Mix › Ducking)." onChange={(duck) => set({ duck })} />}
-              <SwitchCard on={c.muted} label="Mute while animating" help="Silent while you work in Studio; renders still include it." onChange={(muted) => set({ muted })} />
+              {c.group !== 'voice' && (
+                <div className="fx-row">
+                  <label>
+                    Duck
+                    <Help text="Quieter while voices play." />
+                  </label>
+                  <span className="ed-pair">
+                    <Switch on={c.duck} onChange={(duck) => set({ duck })} label="Quieter while voices play" />
+                  </span>
+                  <span className="fx-tools" />
+                </div>
+              )}
+              <div className="fx-row">
+                <label>
+                  Mute
+                  <Help text="While animating. Renders still include it." />
+                </label>
+                <span className="ed-pair">
+                  <Switch on={c.muted} onChange={(muted) => set({ muted })} label="Mute while animating" />
+                </span>
+                <span className="fx-tools" />
+              </div>
             </Group>
-            <Group title="Sounds like" help="How this clip sounds: as if underwater, in a tunnel or a cave, behind a wall, or through a phone or a radio… Plays in Studio and in renders. For everything at once, use Sound space.">
+            <Group title="Sounds like" help="An effect on this clip.">
               <FxRows
                 kind={c.fx ?? ''}
                 amount={c.fxAmount ?? 1}
@@ -334,15 +352,15 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
                 onReset={(v) => set({ ...(v.size != null && { fxSize: v.size }), ...(v.tone != null && { fxTone: v.tone }) })}
               />
             </Group>
-            <Group title="Volume over time" help="Click the line to add a point, drag points up or down (100% is the clip's volume, up to 200%), double-click or right-click a point to remove it. Renders follow it too.">
+            <Group title="Volume over time">
               <VolumeKeys clip={c} index={index} />
             </Group>
-            <Group title="Where it comes from" help="Sound from a character or an object: full volume within Reach of the camera, quieter further away, and heard from its side. A voice from a character's mouth follows them as they move. Nothing: the same everywhere.">
+            <Group title="Where it comes from" help="Place the sound on a character or object.">
               <div className="fx-row">
                 <label>From</label>
                 <span className="atm-follow">
                   <select className="input" value={c.follow} onChange={(e) => set({ follow: Number(e.target.value), bone: nodes[Number(e.target.value)]?.type === 'Char' ? c.bone || 'mouth' : c.bone })}>
-                    <option value={-1}>No one (heard everywhere)</option>
+                    <option value={-1}>No one</option>
                     {c.follow >= 0 && !followed && <option value={c.follow}>(gone)</option>}
                     {targets.map((n) => (
                       <option key={n.id} value={n.id}>
@@ -362,9 +380,9 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
                 </span>
                 <span className="fx-tools" />
               </div>
-              {c.follow >= 0 && <NumRow label="Reach" help="Within this many metres of the camera it's at full volume; further away it gets quieter." value={c.reach} min={0.2} max={10} step={0.1} digits={1} unit=" m" limit={[0.2, 50]} onChange={(reach) => live({ reach })} />}
+              {c.follow >= 0 && <NumRow label="Reach" help="Full volume within this distance." value={c.reach} min={0.2} max={10} step={0.1} digits={1} unit=" m" limit={[0.2, 50]} onChange={(reach) => live({ reach })} />}
             </Group>
-            <Group title="Beats" help="Its beats and hits, found from the sound: shown as marks on the Timeline's audio lanes, where dragged keys and clips snap to them. Drive any keyed value with its loudness or beats.">
+            <Group title="Beats" help="Beats found in the sound.">
               <div className="fx-row">
                 <label>On the timeline</label>
                 <span className="ed-pair">
@@ -380,7 +398,7 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
                 <div className="fx-row">
                   <label>Lip-sync</label>
                   <span className="ed-pair">
-                    <button className="btn small solid" onClick={() => showTab('animate', 'face')} title="Mouth keys from this voice: Animate › Face">
+                    <button className="btn small solid" onClick={() => showTab('animate', 'face')} title="Opens Animate › Face">
                       Make mouth keys…
                     </button>
                   </span>
@@ -579,18 +597,18 @@ function VolumeKeys({ clip: c, index }: { clip: AudioClipInfo; index: number }) 
           const i = nearest(x, y, w);
           if (i >= 0) setAudio(c.id, { keys: keys.filter((_, j) => j !== i) });
         }}
-        title="Click to add a point · drag to move · double-click or right-click a point to remove it"
+        title="Click to add a point, drag to move, right-click to remove"
       />
       <div className="audio-keys-bar">
         <span className="hint" style={{ margin: 0 }}>
           {hot >= 0 && keys[hot] ? `${keys[hot][0].toFixed(2)} s · ${pct(keys[hot][1])}` : keys.length ? `${keys.length} points` : 'Flat at 100%'}
         </span>
         <span className="spacer" style={{ flex: 1 }} />
-        <button className="btn small solid" disabled={liveTime() < c.offset || liveTime() > c.offset + span} onClick={() => dip(c, liveTime() - c.offset)} title="A dip at the playhead: down to 30% over half a second, and back up two seconds later">
+        <button className="btn small solid" disabled={liveTime() < c.offset || liveTime() > c.offset + span} onClick={() => dip(c, liveTime() - c.offset)} title="Dip to 30% at the playhead">
           Dip at playhead
         </button>
         {keys.length > 0 && (
-          <button className="btn small solid" onClick={() => setAudio(c.id, { keys: [] })} title="Back to a flat 100%">
+          <button className="btn small solid" onClick={() => setAudio(c.id, { keys: [] })}>
             Flat
           </button>
         )}
@@ -704,7 +722,7 @@ function DriveValue({ clip: c }: { clip: AudioClipInfo }) {
         const b = await call<AudioBeats>('audio.beats', { id: c.id });
         if (!b) return;
         const times = (src === 'beats' ? b.beats : b.onsets).filter((t) => t >= begin && t <= end);
-        if (!times.length) return toast(src === 'beats' ? 'No steady beat found in this clip; try Hits' : 'No hits found in this clip', 'error');
+        if (!times.length) return toast(src === 'beats' ? 'No steady beat found. Try Hits' : 'No hits found in this clip', 'error');
         let prevEnd = begin - 1;
         times.forEach((t, i) => {
           const gap = (times[i + 1] ?? t + 1) - t;
@@ -716,7 +734,7 @@ function DriveValue({ clip: c }: { clip: AudioClipInfo }) {
         });
       }
       const n = await editTimeline<number>('timeline.writeKeys', { track, keys: keys.filter((k) => k.t >= 0 && k.t <= tlDuration), clear: [begin, end], curve: 'linear', label: 'Drive with audio' });
-      if (n != null) toast(`${n} keys from “${audioName(c)}”. Ctrl+Z to undo`, 'done');
+      if (n != null) toast(`${n} keys from “${audioName(c)}”`, 'done');
     } finally {
       setBusy(false);
     }
@@ -727,7 +745,7 @@ function DriveValue({ clip: c }: { clip: AudioClipInfo }) {
       <div className="fx-row">
         <label>Drive a value</label>
         <span className="ed-pair">
-          <button className="btn small solid" onClick={() => setOpen(true)} title="Keys on any keyed value from this sound: a light pulsing with the music, a head nodding on the beat, a slider following a voice">
+          <button className="btn small solid" onClick={() => setOpen(true)} title="Key a value from this sound">
             Set up…
           </button>
         </span>
@@ -739,7 +757,7 @@ function DriveValue({ clip: c }: { clip: AudioClipInfo }) {
       <div className="fx-row">
         <label>
           Value
-          <Help text="Any track with a key on it (key the value once with ◆ on the Timeline to find it here). Keys are written over the clip's time; keys outside it stay." />
+          <Help text="Any track with a key on it." />
         </label>
         <select className="input" value={track ?? ''} onChange={(e) => setTrack(e.target.value ? Number(e.target.value) : null)}>
           <option value="">{options.length ? 'Pick a keyed value…' : 'Nothing keyed yet'}</option>
@@ -755,7 +773,7 @@ function DriveValue({ clip: c }: { clip: AudioClipInfo }) {
         <div className="fx-row">
           <label>
             Which
-            <Help text="Which part of the value to drive, when it has several (a position's X, Y or Z; a colour's red, green or blue…)." />
+            <Help text="Part of the value to drive." />
           </label>
           <select className="input" value={attr} onChange={(e) => setAttr(e.target.value)}>
             {attrs.map((a) => (
@@ -772,9 +790,9 @@ function DriveValue({ clip: c }: { clip: AudioClipInfo }) {
         <div className="seg">
           {(
             [
-              ['loud', 'Loudness', 'Goes up with how loud it is'],
-              ['beats', 'Beats', 'A pulse on each beat'],
-              ['hits', 'Hits', 'A pulse on each hit (drums, plucks, syllables)'],
+              ['loud', 'Loudness', 'Rises with loudness'],
+              ['beats', 'Beats', 'Pulse on each beat'],
+              ['hits', 'Hits', 'Pulse on each hit'],
             ] as const
           ).map(([v, l, h]) => (
             <button key={v} className={src === v ? 'on' : ''} title={h} onClick={() => setSrc(v)}>
@@ -787,7 +805,7 @@ function DriveValue({ clip: c }: { clip: AudioClipInfo }) {
       <div className="fx-row">
         <label>
           From, to
-          <Help text="The value when it's quiet (or between beats), and when it's loudest (or on the beat)." />
+          <Help text="Values when quiet and when loudest." />
         </label>
         <span className="ed-pair">
           <DragNumber value={lo} step={0.01} digits={3} width={84} onCommit={setLo} title="Value when quiet" />
@@ -795,7 +813,7 @@ function DriveValue({ clip: c }: { clip: AudioClipInfo }) {
         </span>
         <span className="fx-tools" />
       </div>
-      <NumRow label="Smooth" help="How slowly it falls back: low is snappy, high is gentle." value={smooth} min={0} max={1} step={0.05} digits={2} onChange={setSmooth} />
+      <NumRow label="Smooth" help="How slowly it falls back." value={smooth} min={0} max={1} step={0.05} digits={2} onChange={setSmooth} />
       <div className="audio-drive-bar">
         <button className="btn small solid" onClick={() => setOpen(false)}>
           Close
@@ -820,7 +838,7 @@ export function MixEditor() {
   );
   return (
     <>
-      <EditorHead title="Mix" sub="Group levels, ducking, loudness" help="Plays in Studio and in renders; saved with the scene; Ctrl+Z undoes. A clip's group is set in its own settings." />
+      <EditorHead title="Mix" help="Group levels, ducking, loudness" />
       <div className="pic-editor-cards">
         <div className="look-card fx-card atm-card audio-card">
           <div className="look-card-body">
@@ -829,18 +847,18 @@ export function MixEditor() {
               {level('Voices', 'voice')}
               {level('Music', 'music')}
               {level('Effects', 'effects')}
-              {level('Air', 'ambience', 'Rain, wind, fire and steam from the atmosphere (Air sounds).')}
+              {level('Air', 'ambience', 'Atmosphere sounds.')}
             </Group>
-            <Group title="Ducking" help="While a Voice clip is talking, clips set to duck (music by default) go down this far, and come back up after.">
+            <Group title="Ducking" help="How far clips dip under voices.">
               <NumRow label="Down by" value={Math.round(mix.duck * 100)} min={0} max={100} step={1} digits={0} unit="%" onChange={(v) => live({ duck: v / 100 })} />
-              <p className="hint">{ducking ? `${ducking} clip${ducking === 1 ? '' : 's'} duck${ducking === 1 ? 's' : ''} under voices.` : 'No clip ducks yet: switch it on in a music or effects clip.'}</p>
+              <p className="hint">{ducking ? `${ducking} clip${ducking === 1 ? '' : 's'} duck${ducking === 1 ? 's' : ''} under voices.` : 'No clip ducks yet'}</p>
             </Group>
             <Group title="Loudness">
-              <SwitchCard on={mix.limit} label="Keep loud moments from distorting" help="Holds the loudest moments just under the maximum so renders don't crackle, however many clips play at once. Renders only (Studio plays as it is)." onChange={(limit) => setAudioMix({ limit })} />
+              <SwitchCard on={mix.limit} label="Keep loud moments from distorting" help="Renders only." onChange={(limit) => setAudioMix({ limit })} />
               <div className="fx-row">
                 <label>
                   Even out
-                  <Help text="Sets each clip's boost so they all sound about as loud as each other; then set the balance with the volumes and levels. Ctrl+Z undoes." />
+                  <Help text="Match the clips' loudness." />
                 </label>
                 <span className="ed-pair">
                   <button className="btn small solid" disabled={!clips.some((c) => c.readable)} onClick={() => evenOutAudio()}>
@@ -850,7 +868,7 @@ export function MixEditor() {
                 <span className="fx-tools" />
               </div>
             </Group>
-            <Group title="Save the mix" help="The whole timeline's sound as one WAV, mixed exactly as a render would be (levels, ducking, the air, the limiter): for an editor, a music video, a check by ear. Saved in UserData/StudioEX/audio-mix.">
+            <Group title="Save the mix" help="Saved in UserData/StudioEX/audio-mix.">
               <div className="fx-row">
                 <label>As a WAV</label>
                 <span className="ed-pair">
@@ -895,7 +913,7 @@ export function SpaceEditor() {
     try {
       await bridge.request('timeline.addTrack', { owner: 'Keyframe Studio', model: 'audio.spaceAmount', keyAt: liveTime() });
       await refreshTimeline();
-      toast('Track added and keyed: change Amount at another time and key it again');
+      toast('Track added and keyed');
     } catch (e) {
       toast((e as Error).message, 'error');
     }
@@ -904,15 +922,11 @@ export function SpaceEditor() {
     { key: 'spaceVoice', label: 'Voices', help: 'Voice clips' },
     { key: 'spaceEffects', label: 'Effects', help: 'Effects clips' },
     { key: 'spaceAir', label: 'Air', help: 'Rain, wind, fire and steam' },
-    { key: 'spaceMusic', label: 'Music', help: 'Music clips: usually off, as the soundtrack is not in the scene' },
+    { key: 'spaceMusic', label: 'Music', help: 'Music clips' },
   ];
   return (
     <>
-      <EditorHead
-        title="Sound space"
-        sub="Where everything is heard: underwater, in a tunnel, a cave, a big hall…"
-        help="One effect over the whole scene's sound, as if the camera were there. Plays in Studio and in renders and is saved with the scene. Key its amount on the Timeline to dive under water or walk into a tunnel. A clip can also have its own effect (in its settings), heard before this one."
-      />
+      <EditorHead title="Sound space" help="One effect on the whole scene" />
       <div className="pic-editor-cards">
         <div className={`look-card fx-card atm-card audio-card ${mix.space ? '' : 'off'}`}>
           <div className="look-card-body">
@@ -931,7 +945,7 @@ export function SpaceEditor() {
                 onReset={(v) => void setAudioMix({ ...(v.size != null && { spaceSize: v.size }), ...(v.tone != null && { spaceTone: v.tone }) })}
                 amountTools={
                   hasTimeline ? (
-                    <button className="btn icon pj-key" onClick={key} title="Animate the amount: add a Timeline track, keyed at the playhead">
+                    <button className="btn icon pj-key" onClick={key} title="Key the amount at the playhead">
                       <Icon name="key" size={13} />
                     </button>
                   ) : undefined
@@ -939,7 +953,7 @@ export function SpaceEditor() {
               />
             </Group>
             {mix.space && (
-              <Group title="Applies to" help="Which sounds are in the space. Music is off by default: a soundtrack usually isn't in the scene.">
+              <Group title="Applies to">
                 <div className="seg pj-seg audio-space-on">
                   {groups.map((g) => (
                     <button key={g.key} className={mix[g.key] ? 'on' : ''} aria-pressed={mix[g.key]} title={g.help} onClick={() => void setAudioMix({ [g.key]: !mix[g.key] })}>
@@ -994,8 +1008,8 @@ export function AirEditor() {
   );
   return (
     <>
-      <EditorHead title="Air sounds" sub="Rain, wind, a campfire's crackle and steam's hiss, made from the atmosphere as it plays" help="Made as they play (no files), following Look › Atmosphere: rain when it rains, wind with the wind's speed and gusts, a campfire or steam louder near the camera and heard from its side. They play with the timeline and are in renders.">
-        <button className={`btn small ${listening ? 'on' : 'solid'}`} onClick={() => listenAir(!listening)} title="Hear them now, with the timeline stopped">
+      <EditorHead title="Air sounds" help="Rain, wind, fire and steam from the atmosphere">
+        <button className={`btn small ${listening ? 'on' : 'solid'}`} onClick={() => listenAir(!listening)} title="Listen now">
           {listening ? '■ Stop' : '▶ Listen'}
         </button>
       </EditorHead>
@@ -1003,14 +1017,14 @@ export function AirEditor() {
         <div className={`look-card fx-card atm-card audio-card ${mix.air ? '' : 'off'}`}>
           <div className="look-card-body">
             <Group title="All air sounds">
-              <SwitchCard on={mix.air} label="Play air sounds" help="Off: the atmosphere is silent (clips still play)." onChange={(air) => setAudioMix({ air })} />
+              <SwitchCard on={mix.air} label="Play air sounds" onChange={(air) => setAudioMix({ air })} />
               <NumRow label="Level" value={Math.round(mix.ambience * 100)} min={0} max={200} step={1} digits={0} unit="%" onChange={(v) => live({ ambience: v / 100 })} />
             </Group>
             <Group title="Each sound">
-              {row('Rain', 'rain', 'Look › Atmosphere › Weather set to rain: the hiss and drops, heavier with the amount.', now?.rain)}
-              {row('Wind', 'wind', 'Look › Atmosphere › Wind: louder and higher with its speed, rising and falling with the gusts.', now?.wind)}
-              {row('Fire', 'fire', 'A campfire placed in the scene: crackle and a low rumble, from its side of the picture.', now?.fire)}
-              {row('Steam', 'steam', 'Steam or a fog machine placed in the scene: a soft hiss.', now?.steam)}
+              {row('Rain', 'rain', 'From the weather in Look › Atmosphere.', now?.rain)}
+              {row('Wind', 'wind', 'From the wind in Look › Atmosphere.', now?.wind)}
+              {row('Fire', 'fire', 'From campfires in the scene.', now?.fire)}
+              {row('Steam', 'steam', 'From steam or fog machines in the scene.', now?.steam)}
             </Group>
           </div>
         </div>

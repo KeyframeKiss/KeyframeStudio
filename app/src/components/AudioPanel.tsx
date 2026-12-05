@@ -38,7 +38,7 @@ export function AudioPanel({ parts = ['track', 'lipsync', 'face'] }: { parts?: A
       if (id != null) ids.push(id);
     }
     const n = await editTimeline<number>('timeline.addKeys', { tracks: ids, t: liveTime() });
-    if (n) toast(`Keyed ${who}'s face (eyes, brows, mouth, neck) at ${liveTime().toFixed(2)}s`);
+    if (n) toast(`Keyed ${who}'s face at ${liveTime().toFixed(2)}s`);
   };
   const blink = async () => {
     if (!chars.length) return toast('Select a character');
@@ -48,7 +48,7 @@ export function AudioPanel({ parts = ['track', 'lipsync', 'face'] }: { parts?: A
     const track = await trackFor(chars[0], 'characterEyesOpen');
     if (track == null) return;
     const n = await editTimeline<number>('timeline.writeKeys', { track, keys: keys.map((k) => ({ t: k.t, value: { value: k.v } })), curve: 'smooth', label: 'Auto blink' });
-    if (n) toast(`${n / 4} blinks added for ${who} — Ctrl+Z to undo`);
+    if (n) toast(`${n / 4} blinks added for ${who}`);
   };
 
   return (
@@ -64,16 +64,16 @@ export function AudioPanel({ parts = ['track', 'lipsync', 'face'] }: { parts?: A
       <div className="face-card">
         <div className="face-card-head">
           <strong>Blinks &amp; face keys</strong>
-          <Help text="Add blinks puts natural blinks over the whole timeline on the Eyes open track. Tip: turn off the character's automatic blinking (Blink, under Eyes) so it doesn't fight the keys." />
+          <Help text="Turn off the character's own Blink before adding blinks." />
         </div>
-        <button className="btn solid wide" disabled={!chars.length} onClick={keyFace} title="Keys eyes, eyelids, eyebrows, mouth, mouth open and neck direction at the playhead">
+        <button className="btn solid wide" disabled={!chars.length} onClick={keyFace} title="Eyes, brows, mouth and neck">
           Key face at playhead
         </button>
         <div className="cleanup-row" style={{ marginTop: 8 }}>
           <span>Blink every (s)</span>
           <Slider value={blinkEvery} min={2} max={8} step={0.5} onChange={setBlinkEvery} />
         </div>
-        <button className="btn solid wide" disabled={!chars.length} onClick={blink} title="Adds natural blinks over the whole timeline on the Eyes Open track">
+        <button className="btn solid wide" disabled={!chars.length} onClick={blink} title="Blinks over the whole timeline">
           Add blinks
         </button>
       </div>

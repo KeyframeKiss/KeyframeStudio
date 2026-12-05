@@ -11,13 +11,14 @@ namespace StudioEX.Bridge.Api
     /// Object panel: transform for any object + item / light / folder / camera properties.
     /// Transform args accept per-axis nulls so multi-selection can change one axis without collapsing positions.
     /// </summary>
-    internal static class ObjectApi
+    internal static partial class ObjectApi
     {
         public static void Register(CommandRouter r)
         {
             r.Add("object.get", a => Get(Oci(a.GetInt("id"))));
             r.Add("object.set", Set);
             r.Add("object.delete", Delete);
+            RegisterItem(r);
         }
 
         private static ObjectCtrlInfo Oci(int id) => SceneApi.FindOci(id) ?? throw new BridgeException("Object not found");
@@ -66,16 +67,9 @@ namespace StudioEX.Bridge.Api
             if (oci is OCIItem it)
             {
                 var info = it.itemInfo;
-                var use = it.useColor ?? new bool[0];
-                var colors = new List<object>();
-                for (int i = 0; i < info.color.Length && i < 4; i++)
+                var item = new Dictionary<string, object>
                 {
-                    bool used = i < 3 ? (i < use.Length && use[i]) : it.useColor4;
-                    colors.Add(new Dictionary<string, object> { { "index", i }, { "rgba", C(info.color[i]) }, { "used", used } });
-                }
-                d["item"] = new Dictionary<string, object>
-                {
-                    { "colors", colors },
+                    { "colors", ItemColors(it) },
                     { "alpha", info.alpha },
                     { "hasAlpha", it.checkAlpha },
                     { "emissionColor", C(info.emissionColor) },
@@ -86,6 +80,8 @@ namespace StudioEX.Bridge.Api
                     { "animeSpeed", info.animeSpeed },
                     { "hasAnime", it.isAnime },
                 };
+                ItemDetails(it, item);
+                d["item"] = item;
             }
             else if (oci is OCILight l)
             {
@@ -153,6 +149,7 @@ namespace StudioEX.Bridge.Api
                 if (item.Has("emissionPower")) it.SetEmissionPower(Mathf.Clamp01(item.GetFloat("emissionPower")));
                 if (item.Has("fk") && it.isFK && it.itemInfo.enableFK != item.GetBool("fk")) it.ActiveFK(item.GetBool("fk"));
                 if (item.Has("animeSpeed")) it.animeSpeed = Mathf.Clamp(item.GetFloat("animeSpeed"), 0f, 3f);
+                ItemApply(it, item);
             }
 
             var light = a.GetObject("light");
@@ -209,7 +206,8 @@ namespace StudioEX.Bridge.Api
                 if (oci is OCIFolder f) d["name"] = f.name;
                 if (oci is OCICamera cam) d["name"] = cam.name;
                 if (oci is OCIItem it)
-                    d["item"] = new Dictionary<string, object>
+                {
+                    var item = new Dictionary<string, object>
                     {
                         { "colors", it.itemInfo.color.Select(c => (object)C(c)).ToList() },
                         { "alpha", (double)it.itemInfo.alpha },
@@ -218,6 +216,9 @@ namespace StudioEX.Bridge.Api
                         { "fk", it.itemInfo.enableFK },
                         { "animeSpeed", (double)it.itemInfo.animeSpeed },
                     };
+                    ItemSnapshot(it, item);
+                    d["item"] = item;
+                }
                 if (oci is OCILight l)
                 {
                     var info = (OILightInfo)l.objectInfo;

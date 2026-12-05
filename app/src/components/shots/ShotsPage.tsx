@@ -59,10 +59,9 @@ export function ShotsPage() {
 
   const bake = async () => {
     const n = await editTimeline<number>('shots.buildCuts', {});
-    const live = shots.filter((s) => s.trans && (s.trans.type === 'dipBlack' || s.trans.type === 'dipWhite' || s.trans.type === 'dissolve')).length;
     if (n)
       toast(
-        `Camera keys written for ${n} cut${n > 1 ? 's' : ''}.${live ? ` Dips and dissolves still need Play the edit.` : ''}`,
+        `Camera keys written for ${n} cut${n > 1 ? 's' : ''}`,
       );
     else if (n === 0) toast('The cuts are already in camera keys');
   };
@@ -71,7 +70,7 @@ export function ShotsPage() {
     const title = (sceneName ?? 'Storyboard').replace(/\.png$/i, '');
     const png = await storyboardImage(shots, title);
     const save = window.studioEx?.savePng;
-    if (!save) return toast('Saving pictures works in the Keyframe Studio window');
+    if (!save) return toast('Only in the Keyframe Studio window');
     try {
       const path = await save(`${title} - storyboard`, png);
       if (path) toast(`Storyboard saved: ${path}`, 'done');
@@ -83,8 +82,8 @@ export function ShotsPage() {
     { label: 'Bake cuts into camera keys', action: bake },
     ...(canRender() ? [{ label: 'Render every shot', action: () => renderShots(sorted.map((s) => s.id)) }] : []),
     { label: 'Save the storyboard as a picture…', action: exportBoard },
-    { label: 'New pictures for every shot', action: () => call<number>('shots.thumbs', {}).then((n) => n != null && toast(n ? `${n} picture${n > 1 ? 's' : ''} updated` : 'No still shots with a camera to take pictures of')) },
-    ...(overlaps ? [{ label: 'Fix overlaps (each shot ends where the next starts)', action: () => saveShots(fixOverlaps(shots), 'Fix overlaps') }] : []),
+    { label: 'New pictures for every shot', action: () => call<number>('shots.thumbs', {}).then((n) => n != null && toast(n ? `${n} picture${n > 1 ? 's' : ''} updated` : 'No still shots with a camera')) },
+    ...(overlaps ? [{ label: 'Fix overlaps', action: () => saveShots(fixOverlaps(shots), 'Fix overlaps') }] : []),
   ];
 
   const past = pastEnd(shots, duration);
@@ -96,7 +95,7 @@ export function ShotsPage() {
         <header className="sq-head">
           <h2>
             Shots
-            <Help text="A shot is a stretch of the timeline with its own camera. Lay them out on the track, give each a camera (Studio's current view, a saved view, or camera keys), and play: with Play the edit on, Studio switches cameras at every cut. Render can make one video per shot." />
+            <Help text="Stretches of the timeline, each with its own camera." />
           </h2>
           <span className="sq-sum">
             {shots.length ? (
@@ -107,17 +106,17 @@ export function ShotsPage() {
                   <span className="sq-warn past">
                     {' · '}
                     {past.length === 1 ? `${past[0].name} runs` : `${past.length} shots run`} past the end —{' '}
-                    <button className="sq-fix" onClick={() => saveShots(trimToEnd(shots, duration), 'Trim shots to the timeline')} title="Each shot ends by the end of the timeline; shots that would start past it are removed (Ctrl+Z brings them back)">
+                    <button className="sq-fix" onClick={() => saveShots(trimToEnd(shots, duration), 'Trim shots to the timeline')} title="Trim shots to the timeline">
                       trim to {duration.toFixed(1)} s
                     </button>{' '}
                     or{' '}
-                    <button className="sq-fix" onClick={() => setSettings({ duration: Math.ceil(lastEnd * 10) / 10 })} title="Make the timeline long enough for every shot">
+                    <button className="sq-fix" onClick={() => setSettings({ duration: Math.ceil(lastEnd * 10) / 10 })}>
                       make the timeline {(Math.ceil(lastEnd * 10) / 10).toFixed(1)} s
                     </button>
                   </span>
                 )}
                 {overlaps > 0 && (
-                  <button className="sq-warn overlap" onClick={() => saveShots(fixOverlaps(shots), 'Fix overlaps')} title="Two shots claim the same time. Click to make each end where the next starts">
+                  <button className="sq-warn overlap" onClick={() => saveShots(fixOverlaps(shots), 'Fix overlaps')} title="End each shot where the next starts">
                     · {overlaps} overlap{overlaps > 1 ? 's' : ''} — fix
                   </button>
                 )}
@@ -128,10 +127,10 @@ export function ShotsPage() {
           </span>
           <span className="sq-head-gap" />
           <div className="seg sq-viewpick" role="tablist" aria-label="Show shots as">
-            <button role="tab" aria-selected={view === 'track'} className={view === 'track' ? 'on' : ''} onClick={() => pick('track')} title="Along the timeline: move, trim and cut">
+            <button role="tab" aria-selected={view === 'track'} className={view === 'track' ? 'on' : ''} onClick={() => pick('track')} title="Along the timeline">
               <Icon name="tracks" size={13} /> Track
             </button>
-            <button role="tab" aria-selected={view === 'board'} className={view === 'board' ? 'on' : ''} onClick={() => pick('board')} title="Big pictures with notes: plan and reorder">
+            <button role="tab" aria-selected={view === 'board'} className={view === 'board' ? 'on' : ''} onClick={() => pick('board')} title="Pictures with notes">
               <Icon name="grid" size={13} /> Storyboard
             </button>
           </div>
@@ -143,8 +142,8 @@ export function ShotsPage() {
             onClick={() => setLiveCuts(!live)}
             title={
               live
-                ? 'Play the edit is on: the monitor and renders follow the shots (their cameras, cuts and transitions). Click to turn off'
-                : 'Play the edit is off: the monitor and renders play the timeline’s own camera and ignore the shots. Click to turn on'
+                ? 'Monitor and renders follow the shots'
+                : 'Monitor and renders ignore the shots'
             }
           >
             <span className="sq-live-dot" />
@@ -159,18 +158,18 @@ export function ShotsPage() {
               onClick={() => setStudioEdit(!studioEdit)}
               title={
                 studioEdit
-                  ? 'Studio’s view follows the edit too: it switches cameras at the cuts while playing and scrubbing. Click to keep Studio’s view as your own work camera'
-                  : 'Studio’s view is your work camera: neither the shots nor camera keys move it, so you can fly around while it plays. The edit’s camera shows on the monitor and as a small camera in Studio’s view. Click to make Studio’s view follow the edit too'
+                  ? 'Studio’s view follows the edit'
+                  : 'Studio’s view stays your work camera'
               }
             >
               <span className="sq-live-dot" />
               In Studio’s view too
             </button>
           )}
-          <button className="btn small primary" disabled={status !== 'open'} onClick={() => addShotAt()} title="A shot from the playhead to the next shot (or 3 s), with Studio's camera as it is now">
+          <button className="btn small primary" disabled={status !== 'open'} onClick={() => addShotAt()} title="A shot with Studio's current camera">
             <Icon name="plus" size={12} /> Shot at playhead
           </button>
-          <button className="btn small solid icon-only" aria-label="More shot actions" disabled={!shots.length} onClick={(e) => setMore({ x: e.clientX, y: e.clientY })} title="Bake cuts, render, save the storyboard…">
+          <button className="btn small solid icon-only" aria-label="More shot actions" disabled={!shots.length} onClick={(e) => setMore({ x: e.clientX, y: e.clientY })} title="More shot actions">
             <Icon name="more" size={14} />
           </button>
         </header>
@@ -181,20 +180,23 @@ export function ShotsPage() {
           <ShotInspector key={cur.id} shot={cur} index={sorted.indexOf(cur)} />
         ) : (
           shots.length > 0 && (
-            <EmptyState title="Pick a shot to edit it">
-              <Help text="Drag shots to move them, drag an edge to trim, drag past a neighbour to swap. Double-click a shot to look through it; drag an angle onto a shot to give it that camera, or onto the empty track for a new shot." />
-            </EmptyState>
+            <EmptyState
+              title={
+                <>
+                  Pick a shot to edit it
+                  <Help text="Drag to move, drag an edge to trim, double-click to look through." />
+                </>
+              }
+            />
           )
         )}
         {!shots.length && status === 'open' && (
           <div className="sq-start">
             <b>Plan the edit</b>
             <ol>
-              <li>
-                Frame a view in Studio and keep it as an angle (<b>Angles › + From Studio’s view</b>). Make one for each camera position.
-              </li>
-              <li>Drag an angle onto the track where the shot should be — or put the playhead there and press <b>+ Shot at playhead</b>.</li>
-              <li>Press play: with Play the edit on, the monitor and renders switch cameras at every cut (and Studio’s view too, if you turn that on).</li>
+              <li>Save views as angles</li>
+              <li>Drag an angle onto the track, or press <b>+ Shot at playhead</b></li>
+              <li>Press play</li>
             </ol>
           </div>
         )}

@@ -3,7 +3,7 @@ import { motionBackOn, useMotionOff } from '../../lib/motionOff';
 import { Icon } from '../Icon';
 
 const WHY =
-  "The Motion builder's motion is switched off: a Studio clip picked on Character › Animations plays in its place, or its tracks were muted on the timeline. The motion is kept; it plays again once it's switched back on.";
+  "A Studio clip or muted tracks are playing in place of the Motion builder's motion.";
 
 /**
  * Wherever you are: a character's Motion builder motion is switched off because a Studio clip plays instead, with the
@@ -26,7 +26,7 @@ export function MotionOffChip({ only, compact }: { only?: number[]; compact?: bo
     <span className="cam-takeover motion-off" title={WHY}>
       <Icon name="animate" size={12} />
       {text}
-      <button className="btn small solid" onClick={() => void motionBackOn(ids)} title="Switch the Motion builder's motion back on (Ctrl+Z switches it off again)">
+      <button className="btn small solid" onClick={() => void motionBackOn(ids)} title="Switch the motion back on">
         {ids.length === 1 ? 'Use the motion' : 'Use their motion'}
       </button>
     </span>

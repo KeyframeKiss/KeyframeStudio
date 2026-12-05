@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RangeNumber } from './DragNumber';
 import { Help } from './Help';
+import { ItemSection, type ItemState } from './ItemPanel';
 import { bridge } from '../bridge/client';
 import { displayName, toast, useStore } from '../state/store';
 import { Num, Vec } from './AbmxSection';
@@ -15,25 +15,12 @@ interface ObjState {
   type: string;
   name: string;
   transform?: { pos: V3; rot: V3; scale: V3; canPos: boolean; canRot: boolean; canScale: boolean };
-  item?: {
-    colors: { index: number; rgba: RGBA; used: boolean }[];
-    alpha: number;
-    hasAlpha: boolean;
-    emissionColor: RGBA;
-    emissionPower: number;
-    hasEmission: boolean;
-    fk: boolean;
-    hasFk: boolean;
-    animeSpeed: number;
-    hasAnime: boolean;
-  };
+  item?: ItemState;
   light?: { kind: string; color: RGBA; intensity: number; range: number; spotAngle: number; shadow: boolean; enable: boolean; hasRange: boolean; hasSpot: boolean };
   folder?: { name: string };
   camera?: { name: string; active: boolean };
 }
 
-const hex = (c: number[]) => '#' + c.slice(0, 3).map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('');
-const fromHex = (h: string, a: number): RGBA => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255, a];
 
 /** Deep-merge a patch: objects merge, arrays merge element-wise (null = keep), primitives replace. */
 function mergePatch(base: unknown, patch: unknown): unknown {
@@ -84,9 +71,9 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
   // Slider drags: apply locally at once, send merged patches at most once per frame (live in Studio).
   const pending = useRef<Record<string, unknown> | null>(null);
   const raf = useRef(0);
-  const send = (patch: Record<string, unknown>) => {
+  const send = (patch: Record<string, unknown>, mergeLocal = true) => {
     lastEdit.current = performance.now();
-    setSt((cur) => (cur ? (mergePatch(cur, patch) as ObjState) : cur));
+    if (mergeLocal) setSt((cur) => (cur ? (mergePatch(cur, patch) as ObjState) : cur));
     pending.current = mergePatch(pending.current ?? {}, patch) as Record<string, unknown>;
     if (raf.current) return;
     raf.current = requestAnimationFrame(() => {
@@ -106,7 +93,6 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
       <div className="panel-body">
         <div className="empty">
           <strong>No object selected</strong>
-          Select anything in the Scene list or in Studio to edit its transform, colors or light.
         </div>
       </div>
     );
@@ -137,7 +123,7 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
         <div className="section">
           <h3>
             Transform
-            <Help text="Drag a number to scrub (Shift = fine), click to type. With several objects selected, only the axis you change is applied to each." />
+            <Help text="Drag a number to scrub, click to type." />
           </h3>
           <div style={{ display: 'grid', gap: 6 }}>
             {tr.canPos && <Vec label="Position" v={tr.pos} step={0.01} onChange={(v) => axisPatch('pos', tr.pos, v)} />}
@@ -181,7 +167,7 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
         <div className="section">
           <h3>Camera</h3>
           <button className={`btn solid ${st.camera.active ? 'on' : ''}`} style={{ width: '100%' }} onClick={() => send({ cameraActive: !st.camera!.active })}>
-            {st.camera.active ? 'Viewing through this camera — click to exit' : 'View through this camera'}
+            {st.camera.active ? 'Stop viewing' : 'View through this camera'}
           </button>
         </div>
       )}
@@ -224,63 +210,14 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
       )}
 
       {st.item && (
-        <div className="section">
-          <h3>Item</h3>
-          <div className="kv">
-            {st.item.colors
-              .filter((c) => c.used)
-              .map((c) => (
-                <div key={c.index} style={{ display: 'contents' }}>
-                  <label>Colour {c.index + 1}</label>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <input
-                      type="color"
-                      value={hex(c.rgba)}
-                      onChange={(e) => send({ item: { color: { index: c.index, rgba: fromHex(e.target.value, c.rgba[3]) } } })}
-                      style={{ width: 44, height: 24, background: 'none', border: 0 }}
-                    />
-                    <span className="hint" style={{ margin: 0 }}>
-                      α
-                    </span>
-                    <span style={{ flex: 1, minWidth: 0 }}>
-                      <RangeNumber value={c.rgba[3]} min={0} max={1} step={0.01} label={`Colour ${c.index + 1} opacity`} onChange={(a) => send({ item: { color: { index: c.index, rgba: [c.rgba[0], c.rgba[1], c.rgba[2], a] } } })} />
-                    </span>
-                  </div>
-                </div>
-              ))}
-            {st.item.hasAlpha && (
-              <>
-                <label>Opacity</label>
-                <Slider value={st.item.alpha} min={0} max={1} step={0.01} onChange={(v) => { setSt({ ...st, item: { ...st.item!, alpha: v } }); send({ item: { alpha: v } }); }} />
-              </>
-            )}
-            {st.item.hasEmission && (
-              <>
-                <label>Glow colour</label>
-                <input type="color" value={hex(st.item.emissionColor)} onChange={(e) => send({ item: { emissionColor: fromHex(e.target.value, 1) } })} style={{ width: '100%', height: 24, background: 'none', border: 0 }} />
-                <label>Glow</label>
-                <Slider value={st.item.emissionPower} min={0} max={1} step={0.01} onChange={(v) => { setSt({ ...st, item: { ...st.item!, emissionPower: v } }); send({ item: { emissionPower: v } }); }} />
-              </>
-            )}
-            {st.item.hasAnime && (
-              <>
-                <label>Anim speed</label>
-                <Slider value={st.item.animeSpeed} min={0} max={3} step={0.01} onChange={(v) => { setSt({ ...st, item: { ...st.item!, animeSpeed: v } }); send({ item: { animeSpeed: v } }); }} />
-              </>
-            )}
-            {st.item.hasFk && (
-              <>
-                <label>Item FK</label>
-                <div>
-                  <button className={`btn solid ${st.item.fk ? 'on' : ''}`} onClick={() => send({ item: { fk: !st.item!.fk } })}>
-                    {st.item.fk ? 'FK on — bones movable' : 'FK off'}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-          {!st.item.colors.some((c) => c.used) && !st.item.hasAlpha && !st.item.hasEmission && <div className="hint">This item has no editable colors.</div>}
-        </div>
+        <ItemSection
+          id={st.id}
+          item={st.item}
+          edit={(patch, local) => {
+            if (local) setSt((s) => (s && s.item ? { ...s, item: local(s.item) } : s));
+            send({ item: patch }, false);
+          }}
+        />
       )}
     </div>
   );

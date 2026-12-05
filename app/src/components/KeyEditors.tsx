@@ -66,7 +66,7 @@ export function KeyValueEditor({ track, model, t, value, onValue }: { track: num
     return (
       <div className="kv-axes">
         {AXIS.map(([l, c], i) => (
-          <DragNumber key={l} label={l} color={c} value={euler[i]} step={0.5} digits={1} unit="°" title={`Turn around ${l} (degrees) — drag sideways (Shift fine, Ctrl coarse) · click to type`} onPreview={(d, first) => preview(q(i, d), first)} onCommit={(d) => commit(q(i, d))} />
+          <DragNumber key={l} label={l} color={c} value={euler[i]} step={0.5} digits={1} unit="°" title={`Turn around ${l} (degrees)`} onPreview={(d, first) => preview(q(i, d), first)} onCommit={(d) => commit(q(i, d))} />
         ))}
       </div>
     );
@@ -182,7 +182,7 @@ export function MyEasings({ curve }: { curve: Curve }) {
           <span className="sub">{count}</span>
         </button>
         {naming === null ? (
-          <button className="btn small solid" disabled={unavailable} onClick={() => setNaming('')} title="Save the curve above under a name">
+          <button className="btn small solid" disabled={unavailable} onClick={() => setNaming('')} title="Save this curve">
             <Icon name="plus" size={11} /> Save current
           </button>
         ) : (
@@ -203,16 +203,16 @@ export function MyEasings({ curve }: { curve: Curve }) {
       </div>
       {open &&
         (unavailable ? (
-          <div className="hint">Saving easings needs the updated bridge — restart CharaStudio once.</div>
+          <div className="hint">Restart CharaStudio to save easings</div>
         ) : count === 0 ? (
-          <div className="hint">Shape a curve above (drag its handles), then Save current — it shows up here for any key.</div>
+          <div className="hint">No saved easings yet</div>
         ) : (
           <div className="preset-grid">
             {list!.map((item) => {
               const c = fromFlat(item.data.curve);
               const on = curvesEqual(c, curve);
               return (
-                <div key={item.file} className={`preset my-easing ${on ? 'on' : ''}`} role="button" tabIndex={0} title={`${item.name} — click to apply`} onClick={() => !renaming && applyCurveToSelected(toFlat(c))} onKeyDown={(e) => e.key === 'Enter' && applyCurveToSelected(toFlat(c))}>
+                <div key={item.file} className={`preset my-easing ${on ? 'on' : ''}`} role="button" tabIndex={0} title={item.name} onClick={() => !renaming && applyCurveToSelected(toFlat(c))} onKeyDown={(e) => e.key === 'Enter' && applyCurveToSelected(toFlat(c))}>
                   <CurveThumb curve={c} />
                   {renaming?.file === item.file ? (
                     <input

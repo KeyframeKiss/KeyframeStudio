@@ -128,7 +128,7 @@ function NowPlaying({ chars, anime, onChanged }: { chars: number[]; anime: Anime
   if (!chars.length)
     return (
       <div className="ab-now">
-        <EmptyState title="No character picked">Select one or more characters in the Scene list or in Studio: clips go on all of them.</EmptyState>
+        <EmptyState title="Select a character" />
       </div>
     );
   if (!local) return <div className="ab-now" />;
@@ -140,7 +140,7 @@ function NowPlaying({ chars, anime, onChanged }: { chars: number[]; anime: Anime
 
   const holdPose = async () => {
     for (const id of chars) await call('posing.mode', { id, mode: 'fk' });
-    toast(chars.length === 1 ? 'Holding this frame as a pose — fine-tune it in Posing › Pose' : `${chars.length} characters holding this frame as a pose`, 'done');
+    toast(chars.length === 1 ? 'Holding this frame as a pose' : `${chars.length} characters holding this frame as a pose`, 'done');
     onChanged();
   };
   const toMotion = async () => {
@@ -150,7 +150,7 @@ function NowPlaying({ chars, anime, onChanged }: { chars: number[]; anime: Anime
       const b = appended(seq, { kind: 'clip', len: 3, speed: 1, offset: 0, clip: { group: local.group, category: local.category, no: local.no, name: displayName(local) } });
       await setSeq(id, { ...(seq ?? { blocks: [] }), blocks: [...(seq?.blocks ?? []), b] }, 'Add clip');
     }
-    toast(`${displayName(local)} added to the end of ${names.join(', ')}'s motion (Animate › Motion builder)`, 'done');
+    toast(`${displayName(local)} added to ${names.join(', ')}'s motion`, 'done');
   };
   const motionBack = async () => {
     for (const id of chars) await call('motion.on', { id, on: true });
@@ -167,11 +167,11 @@ function NowPlaying({ chars, anime, onChanged }: { chars: number[]; anime: Anime
         <IconTile name="animate" kind="clip" />
         <div className="ed-title">
           <b title={local.name}>{playing ? displayName(local) || 'Clip' : 'No clip'}</b>
-          <span className="sub">{playing ? animPlace(local.group, local.category) : 'Pick one in the list'}</span>
+          <span className="sub">{playing ? animPlace(local.group, local.category) : 'Pick one'}</span>
         </div>
         <span className="spacer" />
         {playing && (
-          <button className={`row-star on-panel ${m.favorite ? 'on' : ''}`} title={m.favorite ? 'Favourite (click to remove)' : 'Add to favourites'} aria-pressed={!!m.favorite} onClick={() => lib.toggleFavorite(key)}>
+          <button className={`row-star on-panel ${m.favorite ? 'on' : ''}`} title={m.favorite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={!!m.favorite} onClick={() => lib.toggleFavorite(key)}>
             <StarIcon filled={!!m.favorite} size={14} />
           </button>
         )}
@@ -183,14 +183,14 @@ function NowPlaying({ chars, anime, onChanged }: { chars: number[]; anime: Anime
       {local.motion === 2 && (
         <div className="ed-note ab-now-note">
           Moved by the Motion builder
-          <Help text={`${names[0]}'s motion comes from the Motion builder. Picking a clip here switches that off so the clip plays; the motion is kept and comes back with Use the motion.`} />
+          <Help text="Picking a clip switches it off." />
         </div>
       )}
       {local.motion === 1 && (
         <div className="ed-note ab-now-note">
           <span>
             Motion builder off
-            <Help text={`${names[0]}'s Motion builder motion is switched off while a Studio clip plays. Use the motion switches it back on (the clip stops).`} />
+            <Help text="Off while a Studio clip plays." />
           </span>
           <button className="btn small solid" onClick={motionBack}>
             Use the motion
@@ -210,7 +210,7 @@ function NowPlaying({ chars, anime, onChanged }: { chars: number[]; anime: Anime
             onClick={() =>
               setPrompt({
                 title: `Tags for “${displayName(local)}”`,
-                hint: 'Separate tags with commas, e.g. idle, dance, sitting',
+                hint: 'Comma-separated',
                 value: (m.tags ?? []).join(', '),
                 placeholder: 'idle, dance, …',
                 ok: (v) => lib.setTags(key, parseTags(v)),
@@ -224,8 +224,8 @@ function NowPlaying({ chars, anime, onChanged }: { chars: number[]; anime: Anime
 
       <div className={`ab-now-group ${local.motion === 2 ? 'off' : ''}`}>
         <NumRow label="Speed" value={local.speed} min={0} max={3} step={0.01} digits={2} unit="×" onChange={(v) => set({ speed: v }, { animeSpeed: v })} />
-        <NumRow label="Option 1" help="What it changes depends on the clip (often how far a motion goes, or a second motion mixed in); many clips don't use it." value={local.option1} min={0} max={1} step={0.01} digits={2} onChange={(v) => set({ option1: v }, { option1: v })} />
-        <NumRow label="Option 2" help="A second setting some clips have; many don't use it." value={local.option2} min={0} max={1} step={0.01} digits={2} onChange={(v) => set({ option2: v }, { option2: v })} />
+        <NumRow label="Option 1" help="Depends on the clip." value={local.option1} min={0} max={1} step={0.01} digits={2} onChange={(v) => set({ option1: v }, { option1: v })} />
+        <NumRow label="Option 2" help="Depends on the clip." value={local.option2} min={0} max={1} step={0.01} digits={2} onChange={(v) => set({ option2: v }, { option2: v })} />
         <button className="btn solid ab-now-wide" onClick={() => bridge.request('chara.set', { ids: chars, restartAnime: true }).catch(() => {})}>
           <Icon name="toStart" size={12} /> Restart the clip
         </button>
@@ -234,7 +234,7 @@ function NowPlaying({ chars, anime, onChanged }: { chars: number[]; anime: Anime
       <div className="ab-now-group">
         <div className="ab-now-label">
           Next
-          <Help text="Hold this frame as a pose: the character keeps the pose on screen, every limb by its joints, ready to fine-tune in Posing › Pose. Add to the Motion builder: the clip goes at the end of the character's motion, blended in, built into keys (Animate › Motion builder)." />
+          <Help text="Keep this frame as a pose, or add the clip to the Motion builder." />
         </div>
         <button className="btn solid ab-now-wide" onClick={holdPose}>
           <Icon name="pose" size={12} /> Hold this frame as a pose
@@ -243,7 +243,7 @@ function NowPlaying({ chars, anime, onChanged }: { chars: number[]; anime: Anime
           <Icon name="tracks" size={12} /> Add to the Motion builder
         </button>
         {others > 0 && (
-          <button className="btn solid ab-now-wide" onClick={onAll} title={`The other selected characters play something else: put ${displayName(local)} on them too`}>
+          <button className="btn solid ab-now-wide" onClick={onAll} title={`Play ${displayName(local)} on all selected`}>
             Put it on all {chars.length} selected
           </button>
         )}

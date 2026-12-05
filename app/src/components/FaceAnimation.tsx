@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PageEmpty } from './EditorBits';
 import { Help } from './Help';
 import { bridge } from '../bridge/client';
 import type { WireTrack } from '../bridge/types';
@@ -122,12 +123,7 @@ export function FaceAnimation() {
   }, [tracks, id, time]);
 
   if (id == null)
-    return (
-      <div className="empty" style={{ margin: 'auto' }}>
-        <strong>Select a character</strong>
-        Pick the character whose face you're animating in the Scene list or in Studio.
-      </div>
-    );
+    return <PageEmpty title="Select a character" />;
 
   const name = displayName(nodes[id]);
   const portrait = preview?.id === id ? preview : null;
@@ -143,10 +139,10 @@ export function FaceAnimation() {
         }}>Edit face shape</button>
         {chars.length > 1 && <span className="kbd">+{chars.length - 1}</span>}
         <span className="sel-bar-sub">at {time.toFixed(2)}s</span>
-        <Help text="Move the playhead, change the face below. With Auto-key on (Auto under the timeline, R) each change is keyed there; otherwise press Key face when it looks right. ◆ beside a control: it has a key at the playhead. Look direction and the Blink / Lip sync switches can't be animated in Timeline." />
+        <Help text="Face changes are keyed at the playhead." />
         <span style={{ flex: 1 }} />
-        <span className={`face-auto ${autoKey ? 'on' : ''}`} title="Auto-key is the Auto button under the timeline (R)">
-          <span className="rec-dot" /> {autoKey ? (autoNew ? 'Auto-key: changes are keyed' : 'Auto-key: changes to animated parts are keyed') : `Auto-key off — press ${keyLabel}`}
+        <span className={`face-auto ${autoKey ? 'on' : ''}`} title="Auto under the timeline (R)">
+          <span className="rec-dot" /> {autoKey ? (autoNew ? 'Auto-key on' : 'Auto-key on (animated parts)') : 'Auto-key off'}
         </span>
         <button
           className="btn primary"
@@ -154,7 +150,7 @@ export function FaceAnimation() {
             const n = await keyFace(chars, FACE_ROWS.map((r) => r.model));
             if (n) toast(`Keyed ${chars.length === 1 ? name : `${chars.length} faces`} at ${liveTime().toFixed(2)}s`);
           }}
-          title="Key every face track (brows, eyes, mouth, blush, tears, neck) at the playhead"
+          title="Key every face track at the playhead"
         >
           <Icon name="key" size={13} /> {keyLabel}
         </button>
@@ -163,7 +159,7 @@ export function FaceAnimation() {
         <div className="face-anim-view" style={{ position: 'relative' }}>
           {portrait?.url ? <img src={portrait.url} alt={`Face preview of ${name}`} draggable={false} /> :
             <div className="empty" role="status">
-              {portrait ? 'Preview unavailable' : playing ? 'Pause playback to load the preview' : `Loading preview of ${name}…`}
+              {portrait ? 'Preview unavailable' : playing ? 'Pause to load the preview' : `Loading preview of ${name}…`}
               {portrait && <button className="btn solid" onClick={() => { setPreview(null); refreshView(); }}>Retry</button>}
             </div>}
           {chars.length > 1 && <span className="portrait-name">Preview: {name}</span>}
@@ -219,13 +215,13 @@ function FaceLanes({ id, chars }: { id: number; chars: number[] }) {
     <div className="face-lanes">
       <div className="face-lane-head">
         Face keys
-        <Help text="Only this character's face tracks over the whole timeline. Click or drag a row to move the playhead, the key button keys that row at the playhead, right-click a key to delete it. The Timeline tab has the full dope sheet and curves." />
+        <Help text="This character's face tracks." />
       </div>
       {FACE_ROWS.map((r) => {
         const t = faceTrack(tracks, id, r.model);
         return (
           <div key={r.model} className="face-lane-row">
-            <span className="face-lane-label" title={t ? `${t.keys.length} keys` : 'No track yet — the first key creates it'}>
+            <span className="face-lane-label" title={t ? `${t.keys.length} keys` : 'No track yet'}>
               {r.label}
             </span>
             <button className="btn icon face-lane-key" title={`Key ${r.label.toLowerCase()} at the playhead`} onClick={() => keyFace(chars, [r.model])}>
@@ -237,7 +233,7 @@ function FaceLanes({ id, chars }: { id: number; chars: number[] }) {
                   key={kt}
                   className={`face-key ${Math.abs(kt - time) < 1e-3 ? 'here' : ''}`}
                   style={{ left: x(kt) }}
-                  title={`${kt.toFixed(2)}s — click to go there, right-click to delete`}
+                  title={`${kt.toFixed(2)}s`}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     if (e.button === 0) seekNow(kt);

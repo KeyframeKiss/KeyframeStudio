@@ -71,7 +71,7 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
     setBusy(true);
     try {
       const r = await generateLipSync(charId, setup);
-      toast(typeof r === 'string' ? r : `${report(who, r)} — press Space to watch, Ctrl+Z to undo`, typeof r === 'string' ? 'error' : 'done');
+      toast(typeof r === 'string' ? r : report(who, r), typeof r === 'string' ? 'error' : 'done');
     } finally {
       setBusy(false);
     }
@@ -82,14 +82,14 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
     <div className="face-card">
       <div className="face-card-head">
         <strong>Lip-sync</strong>
-        <Help text="The mouth opens with the voice's loudness and (with Vowels) takes the A / I / U / E / O shape of each sound. Rough but quick — refine the keys by hand afterwards. Only the chosen part of the timeline is replaced. Each character's choices are saved with the scene." />
+        <Help text="Mouth keys from a voice clip." />
         <span style={{ flex: 1 }} />
         <span className="face-tag">{who || 'no character selected'}</span>
       </div>
 
       {!clips.length ? (
         <div className="hint">
-          Needs the voice as an audio clip (a file, or a voice-over recorded in Shoot › Audio).{' '}
+          Needs a voice clip{' '}
           {window.studioEx?.openAudio && (
             <button className="btn small solid" onClick={() => pickAudio(0)}>
               Add an audio file…
@@ -100,7 +100,7 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
         <>
           <div className="cleanup-row">
             <span>Voice</span>
-            <select className="input" value={voice?.id ?? ''} onChange={(e) => set({ voice: voiceRef(clips.find((c) => c.id === Number(e.target.value))!) })} title="Which audio clip is this character's voice (remembered for them)">
+            <select className="input" value={voice?.id ?? ''} onChange={(e) => set({ voice: voiceRef(clips.find((c) => c.id === Number(e.target.value))!) })}>
               {!voice && <option value="">— pick the voice —</option>}
               {clips.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -109,7 +109,7 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
               ))}
             </select>
             {voice && (
-              <button className={`btn small ${listening ? 'on' : 'solid'}`} onClick={() => listenAudio(listening ? null : voice.id, typeof range === 'object' && range ? fileTimeAt(voice, range[0]) : voice.trimIn)} title="Listen to the part that will be lip-synced">
+              <button className={`btn small ${listening ? 'on' : 'solid'}`} onClick={() => listenAudio(listening ? null : voice.id, typeof range === 'object' && range ? fileTimeAt(voice, range[0]) : voice.trimIn)} title="Listen">
                 {listening ? '■' : '▶'}
               </button>
             )}
@@ -119,13 +119,13 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
           <div className="cleanup-row">
             <span>Part</span>
             <div className="seg">
-              <button className={setup.range === 'clip' ? 'on' : ''} onClick={() => set({ range: 'clip' })} title="Everywhere the voice plays">
+              <button className={setup.range === 'clip' ? 'on' : ''} onClick={() => set({ range: 'clip' })}>
                 Whole clip
               </button>
-              <button className={setup.range === 'between' ? 'on' : ''} onClick={() => set({ range: 'between', ...(setup.to > setup.from ? {} : { from: voice?.offset ?? 0, to: (voice?.offset ?? 0) + (voice ? clipSpan(voice) : 1) }) })} title="Only between two times on the timeline">
+              <button className={setup.range === 'between' ? 'on' : ''} onClick={() => set({ range: 'between', ...(setup.to > setup.from ? {} : { from: voice?.offset ?? 0, to: (voice?.offset ?? 0) + (voice ? clipSpan(voice) : 1) }) })}>
                 Between
               </button>
-              <button className={setup.range === 'shot' ? 'on' : ''} disabled={!shots.length} onClick={() => set({ range: 'shot', shot: setup.shot ?? shots[0]?.id })} title={shots.length ? 'Only during one shot' : 'Add shots in Shoot › Shots & camera first'}>
+              <button className={setup.range === 'shot' ? 'on' : ''} disabled={!shots.length} onClick={() => set({ range: 'shot', shot: setup.shot ?? shots[0]?.id })} title={shots.length ? undefined : 'No shots yet'}>
                 One shot
               </button>
             </div>
@@ -133,11 +133,11 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
           {setup.range === 'between' && (
             <div className="cleanup-row">
               <span />
-              <Secs value={setup.from} onCommit={(v) => set({ from: v })} title="From (timeline seconds)" />
+              <Secs value={setup.from} onCommit={(v) => set({ from: v })} title="From" />
               <button className="btn small solid" onClick={() => set({ from: Math.round(liveTime() * 1000) / 1000 })} title="From the playhead">
                 ⇤ playhead
               </button>
-              <Secs value={setup.to} onCommit={(v) => set({ to: v })} title="To (timeline seconds)" />
+              <Secs value={setup.to} onCommit={(v) => set({ to: v })} title="To" />
               <button className="btn small solid" onClick={() => set({ to: Math.round(liveTime() * 1000) / 1000 })} title="To the playhead">
                 playhead ⇥
               </button>
@@ -165,7 +165,7 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
                   {STYLES[k].label}
                 </button>
               ))}
-              {setup.style === 'custom' && <button className="on" title="Your own settings (fine-tuned below)">Custom</button>}
+              {setup.style === 'custom' && <button className="on">Custom</button>}
             </div>
           </div>
           <details className="lip-more">
@@ -201,10 +201,10 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
           <div className="cleanup-row">
             <span>Shapes</span>
             <div className="seg">
-              <button className={!setup.vowels ? 'on' : ''} onClick={() => set({ vowels: false })} title="Only Mouth Open: the mouth opens and closes">
+              <button className={!setup.vowels ? 'on' : ''} onClick={() => set({ vowels: false })}>
                 Open / close
               </button>
-              <button className={setup.vowels ? 'on' : ''} onClick={() => set({ vowels: true })} title="Also keys the Mouth pattern: A, I, U, E or O from the sound (works best on clear speech or singing)">
+              <button className={setup.vowels ? 'on' : ''} onClick={() => set({ vowels: true })} title="Also key A, I, U, E, O shapes">
                 Vowels
               </button>
             </div>
@@ -225,7 +225,6 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
                         else m[slot as MouthSlot] = Number(e.target.value);
                         set({ vowelMap: m });
                       }}
-                      title={slot === 'closed' ? 'The mouth between sounds' : `The mouth shape for “${slot.toUpperCase()}”`}
                     >
                       <option value="">{slot === 'closed' ? 'Auto (their current mouth)' : auto[slot as keyof typeof auto] != null ? `Auto (${patternName(auto[slot as keyof typeof auto]!)})` : 'Auto (none found)'}</option>
                       {patterns.map((p) => (
@@ -242,14 +241,13 @@ export function LipSyncCard({ charId }: { charId: number | undefined }) {
 
           {delay === 0 && (
             <div className="hint">
-              Lips look early while it plays? On Bluetooth headphones the sound arrives late — set{' '}
+              Lips early on Bluetooth?{' '}
               <button className="btn small solid" onClick={() => showTab('shoot', 'audio')}>
                 Headphone delay
-              </button>{' '}
-              in Shoot › Audio.
+              </button>
             </div>
           )}
-          <button className="btn primary wide" disabled={busy || charId == null || !voice || typeof range === 'string'} onClick={generate} title="Replaces the character's mouth keys in the chosen part only">
+          <button className="btn primary wide" disabled={busy || charId == null || !voice || typeof range === 'string'} onClick={generate} title="Replaces mouth keys in the chosen part">
             {busy ? 'Working…' : charId == null ? 'Select the character who speaks' : `Generate lip-sync for ${who}`}
           </button>
         </>
@@ -295,7 +293,7 @@ function VoiceStrip({ clip, index, range }: { clip: AudioClipInfo; index: number
     }
   }, [clip, peaks, range?.[0], range?.[1], index]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="lip-strip" title={`${clip.file}: plays ${clip.offset.toFixed(2)}–${(clip.offset + clipSpan(clip)).toFixed(2)} s; the highlighted part gets lip-sync`}>
+    <div className="lip-strip" title={`${clip.file}: ${clip.offset.toFixed(2)}–${(clip.offset + clipSpan(clip)).toFixed(2)} s`}>
       <canvas ref={ref} />
       <span>{clip.offset.toFixed(1)} s</span>
       <span>{(clip.offset + clipSpan(clip)).toFixed(1)} s</span>
@@ -333,14 +331,14 @@ export function SpeakersCard() {
     } finally {
       setBusy('');
     }
-    toast(`${lines.join(' · ')} — Ctrl+Z undoes one step at a time`, 'done');
+    toast(lines.join(' · '), 'done');
   };
 
   return (
     <div className="face-card">
       <div className="face-card-head">
         <strong>All speakers</strong>
-        <Help text="Pick each character's voice here, then one Generate makes everyone's mouth keys. Each uses their own part, style and vowel shapes from the Lip-sync card (select them to change those)." />
+        <Help text="Lip-sync every speaker at once." />
       </div>
       <div className="lip-speakers">
         {chars.map((c) => {

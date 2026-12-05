@@ -71,7 +71,7 @@ export function BoneTracks({ oci, query }: { oci: number; query: string }) {
   const row = (b: BoneEntry, highlight = false) => {
     const rot = b.kind === 'bone' || b.canRotate;
     return (
-      <div key={`${b.kind}${b.index}`} className={`model-row bone-row ${highlight ? 'bone-picked' : ''}`} title={`${b.name}\nClick a button: add its track + key at the playhead`}>
+      <div key={`${b.kind}${b.index}`} className={`model-row bone-row ${highlight ? 'bone-picked' : ''}`} title={b.name}>
         <span className="name" onClick={() => show(b)} style={{ cursor: 'pointer' }}>
           {b.label}
         </span>
@@ -82,12 +82,12 @@ export function BoneTracks({ oci, query }: { oci: number; query: string }) {
         )}
         <span className="bone-actions">
           {b.kind === 'ik' && (
-            <button className="btn small solid" disabled={b.animated.includes('pos')} onClick={() => addBoneTrack(oci, b, 'pos')} title="Animate where it is">
+            <button className="btn small solid" disabled={b.animated.includes('pos')} onClick={() => addBoneTrack(oci, b, 'pos')} title="Add a track and key">
               Position
             </button>
           )}
           {rot && (
-            <button className="btn small solid" disabled={b.animated.includes('rot')} onClick={() => addBoneTrack(oci, b, 'rot')} title="Animate how it's turned">
+            <button className="btn small solid" disabled={b.animated.includes('rot')} onClick={() => addBoneTrack(oci, b, 'rot')} title="Add a track and key">
               Rotation
             </button>
           )}

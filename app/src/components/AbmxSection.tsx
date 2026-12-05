@@ -316,13 +316,13 @@ export function BodySliders({ id }: { id: number }) {
     <div className="body-page">
       <div className="body-bar">
         <input className="input search" placeholder="Find a body part or bone (bust, thigh, cf_j_arm00_L)…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <button className={`btn chip ${changedOnly ? 'on' : ''}`} aria-pressed={changedOnly} onClick={() => setChangedOnly(!changedOnly)} title="Only parts changed from no change">
+        <button className={`btn chip ${changedOnly ? 'on' : ''}`} aria-pressed={changedOnly} onClick={() => setChangedOnly(!changedOnly)}>
           Changed only
         </button>
         <span className="body-count">
           {all.length} part{all.length === 1 ? '' : 's'}
         </span>
-        <Help text="ABMX body sliders: each body part's size, length, position and turn, on top of the character card. Saved with the character in the scene. Pick a region on the figure, then a part; left and right change together unless you switch that off. Parts without a slider yet can be added by searching. Every change is one undo step." />
+        <Help text="Resize and move body parts." />
       </div>
 
       <div className="body3">
@@ -346,7 +346,7 @@ export function BodySliders({ id }: { id: number }) {
             {!q && rows.some((r) => r.mods.some(changed)) && (
               <button
                 className="btn small solid"
-                title={`Every part of ${current} back to no change (one undo step)`}
+                title={`Reset every part of ${current}`}
                 onClick={() => resetMany(rows.flatMap((r) => r.mods))}
               >
                 Reset region
@@ -392,7 +392,7 @@ export function BodySliders({ id }: { id: number }) {
           )}
           {rows.length === 0 ? (
             <EmptyState title={q ? 'Nothing matches' : changedOnly ? 'Nothing changed here' : 'No sliders here yet'}>
-              {q ? 'Try another word, or add a slider from the list above.' : changedOnly ? 'Switch off Changed only to see every part.' : 'Search a body part above to add a slider for it.'}
+              {!q && !changedOnly && 'Search to add one'}
             </EmptyState>
           ) : (
             <div className="body-items" ref={listRef} onKeyDown={moveInList}>
@@ -426,7 +426,7 @@ export function BodySliders({ id }: { id: number }) {
           {row ? (
             <PartEditor key={row.key} row={row} both={both} setBoth={setBoth} side={side} setSide={setSide} more={more} setMore={setMore} apply={apply} reset={resetMany} />
           ) : (
-            <EmptyState title="Pick a part">Choose one from the list to change it.</EmptyState>
+            <EmptyState title="Pick a part" />
           )}
         </section>
       </div>
@@ -472,7 +472,7 @@ function PartEditor(props: {
 
       {paired && (
         <div className="body-ed-sides">
-          <SwitchCard on={props.both} label="Both sides together" help="Change the left and right as one, mirrored: same size and length, positions and turns flipped to the other side." onChange={props.setBoth} />
+          <SwitchCard on={props.both} label="Both sides together" help="Mirror changes to the other side." onChange={props.setBoth} />
           {!props.both && (
             <div className="seg" role="group" aria-label="Side">
               {(['L', 'R'] as const).map((s) => (
@@ -484,8 +484,8 @@ function PartEditor(props: {
           )}
           {differ && (
             <div className="body-ed-differ">
-              <span>The two sides differ. Changes apply to both from here.</span>
-              <button className="btn small solid" title={`Copy the ${side === 'L' ? 'left' : 'right'} side's values to the other side, mirrored`} onClick={() => other && apply([{ m: other, patch: mirrored(whole(m)) }])}>
+              <span>The two sides differ</span>
+              <button className="btn small solid" onClick={() => other && apply([{ m: other, patch: mirrored(whole(m)) }])}>
                 Match the {side === 'L' ? 'right' : 'left'} to this side
               </button>
             </div>
@@ -495,7 +495,7 @@ function PartEditor(props: {
 
       <div className="body-ed-field">
         <span className="body-ed-label">Size</span>
-        <RangeNumber value={size} min={0} max={2} step={0.01} digits={2} limit={[0, 10]} label="Size" title="Size: all three axes together, keeping their proportions" onChange={setSize} />
+        <RangeNumber value={size} min={0} max={2} step={0.01} digits={2} limit={[0, 10]} label="Size" title="All three axes together" onChange={setSize} />
       </div>
       <div className="body-ed-field">
         <span className="body-ed-label">Shape</span>
@@ -507,7 +507,7 @@ function PartEditor(props: {
       </div>
       <div className="body-ed-field">
         <span className="body-ed-label">Length</span>
-        <DragNumber value={m.length} step={0.005} digits={2} width={64} title="Length of the bone: stretches what hangs from it" onPreview={(n) => set({ length: n })} onCommit={(n) => set({ length: n })} />
+        <DragNumber value={m.length} step={0.005} digits={2} width={64} title="Bone length" onPreview={(n) => set({ length: n })} onCommit={(n) => set({ length: n })} />
       </div>
 
       <details className="body-ed-more" open={props.more} onToggle={(e) => props.setMore((e.target as HTMLDetailsElement).open)}>
@@ -534,7 +534,7 @@ function PartEditor(props: {
       </details>
 
       <footer className="body-ed-foot">
-        <button className="btn solid" title="Back to no change (one undo step)" onClick={() => props.reset(together ? row.mods : [m])} disabled={!(together ? row.mods : [m]).some(changed)}>
+        <button className="btn solid" onClick={() => props.reset(together ? row.mods : [m])} disabled={!(together ? row.mods : [m]).some(changed)}>
           Reset {together ? 'both sides' : paired ? (side === 'L' ? 'left' : 'right') : ''}
         </button>
       </footer>

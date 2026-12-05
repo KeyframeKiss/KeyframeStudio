@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { RangeNumber } from './DragNumber';
@@ -25,6 +25,15 @@ export function EditorHead({ title, sub, help, children }: { title: ReactNode; s
       {children && <div className="pic-editor-actions">{children}</div>}
     </header>
   );
+}
+
+/** The editor head's title, given to a lone card under it: a card whose own title is the same leaves it (and its
+ *  "?") out, since the head already says it. */
+export const EditorTitle = createContext<string | null>(null);
+
+/** Whether a card's title only repeats the editor head's (see EditorTitle). */
+export function useRepeatsHead(title: string) {
+  return useContext(EditorTitle) === title;
 }
 
 /** One section of an editor card (Shape, Light, Colour…): its heading (with an explanation behind ?) over its rows. */
@@ -85,6 +94,17 @@ export function EmptyState(props: { title: ReactNode; children?: ReactNode; acti
       <b>{props.title}</b>
       {props.children && <span>{props.children}</span>}
       {props.action}
+    </div>
+  );
+}
+
+/** A whole page waiting for a selection: the same inset box everywhere. */
+export function PageEmpty(props: { title: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="pg">
+      <div className="pg-inner" style={{ maxWidth: 760 }}>
+        <EmptyState title={props.title} action={props.action} />
+      </div>
     </div>
   );
 }

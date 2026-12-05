@@ -19,7 +19,7 @@ export function effMode(s: Shot): NonNullable<Shot['camMode']> {
 export async function addShotAt(t = liveTime()) {
   const { shots } = st();
   const r = newShotAt(shots, Math.round(t * 100) / 100, duration());
-  if (!r) return toast('No room for a shot here. Move to a gap or lengthen the timeline');
+  if (!r) return toast('No room for a shot here');
   const id = newShotId();
   const first = shots.length === 0;
   if (!(await saveShots([...shots, { id, name: `Shot ${shots.length + 1}`, ...r, notes: '', status: 'idea', camMode: 'still' }], 'Add shot'))) return;
@@ -28,8 +28,8 @@ export async function addShotAt(t = liveTime()) {
   selectShot(id);
   if (first && !st().liveCuts) {
     await setLiveCuts(true);
-    toast(`Shot added ${r.start.toFixed(2)}–${r.end.toFixed(2)} s. Play the edit is on`, 'done');
-  } else toast(`Shot added ${r.start.toFixed(2)}–${r.end.toFixed(2)} s with the current camera`);
+    toast(`Shot added ${r.start.toFixed(2)}–${r.end.toFixed(2)} s`, 'done');
+  } else toast(`Shot added ${r.start.toFixed(2)}–${r.end.toFixed(2)} s`);
 }
 
 export async function deleteShot(id: string) {
@@ -37,7 +37,7 @@ export async function deleteShot(id: string) {
   if (!s) return;
   if (await saveShots(st().shots.filter((x) => x.id !== id), 'Delete shot')) {
     if (st().selShotId === id) selectShot(null);
-    toast(`Deleted “${s.name}” — Ctrl+Z to undo`);
+    toast(`Deleted “${s.name}”`);
   }
 }
 
@@ -45,14 +45,14 @@ export async function splitAtPlayhead(id: string) {
   const t = Math.round(liveTime() * 1000) / 1000;
   const nid = newShotId();
   const next = splitShot(st().shots, id, t, nid);
-  if (!next) return toast('Put the playhead inside the shot to split it');
+  if (!next) return toast('Playhead isn’t inside the shot');
   if (await saveShots(next, 'Split shot')) selectShot(nid);
 }
 
 export async function duplicate(id: string) {
   const nid = newShotId();
   const next = duplicateShot(st().shots, id, nid, duration());
-  if (!next) return toast('No room after this shot. Make a gap or split it');
+  if (!next) return toast('No room after this shot');
   if (await saveShots(next, 'Duplicate shot')) selectShot(nid);
 }
 
@@ -75,7 +75,7 @@ export async function lookThrough(id: string) {
   selectShot(id);
   await seekNow(s.start);
   if (effMode(s) === 'keys') return; // its camera keys show it at the start
-  if (!s.cam) return toast('No camera yet. Frame the view, then press Use current view');
+  if (!s.cam) return toast('This shot has no camera yet');
   await call('shots.view', { id });
 }
 
@@ -83,7 +83,7 @@ export async function useCurrentView(id: string) {
   const r = await call<Shot[]>('shots.captureCamera', { id });
   if (r) {
     useStore.setState({ shots: r });
-    toast('The shot now uses Studio’s current view');
+    toast('Shot uses the current view');
   }
 }
 
@@ -91,7 +91,7 @@ export async function fromAngle(id: string, angle: string) {
   const r = await call<Shot[]>('shots.fromAngle', { id, angle });
   if (r) {
     useStore.setState({ shots: r });
-    toast(`The shot now uses the angle “${st().angles.find((a) => a.id === angle)?.name ?? 'angle'}”`);
+    toast(`Shot uses “${st().angles.find((a) => a.id === angle)?.name ?? 'angle'}”`);
   }
 }
 
@@ -99,7 +99,7 @@ export async function fromAngle(id: string, angle: string) {
 export async function addShotWithAngle(t: number, angle: string) {
   const { shots } = st();
   const r = newShotAt(shots, Math.round(t * 100) / 100, duration());
-  if (!r) return toast('No room there. Drop it on a gap');
+  if (!r) return toast('No room there');
   const a = st().angles.find((x) => x.id === angle);
   const id = newShotId();
   const first = shots.length === 0;
@@ -173,10 +173,10 @@ export function shotMenu(id: string): MenuItem[] {
 }
 
 export const TRANSITIONS: { id: import('../../state/store').TransType; label: string; glyph: string; hint: string }[] = [
-  { id: 'cut', label: 'Cut', glyph: '│', hint: 'A hard cut: the camera switches at once' },
-  { id: 'glide', label: 'Glide', glyph: '↝', hint: 'The camera travels from the shot before to this one (short = a whip pan)' },
-  { id: 'dipBlack', label: 'Dip to black', glyph: '●', hint: 'Fade to black, cut, fade back in' },
-  { id: 'dipWhite', label: 'Dip to white', glyph: '○', hint: 'Fade to white, cut, fade back in' },
+  { id: 'cut', label: 'Cut', glyph: '│', hint: 'A hard cut' },
+  { id: 'glide', label: 'Glide', glyph: '↝', hint: 'The camera travels from the shot before' },
+  { id: 'dipBlack', label: 'Dip to black', glyph: '●', hint: 'Fade through black' },
+  { id: 'dipWhite', label: 'Dip to white', glyph: '○', hint: 'Fade through white' },
   { id: 'dissolve', label: 'Dissolve', glyph: '◇', hint: 'The shot before fades into this one' },
 ];
 
@@ -194,8 +194,8 @@ export function transProblem(s: Shot): string | null {
   const t = s.trans?.type ?? 'cut';
   if (t !== 'glide' && t !== 'dissolve') return null;
   const a = shotBefore(s.id);
-  if (!a) return 'There’s no shot before this one — it plays as a cut';
-  if (!stillCam(a) || !stillCam(s)) return 'Needs a still camera on this shot and the one before — until then it plays as a cut';
+  if (!a) return 'No shot before; plays as a cut';
+  if (!stillCam(a) || !stillCam(s)) return 'Needs still cameras on both shots; plays as a cut';
   return null;
 }
 
@@ -219,8 +219,8 @@ export function setTrans(id: string, p: Partial<import('../../state/store').Shot
 }
 
 export const STATUSES: { id: NonNullable<Shot['status']>; label: string; hint: string }[] = [
-  { id: 'idea', label: 'Idea', hint: 'Planned: a rough range and a note' },
-  { id: 'blocked', label: 'Blocked', hint: 'The timing and the main poses are in' },
-  { id: 'framed', label: 'Framed', hint: 'The camera is set' },
-  { id: 'final', label: 'Final', hint: 'Done — ready to render' },
+  { id: 'idea', label: 'Idea', hint: 'Planned' },
+  { id: 'blocked', label: 'Blocked', hint: 'Timing and main poses in' },
+  { id: 'framed', label: 'Framed', hint: 'Camera set' },
+  { id: 'final', label: 'Final', hint: 'Ready to render' },
 ];

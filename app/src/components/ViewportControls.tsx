@@ -74,7 +74,7 @@ export function PathsGhostsToggles() {
     <>
       <button
         className={`btn icon ${st.paths ? 'on' : ''} ${empty ? 'paths-empty' : ''}`}
-        title={empty ? `Motion paths — ${st.pathsNote}` : "Motion paths: where the selection travels over the timeline, drawn in Studio's view (dots at keys)"}
+        title={empty ? `Motion paths: ${st.pathsNote}` : 'Motion paths'}
         aria-pressed={st.paths}
         onClick={() => {
           const on = !st.paths;
@@ -99,7 +99,7 @@ export function PathsGhostsToggles() {
       </button>
       <button
         className={`btn icon ${st.ghosts ? 'on' : ''}`}
-        title={`Ghosts (onion skin): see-through copies at neighbouring keys — blue before, orange after${st.ghosts && pending ? ' — paused while you have unkeyed changes' : ''}`}
+        title={`Ghosts (onion skin)${st.ghosts && pending ? ', paused for unkeyed changes' : ''}`}
         aria-pressed={st.ghosts}
         onClick={() => setVp({ ghosts: !st.ghosts })}
       >
@@ -112,14 +112,14 @@ export function PathsGhostsToggles() {
 /** Paths and ghosts settings (in the view options popover). */
 export function PathsGhostsOptions() {
   const st = useVp((s) => s.st);
-  if (!st) return <div className="hint">Not connected to Studio.</div>;
+  if (!st) return <div className="hint">Not connected to Studio</div>;
   const set = setVp;
   return (
     <div style={{ display: 'grid', gap: 10, padding: 6 }}>
       <label className="vo-check" style={{ fontWeight: 600 }}>
         <input type="checkbox" checked={st.paths} onChange={(e) => set({ paths: e.target.checked })} />
         Motion paths
-        <Help text="Lines in Studio's view showing where things travel over the timeline, with dots at keys. Objects, items, IK targets and the camera target follow their position keys. For characters, the hands, feet and head are traced by quickly stepping through the timeline once (a short flicker in Studio) whenever the animation changes; it waits while you have unkeyed changes." />
+        <Help text="Where things travel over the timeline." />
       </label>
       {st.paths && st.pathsNote && <div className="paths-note">{st.pathsNote}</div>}
       <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -154,7 +154,7 @@ export function PathsGhostsOptions() {
       <label className="vo-check" style={{ fontWeight: 600 }}>
         <input type="checkbox" checked={st.ghosts} onChange={(e) => set({ ghosts: e.target.checked })} />
         Ghosts (onion skin)
-        <Help text="Translucent copies of the selection at neighbouring keys (blue before, orange after). They're built by briefly jumping to other times (a quick flicker in Studio) and wait while you have unkeyed changes so your pose is never reset." />
+        <Help text="See-through copies at nearby keys. Blue before, orange after." />
       </label>
       <div className="seg">
         <button className={st.ghostMode === 'keys' ? 'on' : ''} onClick={() => set({ ghostMode: 'keys' })}>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PageEmpty } from './EditorBits';
 import { RangeNumber } from './DragNumber';
 import { bridge } from '../bridge/client';
 import { ALL_FACE_BONES, FACE_FEATURES, RANGES, isPaired, twinOf, type Channel, type FaceBone } from '../lib/faceBones';
@@ -24,11 +25,11 @@ interface BoneState {
 }
 
 const ANGLES: { label: string; value: number; title: string }[] = [
-  { label: 'Side', value: -90, title: 'Profile (character’s right side)' },
+  { label: 'Side', value: -90, title: 'Right profile' },
   { label: '¾', value: -35, title: 'Three-quarter (right)' },
   { label: 'Front', value: 0, title: 'Front' },
   { label: '¾', value: 35, title: 'Three-quarter (left)' },
-  { label: 'Side', value: 90, title: 'Profile (character’s left side)' },
+  { label: 'Side', value: 90, title: 'Left profile' },
 ];
 
 /** Parts covering a whole area (head shape, both eyes/brows, cheek base): picked from their tabs, not by pointing. */
@@ -262,12 +263,7 @@ export function FaceStudio() {
   // ---------------- render ----------------
   if (status !== 'open') return <div className="empty">Waiting for CharaStudio…</div>;
   if (id == null)
-    return (
-      <div className="empty">
-        <strong>Select a character</strong>
-        Pick a character in the Scene list or in Studio to adjust their face.
-      </div>
-    );
+    return <PageEmpty title="Select a character" />;
   if (error)
     return (
       <div className="empty">
@@ -364,59 +360,65 @@ export function FaceStudio() {
             </div>
           )}
           {before && <div className="face-before-badge">Before</div>}
-          <div className="face-nav-hint">Click a part to edit it · Drag to move · Right-drag to turn · Wheel to zoom · Double-click to reset</div>
+          <div className="face-nav-hint">Drag to move · Right-drag to turn · Wheel to zoom</div>
         </div>
         <div className="face-view-bar">
-          <button className="btn solid" onClick={() => showTab('animate', 'face')}>Animate expression</button>
-          <div className="seg">
-            {ANGLES.map((a) => (
-              <button
-                key={a.value}
-                className={angle === a.value && pitch === 0 ? 'on' : ''}
-                title={a.title}
-                onClick={() => {
-                  setAngle(a.value);
-                  setPitch(0);
-                }}
-              >
-                {a.label}
-              </button>
-            ))}
+          <div className="face-view-row">
+            <div className="seg face-angles">
+              {ANGLES.map((a) => (
+                <button
+                  key={a.value}
+                  className={angle === a.value && pitch === 0 ? 'on' : ''}
+                  title={a.title}
+                  onClick={() => {
+                    setAngle(a.value);
+                    setPitch(0);
+                  }}
+                >
+                  {a.label}
+                </button>
+              ))}
+            </div>
+            <button
+              className="btn icon"
+              title="Reset view"
+              onClick={() => {
+                recenter.current = true;
+                resetView();
+                refreshView();
+              }}
+            >
+              ↻
+            </button>
           </div>
-          <div className="face-zoom" title="Zoom">
-            Zoom
-            <RangeNumber value={zoom} min={ZMIN} max={ZMAX} step={0.05} digits={2} unit="×" label="Zoom" onChange={setZoom} />
+          <div className="face-view-row">
+            <div className="face-zoom">
+              Zoom
+              <RangeNumber value={zoom} min={ZMIN} max={ZMAX} step={0.05} digits={2} unit="×" label="Zoom" onChange={setZoom} />
+            </div>
+            <button
+              className={`btn solid ${before ? 'on' : ''}`}
+              title="Hold to see without adjustments"
+              onPointerDown={() => setBefore(true)}
+              onPointerUp={() => setBefore(false)}
+              onPointerLeave={() => setBefore(false)}
+            >
+              Before
+            </button>
           </div>
-          <button
-            className={`btn solid ${before ? 'on' : ''}`}
-            title="Hold to see the face without your adjustments"
-            onPointerDown={() => setBefore(true)}
-            onPointerUp={() => setBefore(false)}
-            onPointerLeave={() => setBefore(false)}
-          >
-            Before
-          </button>
-          <button
-            className={`btn solid ${plain ? 'on' : ''}`}
-            title="Show only this character's head on a plain backdrop"
-            onClick={() => {
-              setPlain(!plain);
-              lsSet('studioex.face.plain', plain ? '0' : '1');
-            }}
-          >
-            Plain background
-          </button>
-          <button
-            className="btn icon"
-            title="Reset the view and re-frame the close-up on the face"
-            onClick={() => {
-              recenter.current = true;
-              resetView();
-              refreshView();
-            }}
-          >
-            ↻
-          </button>
+          <div className="face-view-row halves">
+            <button
+              className={`btn solid ${plain ? 'on' : ''}`}
+              title="Head only, plain backdrop"
+              onClick={() => {
+                setPlain(!plain);
+                lsSet('studioex.face.plain', plain ? '0' : '1');
+              }}
+            >
+              Plain background
+            </button>
+            <button className="btn solid" onClick={() => showTab('animate', 'face')}>Animate expression</button>
+          </div>
         </div>
         <ErrorBoundary key={isExpr ? 'expr' : 'face'} name={isExpr ? 'Saved expressions' : 'Saved faces'}>
         <FacePresets
@@ -434,14 +436,14 @@ export function FaceStudio() {
 
       <section className="face-controls">
         <div className="seg face-modes">
-          <button className={isExpr ? 'on' : ''} title="Eyebrows, eyes, mouth, blush, tears and where the character looks" onClick={() => go('expression')}>
+          <button className={isExpr ? 'on' : ''} title="Brows, eyes, mouth, gaze" onClick={() => go('expression')}>
             Expression
           </button>
-          <button className={!isExpr && !isShapes ? 'on' : ''} title="Move, turn and resize each part of the face (KKPE)" onClick={() => go(lastPart.current)}>
+          <button className={!isExpr && !isShapes ? 'on' : ''} title="Face part transforms (KKPE)" onClick={() => go(lastPart.current)}>
             Face parts
             {partsEdited > 0 && <span className="face-edits" title={`${partsEdited} adjusted part${partsEdited > 1 ? 's' : ''}`}>{partsEdited}</span>}
           </button>
-          <button className={isShapes ? 'on' : ''} title="Blendshapes: the mesh shapes expressions are made of (KKPE)" onClick={() => go('shapes')}>
+          <button className={isShapes ? 'on' : ''} title="Blendshapes (KKPE)" onClick={() => go('shapes')}>
             Shapes
           </button>
         </div>
@@ -469,7 +471,7 @@ export function FaceStudio() {
         <div className="face-options">
           <button
             className={`btn solid ${mirror ? 'on' : ''}`}
-            title="Apply changes to both sides, mirrored"
+            title="Edit both sides"
             onClick={() => {
               setMirror(!mirror);
               lsSet('studioex.face.mirror', mirror ? '0' : '1');
@@ -478,7 +480,7 @@ export function FaceStudio() {
             ⇋ Mirror left/right
           </button>
           {!mirror && hasPairs && (
-            <div className="seg" title="Which side to edit">
+            <div className="seg">
               <button className={side === 'L' ? 'on' : ''} onClick={() => setSide('L')}>
                 Left
               </button>
@@ -491,7 +493,6 @@ export function FaceStudio() {
           <button
             className="btn solid"
             disabled={!editedIn(feat.id)}
-            title={`Reset every ${feat.label.toLowerCase()} adjustment`}
             onClick={() => reset(feat.bones.map((b) => b.name))}
           >
             Reset {feat.label.toLowerCase()}
@@ -586,7 +587,7 @@ export function FaceStudio() {
 
 function Axis({ axis, range, value, onChange }: { axis: string; range: (typeof RANGES)[Channel]; value: number; onChange: (v: number) => void }) {
   return (
-    <div className={`face-axis ax-${axis || 'all'} ${Math.abs(value - range.neutral) > range.step / 2 ? 'changed' : ''}`} title="Double-click the slider to reset">
+    <div className={`face-axis ax-${axis || 'all'} ${Math.abs(value - range.neutral) > range.step / 2 ? 'changed' : ''}`} title="Double-click to reset">
       {axis && <span className="face-axis-name">{axis}</span>}
       <RangeNumber
         value={value}

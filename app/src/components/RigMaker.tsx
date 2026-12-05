@@ -46,9 +46,9 @@ const rad = (d: number) => (d * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
 const rgb = (c?: number[]) => `rgb(${(c ?? [1, 1, 1]).slice(0, 3).map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255)).join(',')})`;
 const KINDS: { id: Spec['type']; label: string; help: string }[] = [
-  { id: 'spot', label: 'Spot', help: 'A cone of light, like a stage or key light' },
-  { id: 'point', label: 'Point', help: 'Shines every way from where it is, like a bulb' },
-  { id: 'directional', label: 'Sun', help: 'Parallel light from one direction, like the sun; only its direction counts' },
+  { id: 'spot', label: 'Spot', help: 'A cone of light' },
+  { id: 'point', label: 'Point', help: 'Shines every way, like a bulb' },
+  { id: 'directional', label: 'Sun', help: 'Light from one direction' },
 ];
 /** Starting places for dropped lights: key, fill, rim, then around. */
 const DROPS = [
@@ -108,7 +108,7 @@ export function RigMaker(props: { target: number | null; folder: number; light: 
     });
   };
 
-  if (target == null) return <div className="pn-note">Select the character this rig lights, in the Scene list or in Studio.</div>;
+  if (target == null) return <div className="pn-note">Select a character</div>;
   if (err) return <div className="pn-note">{err}</div>;
   if (!rig) return null;
 
@@ -149,7 +149,7 @@ export function RigMaker(props: { target: number | null; folder: number; light: 
     }
   };
   const removeLight = async (l: Spec) => {
-    if (!(await ask(`Remove “${l.name}” from the rig? This can't be undone, like deleting in Studio.`))) return;
+    if (!(await ask(`Remove “${l.name}” from the rig? This can't be undone.`))) return;
     if (await call('light.remove', { id: l.id })) {
       lastEdit.current = -1e9;
       load();
@@ -157,7 +157,7 @@ export function RigMaker(props: { target: number | null; folder: number; light: 
     }
   };
   const removeRig = async () => {
-    if (!(await ask(`Remove the “${rig.name}” rig and its ${rig.lights.length} light${rig.lights.length === 1 ? '' : 's'} from the scene? This can't be undone, like deleting in Studio.`))) return;
+    if (!(await ask(`Remove the “${rig.name}” rig and its ${rig.lights.length} light${rig.lights.length === 1 ? '' : 's'}? This can't be undone.`))) return;
     if (await call('light.removeRig', { folder })) (toast(`Removed the ${rig.name} rig`), props.onRemoved());
   };
   const on = rig.lights.some((l) => l.enabled);
@@ -180,7 +180,7 @@ export function RigMaker(props: { target: number | null; folder: number; light: 
               </button>
             ))}
           </span>
-          <button className="btn icon" title="Select the rig's folder in Studio" onClick={() => studioSelect([folder])}>
+          <button className="btn icon" title="Select in Studio" onClick={() => studioSelect([folder])}>
             <Icon name="target" size={13} />
           </button>
           <Switch on={on} onChange={(v) => call('light.setRigEnabled', { folder, enabled: v }).then(() => ((lastEdit.current = -1e9), load()))} />
@@ -198,9 +198,9 @@ export function RigMaker(props: { target: number | null; folder: number; light: 
         <div className={`look-card fx-card atm-card pj-card ${sel.enabled ? '' : 'off'}`}>
           <div className="look-card-head">
             <div>
-              <input className="input lm-name" value={sel.name} title="Its name" onChange={(e) => edit(sel.id, { name: e.target.value }, `${sel.id}-name`)} />
+              <input className="input lm-name" value={sel.name} title="Name" onChange={(e) => edit(sel.id, { name: e.target.value }, `${sel.id}-name`)} />
             </div>
-            <button className="btn icon" title="Select it in Studio to move or turn it with the handles" onClick={() => studioSelect([sel.id])}>
+            <button className="btn icon" title="Select in Studio" onClick={() => studioSelect([sel.id])}>
               <Icon name="target" size={13} />
             </button>
             <Switch on={sel.enabled} onChange={(enabled) => edit(sel.id, { enabled })} />
@@ -229,22 +229,19 @@ export function RigMaker(props: { target: number | null; folder: number; light: 
               </div>
               <NumRow label="Strength" value={sel.intensity} min={0} max={3} step={0.01} digits={2} onChange={(intensity) => edit(sel.id, { intensity }, `${sel.id}-i`)} />
               {sel.type !== 'directional' && (
-                <NumRow label="Reach" help="How far it shines" value={sel.range * H} min={0.1} max={30} step={0.1} digits={1} unit=" m" onChange={(m) => edit(sel.id, { range: m / H }, `${sel.id}-r`)} />
+                <NumRow label="Reach"value={sel.range * H} min={0.1} max={30} step={0.1} digits={1} unit=" m" onChange={(m) => edit(sel.id, { range: m / H }, `${sel.id}-r`)} />
               )}
-              {sel.type === 'spot' && <NumRow label="Cone" help="The beam's width" value={sel.angle} min={1} max={179} step={1} digits={0} unit="°" onChange={(angle) => edit(sel.id, { angle }, `${sel.id}-a`)} />}
+              {sel.type === 'spot' && <NumRow label="Cone"value={sel.angle} min={1} max={179} step={1} digits={0} unit="°" onChange={(angle) => edit(sel.id, { angle }, `${sel.id}-a`)} />}
               <SwitchCard
                 on={sel.shadow}
                 label="Casts shadows"
-                help="On the set; characters lit by Keyframe Studio under Lights on characters don't take shadows from it"
                 onChange={(shadow) => edit(sel.id, { shadow })}
               />
             </Group>
-            <Group title="Where it is" help="Around the character: degrees from straight in front of them (+ their right, ±180 behind), metres from them along the floor, and metres above the floor. It keeps pointing at the part set in Points at.">
+            <Group title="Where it is" help="Position around the character.">
               <div className="fx-row">
                 <label>
-                  Points at
-                  <Help text="Where it aims; it stays where it is when you change this" />
-                </label>
+                  Points at                </label>
                 <div className="seg">
                   {(['head', 'chest'] as const).map((a) => (
                     <button key={a} className={sel.aim === a ? 'on' : ''} onClick={() => edit(sel.id, { aim: a, ...place(sel, horiz(sel), high(sel), a) })}>
@@ -280,9 +277,8 @@ function SaveRig({ folder, target, name }: { folder: number; target: number; nam
       <div className="look-card-head">
         <div>
           <b>Save as a rig</b>
-          <small>Fits any character later, under Lighting rigs</small>
         </div>
-        <Help text="Saves where each light is around the character (by their height and the way they face), its kind, colour, strength, reach, cone and shadows, as a rig in UserData/StudioEX/light-rigs." />
+        <Help text="Reuse these lights on any character." />
         <input className="input" style={{ width: 180 }} placeholder={name} value={v} onChange={(e) => setV(e.target.value)} />
         <button
           className="btn small solid"

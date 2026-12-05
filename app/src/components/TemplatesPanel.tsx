@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Columns, Page, Panel, Section } from './Page';
+import { Columns, Panel } from './Page';
 import { ask } from './Dialogs';
 import { bridge } from '../bridge/client';
 import { ALL_PARTS, applyTemplate, gatherTemplate, TEMPLATE_PARTS, templateSummary, type TemplateData, type TemplatePart } from '../lib/templates';
@@ -50,14 +50,15 @@ export function TemplatesPanel() {
   };
 
   return (
-    <Page max={1000} title="Templates">
-      <Section
-        title="Saved templates"
-        help="A template is a scene's staging without its characters: timeline length, shots and cameras, look, lighting rigs, render settings and audio. Save one, then apply any part of it to another scene."
-      >
+    <div className="page">
+      <div className="page-inner">
+        <div className="page-toolbar">
+          <h2 className="page-title">Templates</h2>
+        </div>
+        <div className="panel-body" style={{ padding: 16 }}>
+        <div style={{ maxWidth: 1000 }}>
         <Columns widths="minmax(0, 1fr) minmax(0, 1.3fr)">
-          <Panel title="Save this scene">
-            <div className="pn-note">Keeps the timeline length, shots and cameras, look, lighting rigs, render settings and audio — not the characters.</div>
+          <Panel title="Save this scene" help="A scene's staging without its characters.">
             <div style={{ display: 'flex', gap: 6 }}>
               <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Template name…" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
               <button className="btn primary" disabled={!name.trim()} onClick={save}>
@@ -65,8 +66,8 @@ export function TemplatesPanel() {
               </button>
             </div>
           </Panel>
-          <Panel title="Saved templates" help="Click one to choose which parts to apply">
-            {!list.length && <div className="pn-note">None yet — save this scene's staging on the left.</div>}
+          <Panel title="Saved templates">
+            {!list.length && <div className="pn-note">None yet</div>}
         <div className="clip-list">
           {list.map((t) => (
             <div key={t.file} className={`clip-item ${open === t.file ? 'open' : ''}`}>
@@ -99,7 +100,7 @@ export function TemplatesPanel() {
                     <button className="btn primary" style={{ flex: 1 }} onClick={() => apply(t)}>
                       Apply to this scene
                     </button>
-                    <button className="btn solid" title="Delete this template" onClick={async () => (await ask(`Delete the template “${t.name}”?`)) && call<Template[]>('store.delete', { kind: 'templates', file: t.file }).then((r) => r && setList(r))}>
+                    <button className="btn solid" title="Delete" onClick={async () => (await ask(`Delete the template “${t.name}”?`)) && call<Template[]>('store.delete', { kind: 'templates', file: t.file }).then((r) => r && setList(r))}>
                       ✕
                     </button>
                   </div>
@@ -110,7 +111,9 @@ export function TemplatesPanel() {
         </div>
           </Panel>
         </Columns>
-      </Section>
-    </Page>
+        </div>
+        </div>
+      </div>
+    </div>
   );
 }

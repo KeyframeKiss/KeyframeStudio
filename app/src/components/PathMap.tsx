@@ -211,7 +211,7 @@ export function PathMap(p: {
         ))}
       </svg>
       <div className="route-map-tools">
-        <span className="hint">{v.scale < 12 ? 'Grid: 5 m' : 'Grid: 1 m'} · drag points · double-click to add · scroll to zoom</span>
+        <span className="hint">{v.scale < 12 ? 'Grid: 5 m' : 'Grid: 1 m'} · double-click to add</span>
         <button className="btn small solid" disabled={!view} onClick={() => setView(null)}>
           Fit
         </button>

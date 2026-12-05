@@ -150,10 +150,10 @@ export function ShapesPanel({ id, onChanged }: { id: number; onChanged: () => vo
         <button className={`btn solid ${onlyChanged ? 'on' : ''}`} onClick={() => setOnlyChanged(!onlyChanged)} title="Show only shapes you changed">
           Changed {totalChanged || ''}
         </button>
-        <button className="btn solid" disabled={!totalChanged} onClick={() => reset()} title="Reset every changed shape">
+        <button className="btn solid" disabled={!totalChanged} onClick={() => reset()}>
           Reset all
         </button>
-        <Help text="The mesh shapes expressions are made of. A changed value stays on top of the current expression and is saved with the scene (KKPE). Double-click a slider to put it back." />
+        <Help text="The mesh shapes expressions are made of." />
       </div>
 
       <div className="face-cards">
@@ -209,7 +209,7 @@ export function ShapesPanel({ id, onChanged }: { id: number; onChanged: () => vo
                         <div key={sh.i} className={`shape-row face-axis ${sh.edited ? 'changed' : ''}`} title={sh.name}>
                           <span className="shape-name">{pretty(sh.name)}</span>
                           <RangeNumber value={sh.weight} min={0} max={100} step={1} digits={0} label={pretty(sh.name)} onChange={(v) => setWeight(set, sh, v)} onDoubleClick={() => sh.edited && reset(set.key, sh.i)} />
-                          <button className="btn icon" style={{ visibility: sh.edited ? 'visible' : 'hidden' }} title="Back to the expression's value" onClick={() => reset(set.key, sh.i)}>
+                          <button className="btn icon" style={{ visibility: sh.edited ? 'visible' : 'hidden' }} title="Reset" onClick={() => reset(set.key, sh.i)}>
                             ↺
                           </button>
                         </div>
@@ -219,7 +219,7 @@ export function ShapesPanel({ id, onChanged }: { id: number; onChanged: () => vo
                   </div>
                   );
                 })}
-              {isOpen && !set.shown.length && <div className="face-hint">No shapes match.</div>}
+              {isOpen && !set.shown.length && <div className="face-hint">No matches</div>}
             </div>
           );
         })}

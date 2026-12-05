@@ -40,6 +40,7 @@ namespace StudioEX.Bridge.Api
             r.Add("scene.list", a => ListScenes());
             r.Add("scene.load", LoadScene);
             r.Add("scene.import", ImportScene);
+            r.Add("scene.busy", a => SceneBusy.State()); // a scene being opened (also pushed as the "scene.busy" event)
             // Same as Studio's Save button (new timestamped file + notification); mods' save hooks run.
             // overwrite: Studio saves its new file as always, then it replaces the open scene's file, whose old
             // version is copied to UserData/StudioEX/scene-backups first. No open file → a new file, as before.
@@ -191,8 +192,22 @@ namespace StudioEX.Bridge.Api
                 !path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
                 throw new BridgeException("Scene file not found");
             // Same path Studio's own Load button takes, so every mod's load hooks run.
-            StudioBridgePlugin.Instance.StartCoroutine(Studio.LoadSceneCoroutine(path));
+            StudioBridgePlugin.Instance.StartCoroutine(LoadAndTidy(path));
             return true;
+        }
+
+        /// <summary>
+        /// Loads a scene, then frees what the scene before it left behind. Studio's own load screen does this each
+        /// time it opens (so a load from Studio's menu always comes after it); loading from here skips that screen,
+        /// and without this every load kept the previous scene's textures and meshes (about 370 MB per load of a
+        /// 67-object scene) until an empty scene was opened.
+        /// </summary>
+        internal static System.Collections.IEnumerator LoadAndTidy(string path)
+        {
+            yield return Studio.LoadSceneCoroutine(path);
+            yield return null;
+            yield return UnityEngine.Resources.UnloadUnusedAssets();
+            GC.Collect();
         }
 
         /// <summary>

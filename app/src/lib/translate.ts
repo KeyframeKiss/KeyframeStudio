@@ -132,7 +132,7 @@ export function saveSettings(s: TranslateSettings) {
 }
 
 export function listModels(s: TranslateSettings) {
-  if (!window.studioEx?.translate) return Promise.reject(new Error('Only available in the Keyframe Studio window'));
+  if (!window.studioEx?.translate) return Promise.reject(new Error('Only in the Keyframe Studio window'));
   return window.studioEx.translate.models(s);
 }
 
@@ -172,7 +172,7 @@ const failed = new Set<string>();
  */
 export async function translateEntries(entries: { text: string; context: string }[], engine: Engine, opts: { quiet?: boolean } = {}) {
   const api = window.studioEx?.translate;
-  if (!api) throw new Error('Auto-translation needs the Keyframe Studio window (not a browser tab)');
+  if (!api) throw new Error('Only in the Keyframe Studio window');
   if (useStore.getState().translateJob) throw new Error(BUSY);
   const items = cores(entries);
   if (!items.length) return 0;
@@ -213,7 +213,7 @@ export async function translateMissing(engine: Engine, quiet = false) {
   const list = (await call<Entry[]>('translation.list', { onlyUntranslated: true })) ?? [];
   const todo = quiet ? list.filter((e) => !failed.has(coreOf(e.text))) : list;
   if (!todo.length) {
-    if (!quiet) toast('Everything shown so far already has a translation');
+    if (!quiet) toast('Nothing to translate');
     return 0;
   }
   return translateEntries(todo, engine, { quiet });

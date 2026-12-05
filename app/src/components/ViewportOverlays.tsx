@@ -104,7 +104,7 @@ export function OverlayToggles() {
       <button
         className={`btn icon ${o.on ? 'on' : ''}`}
         aria-pressed={o.on}
-        title="Overlays: the skeleton (click a joint to pose it), IK targets, accessories, lights, cameras and the focus point, drawn in Studio's view — never in renders or stills"
+        title="Overlays"
         onClick={() => setGz({ overlays: { on: !o.on } })}
       >
         <Icon name="skeleton" size={15} />
@@ -112,7 +112,7 @@ export function OverlayToggles() {
       <button
         className={`btn icon ${g.on ? 'on' : ''}`}
         aria-pressed={g.on}
-        title={`Handles: move, rotate or scale right in Studio's view${t ? ` — now on ${t.label}` : ''}. Click their middle to switch mode; Ctrl snaps, Shift for fine control.`}
+        title={`Handles${t ? ` (${t.label})` : ''}`}
         onClick={() => setGz({ gizmo: { on: !g.on } })}
       >
         <Icon name="gizmo" size={15} />
@@ -126,7 +126,7 @@ export function OverlayToggles() {
 export function OverlayOptions() {
   const guidesOn = useGuidesShowing();
   const st = useGz((s) => s.st);
-  if (!st) return <div className="hint">Not connected to Studio.</div>;
+  if (!st) return <div className="hint">Not connected to Studio</div>;
   const set = setGz;
   const o = st.overlays;
   const g = st.gizmo;
@@ -146,7 +146,7 @@ export function OverlayOptions() {
 
       <div className="menu-label">
         Handles
-        <Help text="Drag the coloured rings to turn a bone (the white ring turns it toward you), the arrows to move, the cubes to scale; drag the middle to move freely. Only the part you touch changes: a turned bone puts just its part in FK (an IK limb hands over), a moved IK target puts just its limb in IK — the rest keeps its pose. An arrow pointing at you fades out (it would be too short to move with). Click the handles' middle to step Move → Rotate → Scale, or rest the pointer on it and pick from the three chips that come out. Each drag is one undo, FK / IK switches included. Ctrl snaps to the steps below; Shift moves a quarter as far." />
+        <Help text="Ctrl snaps, Shift for fine control." />
       </div>
       <div className="seg">
         {(['Move', 'Rotate', 'Scale'] as const).map((m, i) => (
@@ -174,13 +174,13 @@ export function OverlayOptions() {
           'Drag a hand or foot to pose the limb',
           g.reachFk,
           (v) => set({ gizmo: { reachFk: v } }),
-          'Drag the target on a hand or foot: the arm or leg bends to reach it and stays posed by its joints (FK) — nothing switches to IK. Hold Shift to move it toward or away from the camera; Esc or the right button lets go as it was. Drag the elbow or knee target to swing the limb with the hand or foot kept in place. Off: dragging a target switches that limb to IK, as Studio does. Limbs already on IK move their targets as usual.',
+          'The limb bends to reach and stays in FK',
         )}
 
       <div className="menu-sep" />
       <div className="menu-label">
         Overlays
-        <Help text="Drawn over Studio's view, on top of its effects so they stay sharp — never in renders, stills or videos. Blue joints are posed by FK; yellow diamonds are IK targets (solid when IK drives that limb; a hollow diamond around a joint — click its edge). Teal squares are accessories: click one to move, turn or scale it (saved with the outfit). The green reticle is where the depth of field focuses: drag it onto what should be sharp — drop it on the eyes to keep following them. The orange line is the camera's route over its keys: drag a key's dot to move the camera there. Hover anything for its name." />
+        <Help text="Drawn in Studio's view, never in renders." />
       </div>
       <div className="vo-grid">
         {check('Skeleton', o.skeleton, (v) => set({ overlays: { skeleton: v, on: true } }))}
@@ -189,17 +189,17 @@ export function OverlayOptions() {
         {check('Lights', o.lights, (v) => set({ overlays: { lights: v, on: true } }))}
         {check('Cameras', o.cameras, (v) => set({ overlays: { cameras: v, on: true } }))}
         {check('Accessories', o.accessories, (v) => set({ overlays: { accessories: v, on: true } }))}
-        {check('Focus point', o.focus, (v) => set({ overlays: { focus: v, on: true } }), 'Where depth of field is focused (Look › Picture); drag it to refocus')}
-        {o.cameraRoute !== undefined && check('Camera route', o.cameraRoute, (v) => set({ overlays: { cameraRoute: v, on: true } }), 'Where the camera moves over its keys, with a handle on each key: drag one to put the camera elsewhere at that moment (Shift+drag moves what it looks at too). Look from outside the camera to see it.')}
+        {check('Focus point', o.focus, (v) => set({ overlays: { focus: v, on: true } }), 'Where depth of field focuses')}
+        {o.cameraRoute !== undefined && check('Camera route', o.cameraRoute, (v) => set({ overlays: { cameraRoute: v, on: true } }), 'The camera\'s path over its keys')}
         {check('Names on hover', o.labels, (v) => set({ overlays: { labels: v } }))}
       </div>
       {check('Every character, not just the selected', o.allCharacters, (v) => set({ overlays: { allCharacters: v } }))}
-      {check('Frame guides (G)', guidesOn, () => toggleGuides(), 'Thirds, centre, safe areas, frame shape… — pick which in Shoot, on the right')}
+      {check('Frame guides (G)', guidesOn, () => toggleGuides(), 'Thirds, centre, safe areas')}
 
       <div className="menu-sep" />
       <div className="menu-label">
         Click to select
-        <Help text="Click in Studio's view to select what's under the pointer — the nearest joint, IK target, accessory, light or camera, else the smallest item there. Where things overlap (a wrist joint and its IK target), click the same spot again for the next one; the name tag says what's next. Dragging still turns the camera. Click empty space to let go of a bone." />
+        <Help text="What a click in Studio's view can select." />
       </div>
       <div className="ct-chips" style={{ margin: 0 }}>
         {(['characters', 'accessories', 'items', 'lights', 'cameras'] as const).map((k) => (

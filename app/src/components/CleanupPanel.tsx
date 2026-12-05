@@ -77,12 +77,12 @@ export function CleanupPanel() {
     }
     if (!edits.length) return toast('Pick keys between the first and last to smooth');
     const n = await editTimeline<number>('timeline.setKeyValues', { edits, label: fix ? 'Fix sudden moves' : 'Smooth keys' });
-    if (n) toast(`${fix ? 'Fixed' : 'Smoothed'} ${n} key${n > 1 ? 's' : ''} — Ctrl+Z to undo`);
+    if (n) toast(`${fix ? 'Fixed' : 'Smoothed'} ${n} key${n > 1 ? 's' : ''}`);
   };
 
   // ---------------- retime ----------------
   const retime = async (pct: number) => {
-    if (!scope.fromKeys) return toast('Select the keys to retime (drag a box in the dope sheet)');
+    if (!scope.fromKeys) return toast('Select keys to retime');
     const refs = scope.list.flatMap((x) => [...x.times].map((t) => ({ track: x.track.id, t })));
     const pivot = pivotAt === 'playhead' ? liveTime() : Math.min(...refs.map((r) => r.t));
     const f = pct / 100;
@@ -92,17 +92,17 @@ export function CleanupPanel() {
       return fps ? Math.round(to * fps) / fps : to;
     };
     const n = await editTimeline<number>('timeline.scaleKeys', { keys: refs, factor: f, pivot, fps }, refs.map((r) => ({ track: r.track, t: map(r.t) })));
-    if (n) toast(`${pct > 100 ? 'Slowed down' : 'Sped up'} ${n} key${n > 1 ? 's' : ''} (${pct}%) — Ctrl+Z to undo`);
+    if (n) toast(`${pct > 100 ? 'Slowed down' : 'Sped up'} ${n} key${n > 1 ? 's' : ''} (${pct}%)`);
   };
 
   // ---------------- loop ----------------
   const makeLoop = async () => {
-    if (!scope.list.length) return toast('Select the tracks (or keys) to loop');
+    if (!scope.list.length) return toast('Select tracks to loop');
     const ids = scope.list.map((x) => x.track.id);
     const end = loopEnd === 'end' ? (tl?.duration ?? 10) : Math.max(...scope.list.map((x) => x.track.keys.slice(-1)[0]?.[0] ?? 0));
     const n = await editTimeline<number>('timeline.makeLoop', { tracks: ids, end });
-    if (n) toast(`Loop closed on ${n} track${n > 1 ? 's' : ''}: the last pose matches the first`);
-    else if (n === 0) toast('Nothing to loop — each track needs a key before the loop end');
+    if (n) toast(`Loop closed on ${n} track${n > 1 ? 's' : ''}`);
+    else if (n === 0) toast('Nothing to loop');
   };
 
   // ---------------- sudden moves ----------------
@@ -167,16 +167,16 @@ export function CleanupPanel() {
         <div className="ed-title">
           <b>
             {scopeTitle}
-            <Help text="Smooth, Retime and Loop work on the keys selected in the timeline, or on every key of the selected tracks (Retime needs keys). Lock and Find problems work on the selected character." />
+            <Help text="Works on the selected keys, tracks or character." />
           </b>
         </div>
         <div className="ed-pair">
           {charTracks.length > 0 && (
-            <button className="btn small solid" onClick={() => selectTracks(charTracks.map((t) => t.id))} title="Select every animated track of this character">
+            <button className="btn small solid" onClick={() => selectTracks(charTracks.map((t) => t.id))}>
               All of {displayName(nodes[chars[0]])}'s tracks
             </button>
           )}
-          <button className="btn small solid" onClick={() => showTab('animate', 'timeline')} title="Open the timeline to select keys or tracks">
+          <button className="btn small solid" onClick={() => showTab('animate', 'timeline')}>
             <Icon name="tracks" size={12} />
             Select in the timeline
           </button>
@@ -190,7 +190,7 @@ export function CleanupPanel() {
           <IconTile name="pulse" />
           <h3>
             Smooth
-            <Help text="Each key moves toward the line between its neighbours, taking out jitter. A track's first and last keys stay put." />
+            <Help text="Takes out jitter." />
           </h3>
         </div>
         <div className="tool-body">
@@ -212,7 +212,7 @@ export function CleanupPanel() {
           </div>
           <div className="tool-actions">
             <button className="btn solid" disabled={busy || !scope.list.length} onClick={() => smooth()}>
-              {scope.list.length ? `Smooth ${scope.keys} key${scope.keys === 1 ? '' : 's'}` : 'Smooth (select keys first)'}
+              {scope.list.length ? `Smooth ${scope.keys} key${scope.keys === 1 ? '' : 's'}` : 'Smooth'}
             </button>
           </div>
         </div>
@@ -223,7 +223,7 @@ export function CleanupPanel() {
           <IconTile name="sliders" />
           <h3>
             Retime
-            <Help text="Stretch or squeeze the selected keys in time, around the first key or the playhead. Over 100% is slower. Keys snap to frames. Select the keys in the timeline first (drag a box in the dope sheet)." />
+            <Help text="Stretch or squeeze keys in time." />
           </h3>
         </div>
         <div className="tool-body">
@@ -231,10 +231,10 @@ export function CleanupPanel() {
             <label>
               Around
               <div className="seg">
-                <button className={pivotAt === 'first' ? 'on' : ''} onClick={() => setPivotAt('first')} title="The first selected key stays where it is">
+                <button className={pivotAt === 'first' ? 'on' : ''} onClick={() => setPivotAt('first')} title="Around the first selected key">
                   First key
                 </button>
-                <button className={pivotAt === 'playhead' ? 'on' : ''} onClick={() => setPivotAt('playhead')} title="Keys stretch away from or toward the playhead">
+                <button className={pivotAt === 'playhead' ? 'on' : ''} onClick={() => setPivotAt('playhead')} title="Around the playhead">
                   Playhead
                 </button>
               </div>
@@ -243,7 +243,7 @@ export function CleanupPanel() {
               Length
               <div className="ed-pair">
                 {[50, 75, 125, 150, 200].map((p) => (
-                  <button key={p} className="btn small solid" disabled={busy || !scope.fromKeys} onClick={() => retime(p)} title={p > 100 ? `Take ${p / 100}× as long (slower)` : `Take ${p / 100}× as long (faster)`}>
+                  <button key={p} className="btn small solid" disabled={busy || !scope.fromKeys} onClick={() => retime(p)}>
                     {p}%
                   </button>
                 ))}
@@ -252,7 +252,7 @@ export function CleanupPanel() {
             <label>
               Other
               <div className="ed-pair">
-                <DragNumber value={factor} step={1} digits={0} unit="%" min={5} max={1000} title="Length in percent: drag sideways to change (Shift fine, Ctrl coarse) · click to type" onCommit={setFactor} />
+                <DragNumber value={factor} step={1} digits={0} unit="%" min={5} max={1000} title="Length in percent" onCommit={setFactor} />
                 <button className="btn small solid" disabled={busy || !scope.fromKeys || !(factor > 0) || factor === 100} onClick={() => retime(factor)}>
                   Apply {factor > 0 ? `${factor}%` : ''}
                 </button>
@@ -267,7 +267,7 @@ export function CleanupPanel() {
           <IconTile name="redo" />
           <h3>
             Loop
-            <Help text="Each track ends on the value it starts with, so the animation repeats without a jump." />
+            <Help text="Ends each track on its first value." />
           </h3>
         </div>
         <div className="tool-body">
@@ -275,10 +275,10 @@ export function CleanupPanel() {
             <label>
               End at
               <div className="seg">
-                <button className={loopEnd === 'last' ? 'on' : ''} onClick={() => setLoopEnd('last')} title="The latest key of the selected tracks">
+                <button className={loopEnd === 'last' ? 'on' : ''} onClick={() => setLoopEnd('last')} title="Last key">
                   Last key
                 </button>
-                <button className={loopEnd === 'end' ? 'on' : ''} onClick={() => setLoopEnd('end')} title="The end of the timeline">
+                <button className={loopEnd === 'end' ? 'on' : ''} onClick={() => setLoopEnd('end')} title="Timeline end">
                   Timeline end
                 </button>
               </div>
@@ -286,7 +286,7 @@ export function CleanupPanel() {
           </div>
           <div className="tool-actions">
             <button className="btn solid" disabled={busy || !scope.list.length} onClick={makeLoop}>
-              {scope.list.length ? `Make ${scope.list.length} track${scope.list.length > 1 ? 's' : ''} loop` : 'Make loop (select tracks first)'}
+              {scope.list.length ? `Make ${scope.list.length} track${scope.list.length > 1 ? 's' : ''} loop` : 'Make loop'}
             </button>
           </div>
         </div>
@@ -297,14 +297,14 @@ export function CleanupPanel() {
           <IconTile name="search" />
           <h3>
             Find problems
-            <Help text="Keys that jump much faster than their neighbours, and feet that drift while they're on the ground. Click one to go there." />
+            <Help text="Sudden moves and sliding feet." />
           </h3>
         </div>
         <div className="tool-body tool-finds">
           <div className="ed-group">
             <h4>Sudden moves</h4>
             <div className="tool-actions">
-              <button className="btn solid" disabled={busy} onClick={findSudden} title="Moves much faster than the rest of that track: usually a stray key">
+              <button className="btn solid" disabled={busy} onClick={findSudden} title="Find stray keys">
                 {scope.list.length ? 'Check the selection' : 'Check all tracks'}
               </button>
               {pops && pops.length > 1 && (
@@ -323,14 +323,14 @@ export function CleanupPanel() {
                         seek(p.t);
                         selectKeys([keyId(p.track.id, p.t)]);
                       }}
-                      title="Go there and select the key"
+                      title="Go to key"
                     >
                       <b>{displayName(p.track)}</b>
                       <small>
                         Key at {p.t.toFixed(2)} s, {p.ratio.toFixed(0)}× faster than usual
                       </small>
                     </button>
-                    <button className="btn small solid" onClick={() => fixPop(p)} title="Put this key back on the line between its neighbours">
+                    <button className="btn small solid" onClick={() => fixPop(p)} title="Smooth this key">
                       Fix
                     </button>
                   </div>
@@ -342,8 +342,8 @@ export function CleanupPanel() {
           <div className="ed-group">
             <h4>Foot sliding</h4>
             <div className="tool-actions">
-              <button className="btn solid" disabled={busy || sampling || !chars.length} onClick={checkFeet} title="Plays through the timeline (Studio pauses for a moment) and looks for feet that slide while on the ground">
-                {sampling ? 'Checking feet…' : chars.length ? `Check ${displayName(nodes[chars[0]])}'s feet` : 'Check feet (select a character)'}
+              <button className="btn solid" disabled={busy || sampling || !chars.length} onClick={checkFeet} title="Plays through the timeline (Studio pauses)">
+                {sampling ? 'Checking feet…' : chars.length ? `Check ${displayName(nodes[chars[0]])}'s feet` : 'Check feet'}
               </button>
             </div>
             {slides && slides.length > 0 && (

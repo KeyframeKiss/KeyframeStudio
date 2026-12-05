@@ -36,9 +36,9 @@ export interface RouteMap extends MapContext {
 }
 
 export const FACING: { id: Route['orient']; label: string; help: string }[] = [
-  { id: 'None', label: 'Fixed', help: 'What travels keeps facing the same way' },
-  { id: 'Y', label: 'Turns', help: 'Turns left and right to face the way it goes' },
-  { id: 'XY', label: 'Tilts too', help: 'Turns to face the way it goes and tilts up and down with the path' },
+  { id: 'None', label: 'Fixed', help: 'Keeps facing the same way' },
+  { id: 'Y', label: 'Turns', help: 'Turns to face the way it goes' },
+  { id: 'XY', label: 'Tilts too', help: 'Turns and tilts with the path' },
 ];
 export const EASES: { id: string; label: string }[] = [
   { id: 'linear', label: 'Steady' },
@@ -88,16 +88,15 @@ export function RouteEditor(p: {
       <EditorHead
         title={p.name}
         sub={`${r.points.length} points${r.loop ? ', a loop' : ''}${r.play ? ', playing' : ''}`}
-        help="Drag the points on the map (from above; their height is under Picked point). Double-click the map to add a point after the picked one, Delete removes it. Studio's handles move them too."
       >
-        <button className="btn small solid" onClick={() => studioSelect([r.id])} title="Select the route in Studio (its handles move all of it)">
+        <button className="btn small solid" onClick={() => studioSelect([r.id])}>
           Select in Studio
         </button>
       </EditorHead>
       <div className="pic-editor-cards">
         <div className="look-card fx-card atm-card">
           <div className="look-card-body">
-            <Group title="Map" help="From above, north up. Drag a point to move it; double-click empty ground to add one after the picked point; Delete removes the picked one. Scroll to zoom, drag the ground to pan. Characters are the round marks, the camera the triangle.">
+            <Group title="Map" help="Double-click to add a point, Delete removes it.">
               <PathMap
                 fitKey={`route${r.id}`}
                 points={r.points.map((q, i) => ({ id: String(q.id), pos: q.pos, label: i === 0 ? 'S' : String(i) }))}
@@ -122,7 +121,7 @@ export function RouteEditor(p: {
                 <span className="route-points-label">Points</span>
                 <Chips list={r.points.map((q) => ({ id: String(q.id), label: q.number === 0 ? 'Start' : String(q.number), help: pointName(q) }))} value={String(p.point ?? '')} onPick={(id) => p.setPoint(Number(id))} />
                 <span className="route-points-tools">
-                  <button className="btn small solid" onClick={addNext} title={picked ? 'A new point after the picked one, halfway to the next (or a metre on past the last)' : 'A new point a metre on past the last'}>
+                  <button className="btn small solid" onClick={addNext} title={picked ? 'Add after the picked point' : 'Add after the last point'}>
                     + Add a point
                   </button>
                   <button className="btn small solid" disabled={!picked || r.points.length <= 2} onClick={() => picked && removePt(picked)} title={r.points.length <= 2 ? 'A route needs two points' : picked ? `Remove ${pointName(picked)}` : 'Pick a point first'}>
@@ -136,7 +135,7 @@ export function RouteEditor(p: {
                 <div className="fx-row">
                   <label>
                     Where
-                    <Help text="Across (X) and along (Z) the ground, in metres. Height is how high above the ground's zero it is." />
+                    <Help text="Position on the ground, in metres." />
                   </label>
                   <span className="ed-pair route-xyz">
                     <DragNumber value={picked.pos[0]} step={0.01} digits={2} unit=" m" label="X" onCommit={(v) => movePt(picked, [v, picked.pos[1], picked.pos[2]])} />
@@ -151,23 +150,23 @@ export function RouteEditor(p: {
                   </span>
                   <span className="fx-tools" />
                 </div>
-                <NumRow label="Speed" help="How fast it travels from this point to the next." value={picked.speed} min={0.1} max={20} step={0.1} digits={1} limit={[0.01, 100]} onChange={(speed) => setPt(picked, { speed })} />
+                <NumRow label="Speed" help="Speed to the next point." value={picked.speed} min={0.1} max={20} step={0.1} digits={1} limit={[0.01, 100]} onChange={(speed) => setPt(picked, { speed })} />
                 <div className="fx-row">
                   <label>
                     Easing
-                    <Help text="How the speed changes on the way to the next point." />
+                    <Help text="How the speed changes to the next point." />
                   </label>
                   <Chips list={EASES} value={picked.ease} onPick={(ease) => setPt(picked, { ease })} />
                   <span className="fx-tools" />
                 </div>
-                <SwitchCard on={picked.curve} label="Curves through this point" help="On: a smooth curve here. Off: straight lines meet at a corner." onChange={(curve) => setPt(picked, { curve })} />
+                <SwitchCard on={picked.curve} label="Curves through this point" onChange={(curve) => setPt(picked, { curve })} />
               </Group>
             ) : (
-              <p className="hint">Click a point on the map to set its speed, easing and height.</p>
+              <p className="hint">Pick a point to edit it</p>
             )}
             <Group title="Route">
-              <SwitchCard on={r.play} label="Plays" help="Whatever is on it travels along it while this is on (in Studio and in renders)." onChange={(play) => void send('route.set', { id: r.id, play })} />
-              <SwitchCard on={r.loop} label="Loops" help="Starts again at the first point after the last (the path closes)." onChange={(loop) => void send('route.set', { id: r.id, loop })} />
+              <SwitchCard on={r.play} label="Plays" onChange={(play) => void send('route.set', { id: r.id, play })} />
+              <SwitchCard on={r.loop} label="Loops" onChange={(loop) => void send('route.set', { id: r.id, loop })} />
               <div className="fx-row">
                 <label>
                   Facing
@@ -185,8 +184,8 @@ export function RouteEditor(p: {
                 <span className="fx-tools" />
               </div>
             </Group>
-            <Group title="On this route" help="What travels along it: objects inside the route. Its first point is where they start.">
-              {onIt.length === 0 && <p className="hint">Nothing yet.</p>}
+            <Group title="On this route">
+              {onIt.length === 0 && <p className="hint">Nothing yet</p>}
               {onIt.map((o) => (
                 <div className="fx-row" key={o.id}>
                   <label className="route-traveller" title={o.name}>
@@ -196,7 +195,7 @@ export function RouteEditor(p: {
                     <button className="btn small solid" onClick={() => studioSelect([o.id])}>
                       Select
                     </button>
-                    <button className="btn small solid" onClick={() => void send('route.detach', { ids: [o.id] })} title="Take it off the route (it stays in the scene)">
+                    <button className="btn small solid" onClick={() => void send('route.detach', { ids: [o.id] })}>
                       Take off
                     </button>
                   </span>
@@ -206,7 +205,7 @@ export function RouteEditor(p: {
               <div className="fx-row">
                 <label />
                 <span className="ed-pair">
-                  <button className="btn small solid" disabled={p.selection.length === 0} onClick={() => void send('route.attach', { id: r.id, ids: p.selection })} title="Select objects in the scene list or in Studio first">
+                  <button className="btn small solid" disabled={p.selection.length === 0} onClick={() => void send('route.attach', { id: r.id, ids: p.selection })}>
                     {p.selection.length > 1 ? `Put the ${p.selection.length} selected on it` : 'Put the selected object on it'}
                   </button>
                 </span>

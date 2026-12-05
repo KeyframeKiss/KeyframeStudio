@@ -5,6 +5,7 @@ import { toast, useStore } from '../state/store';
 import { RangeNumber } from './DragNumber';
 import { Help } from './Help';
 import { Switch } from './LookPanel';
+import { Page, Section } from './Page';
 
 interface StudioOptions {
   cameraSpeed: number;
@@ -18,41 +19,43 @@ export function StudioWindowPage() {
   const ui = useStudioUi((s) => s.ui);
   const status = useStore((s) => s.status);
   return (
-    <div className="page">
-      <div className="page-inner narrow" style={{ padding: 20, overflow: 'auto' }}>
-        <h2 className="page-title">
+    <Page
+      max={900}
+      title={
+        <>
           Studio window
-          <Help text="Hide CharaStudio's menus so its window is just the picture, and do the editing here. Everything comes back by itself when Keyframe Studio closes or loses the connection." />
-        </h2>
-        {!ui ? (
-          <div className="hint">{status === 'open' ? 'This bridge version can’t do this yet — restart CharaStudio with the latest plugin.' : 'Connect to CharaStudio first.'}</div>
-        ) : (
-          <div className="look-card">
-            <div className="look-card-body sw-rows">
-              <Row title="Clean Studio window" help="Hides Studio's menus, the object list and other plugins' panels (KKPE, MaterialEditor…). The camera still works with the mouse in Studio's window. Also in the header (the eye button) and Ctrl+K.">
-                <Switch on={ui.clean} onChange={(v) => setStudioUi({ clean: v })} />
+          <Help text="Hide CharaStudio's menus while you edit here." />
+        </>
+      }
+    >
+      {!ui ? (
+        <div className="hint">{status === 'open' ? 'Needs the latest plugin' : 'Not connected'}</div>
+      ) : (
+        <div className="look-card">
+          <div className="look-card-body sw-rows">
+            <Row title="Clean Studio window" help="Hides Studio's menus and plugin panels.">
+              <Switch on={ui.clean} onChange={(v) => setStudioUi({ clean: v })} />
+            </Row>
+            <Row title="Keep Timeline's window" help="Off hides it too.">
+              <Switch on={ui.timeline} onChange={(v) => setStudioUi({ timeline: v })} />
+            </Row>
+            <Row title="Keep move / rotate handles" help="Gizmos in Studio's viewport.">
+              <Switch on={ui.handles} onChange={(v) => setStudioUi({ handles: v })} />
+            </Row>
+            {ui.hideAllUi && (
+              <Row title="Use HideAllUI" help="Let HideAllUI do the hiding.">
+                <Switch on={ui.useHideAllUi} onChange={(v) => setStudioUi({ useHideAllUi: v })} />
               </Row>
-              <Row title="Keep Timeline's window" help="Timeline's own window stays while clean. Off hides it too — the dope sheet here does the same job.">
-                <Switch on={ui.timeline} onChange={(v) => setStudioUi({ timeline: v })} />
-              </Row>
-              <Row title="Keep move / rotate handles" help="The gizmos on the selected object in Studio's viewport. Off gives a clean picture; you can still move things from here.">
-                <Switch on={ui.handles} onChange={(v) => setStudioUi({ handles: v })} />
-              </Row>
-              {ui.hideAllUi && (
-                <Row title="Use HideAllUI" help="HideAllUI is installed: let it do the hiding (its Space hotkey keeps working). Off uses Keyframe Studio's own, which also catches panels plugins open later.">
-                  <Switch on={ui.useHideAllUi} onChange={(v) => setStudioUi({ useHideAllUi: v })} />
-                </Row>
-              )}
-              <div className="sw-foot">
-                Done by <b>{ui.provider}</b>
-                {ui.clean && ui.hidden > 0 && <span> · {ui.hidden} hidden</span>}
-              </div>
+            )}
+            <div className="sw-foot">
+              Done by <b>{ui.provider}</b>
+              {ui.clean && ui.hidden > 0 && <span> · {ui.hidden} hidden</span>}
             </div>
           </div>
-        )}
-        {status === 'open' && <StudioCameraOptions />}
-      </div>
-    </div>
+        </div>
+      )}
+      {status === 'open' && <StudioCameraOptions />}
+    </Page>
   );
 }
 
@@ -86,20 +89,16 @@ function StudioCameraOptions() {
     </Row>
   );
   return (
-    <>
-      <h3 className="sw-sub">
-        Studio's camera
-        <Help text="Studio's own settings for moving its view, the same as in its Options panel, and saved with them." />
-      </h3>
+    <Section title="Studio's camera" help="Same as Studio's Options panel.">
       <div className="look-card">
         <div className="look-card-body sw-rows">
-          {row('Move speed', 'How fast the camera moves with the keyboard and the right mouse button.', 'cameraSpeed', 0.1, 5, 0.05)}
-          {row('Turn speed, across', 'How far the view turns left and right for a mouse move.', 'mouseX', 0.1, 5, 0.05)}
-          {row('Turn speed, up and down', 'How far the view turns up and down for a mouse move.', 'mouseY', 0.1, 5, 0.05)}
-          {row('Route line width', 'How thick routes are drawn in Studio’s view.', 'routeWidth', 1, 50, 1)}
+          {row('Move speed', 'Keyboard and right mouse button.', 'cameraSpeed', 0.1, 5, 0.05)}
+          {row('Turn speed, across', 'Mouse, left and right.', 'mouseX', 0.1, 5, 0.05)}
+          {row('Turn speed, up and down', 'Mouse, up and down.', 'mouseY', 0.1, 5, 0.05)}
+          {row('Route line width', 'Routes in Studio’s view.', 'routeWidth', 1, 50, 1)}
         </div>
       </div>
-    </>
+    </Section>
   );
 }
 

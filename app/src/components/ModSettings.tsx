@@ -92,16 +92,12 @@ export function ModSettings() {
         <div className="page-toolbar">
           <h2 className="page-title">Mod settings</h2>
           <input className="input" autoFocus placeholder={`Search ${total} settings in ${plugins?.length ?? 0} plugins…`} value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: 1, maxWidth: 420 }} />
-          <button className={`btn solid ${onlyChanged ? 'on' : ''}`} onClick={() => setOnlyChanged((v) => !v)} title="Only settings that differ from their default">
+          <button className={`btn solid ${onlyChanged ? 'on' : ''}`} onClick={() => setOnlyChanged((v) => !v)}>
             Changed only
           </button>
-          <button className={`btn solid ${advanced ? 'on' : ''}`} onClick={() => setAdvanced((v) => !v)} title="Show settings plugins mark as advanced">
+          <button className={`btn solid ${advanced ? 'on' : ''}`} onClick={() => setAdvanced((v) => !v)} title="Show advanced settings">
             Advanced
           </button>
-          <span className="spacer" style={{ flex: 1 }} />
-          <span className="hint" style={{ margin: 0 }}>
-            Saved instantly to BepInEx/config
-          </span>
         </div>
         {!plugins ? (
           <div className="empty">Loading settings…</div>

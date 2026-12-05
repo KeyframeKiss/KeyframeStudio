@@ -57,5 +57,5 @@ export async function setStudioUi(patch: Partial<Prefs>) {
 export function toggleCleanStudio() {
   const ui = useStudioUi.getState().ui;
   if (!ui) return;
-  setStudioUi({ clean: !ui.clean }).then((r) => r && toast(r.clean ? "Studio's menus hidden — Keyframe Studio is the editor now" : "Studio's menus are back"));
+  setStudioUi({ clean: !ui.clean }).then((r) => r && toast(r.clean ? "Studio's menus hidden" : "Studio's menus are back"));
 }

@@ -344,7 +344,7 @@ export function AnimationBrowser({
           action: () =>
             setPrompt({
               title: `Tags for “${displayName(h.clip)}”`,
-              hint: 'Separate tags with commas, e.g. idle, dance, sitting',
+              hint: 'Separate with commas',
               value: (m.tags ?? []).join(', '),
               placeholder: 'idle, dance, …',
               ok: (v) => lib.setTags(h.key, parseTags(v)),
@@ -392,12 +392,12 @@ export function AnimationBrowser({
         }}
         onDoubleClick={onClose}
         onContextMenu={(e) => openMenu(e, h)}
-        title={`${h.clip.name}${h.clip.nameEn ? `\n${h.clip.nameEn}` : ''}${m.tags?.length ? `\nTags: ${m.tags.join(', ')}` : ''}${playing ? `\nPlaying on ${playing.join(', ')}` : ''}\nClick to apply · right-click for more`}
+        title={`${h.clip.name}${h.clip.nameEn ? `\n${h.clip.nameEn}` : ''}${m.tags?.length ? `\nTags: ${m.tags.join(', ')}` : ''}${playing ? `\nPlaying on ${playing.join(', ')}` : ''}`}
       >
         <button
           className={`row-star ${m.favorite ? 'on' : ''}`}
           tabIndex={-1}
-          title={m.favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
+          title={m.favorite ? 'Remove from favourites' : 'Add to favourites'}
           onClick={(e) => {
             e.stopPropagation();
             lib.toggleFavorite(h.key);
@@ -443,7 +443,7 @@ export function AnimationBrowser({
               if (xc.length === 1) showPlace(x, xc[0]);
             }}
             onContextMenu={(e) => groupMenu(e, x)}
-            title={`${displayName(x)}: ${total} clips · right-click to hide it`}
+            title={`${displayName(x)}: ${total} clips`}
           >
             <span className="chev">
               <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={11} />
@@ -486,42 +486,45 @@ export function AnimationBrowser({
             {p.hits.map((h) => row(h, i++))}
           </div>
         ))}
-        {results.total >= 600 && <div className="hint ab-more">Showing the first 600: type more to narrow it down.</div>}
+        {results.total >= 600 && <div className="hint ab-more">Showing the first 600</div>}
       </>
     ) : (
       <div className="empty">No animations match “{query}”.</div>
     )
   ) : group === FAV ? (
-    favorites.length ? favorites.map((h) => row(h, i++, where(h))) : <div className="empty">Star an animation to keep it here.</div>
+    favorites.length ? favorites.map((h) => row(h, i++, where(h))) : <div className="empty">No favourites yet</div>
   ) : group === RECENT ? (
-    recent.length ? recent.map((h) => row(h, i++, [usedOn[h.key] ? `on ${usedOn[h.key]}` : '', where(h)].filter(Boolean).join(' — '))) : <div className="empty">Animations you apply show up here.</div>
+    recent.length ? recent.map((h) => row(h, i++, [usedOn[h.key] ? `on ${usedOn[h.key]}` : '', where(h)].filter(Boolean).join(' — '))) : <div className="empty">Nothing applied yet</div>
   ) : group === SCENE ? (
-    inScene.length ? inScene.map((h) => row(h, i++, [inUse?.[h.key]?.join(', '), where(h)].filter(Boolean).join(' — '))) : <div className="empty">No character in the scene is playing a Studio clip.</div>
+    inScene.length ? inScene.map((h) => row(h, i++, [inUse?.[h.key]?.join(', '), where(h)].filter(Boolean).join(' — '))) : <div className="empty">No Studio clips playing</div>
   ) : (
     g && c && c.clips.map((clip) => row({ g, c, clip, key: clipKey(g.id, c.id, clip.no) }, i++))
   );
 
   const keysHelp = audition
-    ? 'Click a clip to put it on the character (it plays at once; joints or targets that would hold the body still are switched off). With the list focused, ↑ ↓ try clips one after another (each plays as you land on it), Enter keeps the one playing and Esc puts back what was there before: trying ten clips is one undo step. ← → go to the category before or after. ★ keeps a favourite, right-click for tags. Right-click a group to hide it. Ctrl+Z undoes.'
-    : 'Click a clip to pick it · ↑ ↓ move through the list, Enter picks · ★ keeps a favourite · right-click for tags · right-click a group to hide it.';
+    ? '↑ ↓ to try clips, Enter to keep, Esc to put back.'
+    : '↑ ↓ to move, Enter to pick.';
 
   return (
     <div className={embedded ? 'page' : 'overlay'} onClick={embedded ? undefined : onClose}>
       <div className={`${embedded ? 'page-inner' : 'dialog ab-dialog'} ab`} onClick={(e) => e.stopPropagation()}>
         <div className="ab-head">
-          <h2>
-            {title}
-            <Help text={keysHelp} />
-          </h2>
+          {!embedded && (
+            <h2>
+              {title}
+              <Help text={keysHelp} />
+            </h2>
+          )}
           <input
             ref={searchRef}
             className="input"
-            autoFocus
-            placeholder="Search every animation (incl. mods) and your tags…"
+            autoFocus={!embedded}
+            placeholder="Search animations and tags…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onSearchKey}
           />
+          {embedded && <Help text={keysHelp} />}
           {!embedded && (
             <button className="btn" onClick={onClose}>
               Close

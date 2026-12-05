@@ -7,7 +7,7 @@ import { NumRow, SwitchCard } from './EditorBits';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { PromptDialog, type PromptState } from './PromptDialog';
-import { UNDOABLE, useLiveDrag, type SculptLayer } from './SculptLayers';
+import { useLiveDrag, type SculptLayer } from './SculptLayers';
 
 export interface SculptMask {
   id: number;
@@ -82,14 +82,14 @@ export function SculptMasks({
     <section className="pe-card sculpt-panel sculpt-masks" aria-label="Masks">
       <div className="sculpt-panel-head">
         <b>Masks</b>
-        <Help text="Masked areas can't be sculpted: no brush, move, mirror or clothes-follow touches them (partly masked: partly). Keep several masks, each in its own colour: the lock turns one on or off, the eye shows or hides its tint. Where masks overlap, the strongest wins. The Mask brush paints the picked mask (Shift takes it off). Saved with the sculpting." />
+        <Help text="Masked areas can't be sculpted." />
         <span className="spacer" />
         <button className="btn small solid" onClick={() => void op({ op: 'add' })}>
           <Icon name="plus" size={11} /> New mask
         </button>
       </div>
       {masks.length === 0 ? (
-        <p className="sculpt-empty">No masks yet: paint with the Mask brush, or press New mask.</p>
+        <p className="sculpt-empty">No masks yet</p>
       ) : (
         <div className="sculpt-layer-list" role="listbox" aria-label="Masks">
           {masks.map((m) => (
@@ -100,13 +100,13 @@ export function SculptMasks({
                 <small> · {m.parts.length ? `${m.parts.length} part${m.parts.length === 1 ? '' : 's'}` : 'empty'}</small>
               </span>
               {m.strength < 1 && (
-                <span className="sculpt-layer-live" title="How firmly it protects">
+                <span className="sculpt-layer-live" title="Strength">
                   {Math.round(m.strength * 100)}%
                 </span>
               )}
               <button
                 className={`btn icon ${m.on ? 'on' : ''}`}
-                title={m.on ? 'Protecting: click to let sculpting through' : 'Not protecting: click to turn it on'}
+                title={m.on ? 'Turn the mask off' : 'Turn the mask on'}
                 aria-label={m.on ? 'Turn the mask off' : 'Turn the mask on'}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -117,7 +117,7 @@ export function SculptMasks({
               </button>
               <button
                 className={`btn icon ${m.shown ? 'on' : ''}`}
-                title={m.shown ? 'Tinted in Studio’s view: click to hide' : 'Hidden in Studio’s view: click to show'}
+                title={m.shown ? 'Hide the tint' : 'Show the tint'}
                 aria-label={m.shown ? 'Hide the tint' : 'Show the tint'}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -139,7 +139,7 @@ export function SculptMasks({
             <span className="spacer" />
             <button
               className="btn icon solid"
-              title="Rename, duplicate, merge, delete"
+              title="More"
               aria-label="More for this mask"
               onClick={(e) => {
                 const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -151,7 +151,7 @@ export function SculptMasks({
           </div>
           <NumRow
             label="Strength"
-            help="How firmly this mask protects: 100% keeps sculpting off entirely, 50% lets half of it through."
+            help="How firmly this mask protects."
             value={lv.value('strength', Math.round(cur.strength * 100))}
             min={0}
             max={100}
@@ -194,7 +194,7 @@ export function SculptMasks({
           <div className="sculpt-mask-tools">
             <h4>
               Shape it
-              <Help text={`Grow and shrink widen or narrow it by a ring of points; smooth softens its edge, sharpen firms it up. Fill masks the whole part, Invert swaps masked and free. ${part ? `These work on ${partName(part)}.` : 'With no part picked, these work on every part the mask is on; Fill and Invert need a part (click one on the left).'}`} />
+              <Help text={part ? `Works on ${partName(part)}.` : 'Works on every masked part.'} />
             </h4>
             <div className="sculpt-switches">
               <button className="btn small solid" disabled={empty} onClick={() => shape('grow')}>
@@ -214,7 +214,7 @@ export function SculptMasks({
               <button className="btn small solid" disabled={!part} title={part ? `Mask all of ${partName(part)}` : 'Pick a part first'} onClick={() => shape('fill')}>
                 Fill
               </button>
-              <button className="btn small solid" disabled={!part} title={part ? 'Masked becomes free, free becomes masked' : 'Pick a part first'} onClick={() => shape('invert')}>
+              <button className="btn small solid" disabled={!part} title={part ? undefined : 'Pick a part first'} onClick={() => shape('invert')}>
                 Invert
               </button>
               <button className="btn small solid" disabled={empty} title={part ? `Clear it on ${partName(part)}` : 'Clear it everywhere'} onClick={() => shape('clear')}>
@@ -223,18 +223,17 @@ export function SculptMasks({
             </div>
             <h4>
               Make it from
-              <Help text="The pick: mask the points picked in Select mode, or everything but them (only the pick stays free). A sculpt layer: mask where that layer moved things, to keep a finished fix safe while you work around it." />
             </h4>
             <div className="sculpt-switches">
-              <button className="btn small solid" disabled={!select} title={select ? 'Mask the picked points' : 'In Select mode: mask the picked points'} onClick={() => shape('pick')}>
+              <button className="btn small solid" disabled={!select} title={select ? undefined : 'Select mode only'} onClick={() => shape('pick')}>
                 The pick
               </button>
-              <button className="btn small solid" disabled={!select} title={select ? 'Mask everything but the picked points' : 'In Select mode: mask everything but the picked points'} onClick={() => shape('unpick')}>
+              <button className="btn small solid" disabled={!select} title={select ? undefined : 'Select mode only'} onClick={() => shape('unpick')}>
                 All but the pick
               </button>
               <select
                 className="input sculpt-kind"
-                aria-label="Mask where a sculpt layer moved things"
+                aria-label="From a sculpt layer"
                 value=""
                 disabled={!sculpted.length}
                 onChange={(e) => e.target.value && shape('layer', { layer: Number(e.target.value), path: undefined })}
@@ -252,8 +251,8 @@ export function SculptMasks({
       )}
 
       <div className="sculpt-group sculpt-mask-view">
-        <SwitchCard on={tint} label="Tint masks" help="Masked areas tinted in their masks’ colours in Studio’s view while sculpting is on, on every part. Never in renders or stills." onChange={onTint} />
-        {tint && <NumRow label="Tint strength" help="How strongly masked areas are tinted in Studio's view." value={Math.round(tintAlpha * 100)} min={5} max={100} step={1} digits={0} unit="%" onChange={(v) => onTintAlpha(v / 100)} />}
+        <SwitchCard on={tint} label="Tint masks" help="Not shown in renders."onChange={onTint} />
+        {tint && <NumRow label="Tint strength"value={Math.round(tintAlpha * 100)} min={5} max={100} step={1} digits={0} unit="%" onChange={(v) => onTintAlpha(v / 100)} />}
       </div>
 
       {menu && cur && (
@@ -273,7 +272,7 @@ export function SculptMasks({
               label: 'Delete',
               danger: true,
               action: async () => {
-                if (await ask(`Delete the mask “${cur.name}”?\n\n${UNDOABLE}`)) void op({ op: 'delete', mask: cur.id });
+                if (await ask(`Delete the mask “${cur.name}”?`)) void op({ op: 'delete', mask: cur.id });
               },
             },
           ]}

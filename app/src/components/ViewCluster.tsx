@@ -38,7 +38,7 @@ export function ViewCluster() {
         align="right"
         width={310}
         trigger={(open, toggle) => (
-          <button className={`btn icon vc-more ${open ? 'on' : ''}`} title="Options for paths, ghosts, overlays and handles" onClick={toggle}>
+          <button className={`btn icon vc-more ${open ? 'on' : ''}`} title="View options" onClick={toggle}>
             <Icon name="chevronDown" size={11} />
           </button>
         )}

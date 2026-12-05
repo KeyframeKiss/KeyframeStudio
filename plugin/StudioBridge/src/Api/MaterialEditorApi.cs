@@ -249,7 +249,7 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>A small JPEG of any texture (render textures and non-readable ones too).</summary>
-        private static string Thumb(Texture tex, int size)
+        internal static string Thumb(Texture tex, int size)
         {
             try
             {

@@ -6,6 +6,7 @@ import { call, displayName, toast, useStore } from '../state/store';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { StarIcon } from './StarIcon';
 import { Help } from './Help';
+import { Icon } from './Icon';
 
 interface Item {
   g: number;
@@ -217,7 +218,7 @@ export function ItemLibrary() {
         <div className="seg items-show">
           {(['all', 'fav', 'recent'] as Show[]).map((s) => (
             <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>
-              {s === 'all' ? 'All' : s === 'fav' ? '★ Favourites' : 'Recent'}
+              {s === 'all' ? 'All' : s === 'fav' ? (<><StarIcon filled={show === 'fav'} size={12} /> Favourites</>) : 'Recent'}
             </button>
           ))}
         </div>
@@ -235,11 +236,15 @@ export function ItemLibrary() {
             const isOpen = kind === 'Game' || modsOpen;
             return (
               <div key={kind} className="items-kind">
-                <button className="shape-fold-head items-kind-head" aria-expanded={isOpen} onClick={() => kind === 'Mods' && setModsOpen(!isOpen)} disabled={kind === 'Game'}>
-                  {kind === 'Mods' && <span className={`chev ${isOpen ? 'open' : ''}`}>▸</span>}
-                  <b>{kind === 'Game' ? 'Game' : 'Mods'}</b>
-                  <small>{list.length} groups</small>
-                </button>
+                {kind === 'Game' ? (
+                  <div className="ab-nav-head items-kind-head">Game</div>
+                ) : (
+                  <button className="ab-nav-head fold items-kind-head" aria-expanded={isOpen} onClick={() => setModsOpen(!isOpen)}>
+                    <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={11} />
+                    Mods
+                    <span className="sub">{list.length}</span>
+                  </button>
+                )}
                 {isOpen && kind === 'Mods' && list.length > 20 && (
                   <input className="input search items-kind-find" placeholder={`Find a mod group (${list.length})…`} value={modQuery} onChange={(e) => setModQuery(e.target.value)} />
                 )}
@@ -267,7 +272,7 @@ export function ItemLibrary() {
                     });
                   }}
                 >
-                  {open.has(g) ? '▾' : '▸'}
+                  <Icon name={open.has(g) ? 'chevronDown' : 'chevronRight'} size={11} />
                 </i>
                 <span title={gi.name}>{gi.name || `Group ${g}`}</span>
                 <small>{gi.count.toLocaleString()}</small>
@@ -294,7 +299,7 @@ export function ItemLibrary() {
             {group != null ? groups.find(([g]) => g === group)?.[1].name : 'objects'}
             {category != null ? ` › ${groups.find(([g]) => g === group)?.[1].cats.get(category)?.name ?? ''}` : ''}
           </span>
-          <Help text="Pictures are made as items come into view (Studio loads each one on its own, out of sight, and lets it go again) and kept, so each is made once. Lights, effects and helper objects have nothing to picture. Double-click an object, or select it and press Add, to put it in the scene." />
+          <Help text="Double-click an object to add it." />
           <span style={{ flex: 1 }} />
           {job ? (
             <>
@@ -305,18 +310,18 @@ export function ItemLibrary() {
             </>
           ) : (
             missing > 0 && (
-              <button className="btn small solid" onClick={makeAll} title="Make every missing picture here in the background (it pauses while the timeline plays or a render runs)">
+              <button className="btn small solid" onClick={makeAll} title="Make missing pictures in the background">
                 Make all {missing.toLocaleString()} pictures
               </button>
             )
           )}
-          <button className="btn small solid" onClick={() => load(true)} title="Read Studio's item lists again (after adding mods)">
+          <button className="btn small solid" onClick={() => load(true)} title="Reload item lists">
             Refresh
           </button>
         </div>
 
         <div className="items-scroll" ref={scroller} onScroll={(e) => setView((v) => ({ ...v, top: (e.target as HTMLDivElement).scrollTop }))}>
-          {!shown.length && <div className="empty">{show === 'fav' ? 'No favourites yet — star objects to keep them here.' : show === 'recent' ? 'Objects you add show up here.' : 'Nothing matches.'}</div>}
+          {!shown.length && <div className="empty">{show === 'fav' ? 'No favourites yet' : show === 'recent' ? 'Nothing added yet' : 'Nothing matches'}</div>}
           <div style={{ height: rows * TILE_H, position: 'relative' }}>
             {visible.map((i, k) => {
               const idx = r0 * cols + k;
@@ -423,7 +428,7 @@ function ItemSidebar({ item, small, noPicture, fav, onFav, onAdd, onCategory, on
         </button>
       </div>
       <div className="items-big">
-        {noPicture ? <span className="items-nopic">Nothing to picture (a light, effect or helper)</span> : src ? <img src={src} alt="" draggable={false} /> : <span className="items-wait" />}
+        {noPicture ? <span className="items-nopic">No picture</span> : src ? <img src={src} alt="" draggable={false} /> : <span className="items-wait" />}
         {busy && src && <span className="items-wait corner" />}
       </div>
       {!noPicture && (
@@ -437,7 +442,7 @@ function ItemSidebar({ item, small, noPicture, fav, onFav, onAdd, onCategory, on
       )}
       <div className="items-side-text">
         {item.nameEn && item.name !== item.nameEn && <small title="Original name">{item.name}</small>}
-        <button className="link-btn" onClick={onCategory} title="Show everything in this category">
+        <button className="link-btn" onClick={onCategory}>
           {groupOf(item)} › {catOf(item)}
         </button>
       </div>
@@ -445,11 +450,10 @@ function ItemSidebar({ item, small, noPicture, fav, onFav, onAdd, onCategory, on
         <button className="btn primary" onClick={onAdd}>
           Add to the scene
         </button>
-        <button className={`btn solid ${fav ? 'on' : ''}`} onClick={onFav} title={fav ? 'Remove from starred' : 'Star it'}>
+        <button className={`btn solid ${fav ? 'on' : ''}`} onClick={onFav}>
           <StarIcon filled={fav} /> {fav ? 'Starred' : 'Star'}
         </button>
       </div>
-      <small className="pn-note">Double-clicking a tile adds it too.</small>
     </aside>
   );
 }

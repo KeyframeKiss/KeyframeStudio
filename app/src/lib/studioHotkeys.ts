@@ -12,6 +12,7 @@ export function installStudioHotkeys() {
   const off = bridge.on('hotkey', async (d) => {
     const action = (d as { action?: string })?.action;
     const st = useStore.getState();
+    if (st.sceneBusy) return; // a scene is being opened: nothing is keyed into it half loaded
     echoToastsToStudio();
     if (action === 'key') {
       if (st.selTracks.size || st.selKeys.size) {

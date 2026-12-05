@@ -87,10 +87,18 @@ export default async function (t) {
     await ok('timeline.seek', { t: 1 });
     await ok('chara.set', { ids: [chara.id], liquid: { part: 2, level: 2 } });
     await ok('timeline.addKeys', { tracks: [tid], t: 1 });
+    // after a pose has been loaded, Studio shows the new level a frame after the seek: give it a moment
+    const settle = async (want) => {
+      let v;
+      for (let i = 0; i < 10 && (v = (await get())[2]) !== want; i++) await t.sleep(100);
+      return v;
+    };
     await ok('timeline.seek', { t: 0.2 });
-    check('plays back: level 1 before the second key', (await get())[2] === 1);
+    const lv1 = await settle(1);
+    check('plays back: level 1 before the second key', lv1 === 1, `level ${lv1}`);
     await ok('timeline.seek', { t: 1.2 });
-    check('and 2 after it', (await get())[2] === 2);
+    const lv2 = await settle(2);
+    check('and 2 after it', lv2 === 2, `level ${lv2}, keys ${JSON.stringify((await ok('timeline.get')).tracks.find((x) => x.id === tid)?.keys)}`);
     await ok('timeline.removeTracks', { tracks: [tid] });
     await ok('chara.set', { ids: [chara.id], liquidAll: 0 });
   });

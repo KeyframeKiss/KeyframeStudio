@@ -23,18 +23,18 @@ export async function runMacro(m: Macro) {
   }
   await refreshTimeline();
   useStore.setState((s) => ({ revision: s.revision + 1 }));
-  if (n === m.steps.length) toast(`Ran “${m.name}” (${n} step${n > 1 ? 's' : ''}) — Ctrl+Z undoes it step by step`);
+  if (n === m.steps.length) toast(`Ran “${m.name}” (${n} step${n > 1 ? 's' : ''})`);
 }
 
 /** Start recording, or stop and ask for a name to save it under. */
 export function toggleRecording(setPrompt: (p: PromptState | null) => void) {
   if (!isRecording()) {
     startRecording();
-    toast('Recording. Do the steps, then stop in the status bar');
+    toast('Recording');
     return;
   }
   const rec = stopRecording();
-  if (!rec) return toast('Nothing was recorded');
+  if (!rec) return toast('Nothing recorded');
   setPrompt({
     title: 'Name this quick action',
     hint: `${rec.length} step${rec.length > 1 ? 's' : ''}: ${rec.slice(0, 3).map(describeStep).join(' · ')}${rec.length > 3 ? ' …' : ''}`,
@@ -42,7 +42,7 @@ export function toggleRecording(setPrompt: (p: PromptState | null) => void) {
     placeholder: 'e.g. Big smile + blush',
     ok: (v) => {
       saveMacro(v.trim() || 'Quick action', rec);
-      toast(`Saved “${v.trim() || 'Quick action'}” — run it from Ctrl+K or Library › Quick actions`);
+      toast(`Saved “${v.trim() || 'Quick action'}”`);
     },
   });
 }
@@ -78,7 +78,7 @@ export function QuickActionsPage() {
       <div className="page-inner narrow" style={{ padding: 20, overflow: 'auto' }}>
         <h2 className="page-title">
           Quick actions
-          <Help text="Record a sequence of changes made in Keyframe Studio (expression, outfit, look, keys…) and replay it with one click or from Ctrl+K. With “Use the selection”, it works on whatever is selected when you run it." />
+          <Help text="Record a series of changes and replay it." />
         </h2>
         <button
           className={`btn ${rec.on ? 'solid on' : 'primary'}`}
@@ -87,7 +87,7 @@ export function QuickActionsPage() {
         >
           {rec.on ? `Stop recording (${rec.steps} steps)` : '● Record a quick action'}
         </button>
-        {!list.length && <div className="empty">No quick actions yet.</div>}
+        {!list.length && <div className="empty">No quick actions yet</div>}
         <div className="macro-list">
           {list.map((m) => (
             <div key={m.name} className="macro-item">
@@ -97,7 +97,7 @@ export function QuickActionsPage() {
                   {m.steps.length} step{m.steps.length > 1 ? 's' : ''}
                 </small>
                 <span style={{ flex: 1 }} />
-                <label title="Replace the objects it was recorded with by the current selection">
+                <label title="Run it on the current selection">
                   <input type="checkbox" checked={m.useSelection} onChange={(e) => updateMacro(m.name, { useSelection: e.target.checked })} /> Use the selection
                 </label>
                 <button className="btn small primary" onClick={() => runMacro(m)}>

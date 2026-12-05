@@ -15,8 +15,8 @@ import { toggleCleanStudio, useStudioUi } from '../state/studioUi';
 import { UpdateNotices } from './Updates';
 const WORKSPACES: { id: Workspace; label: string; icon: string; hint: string }[] = [
   { id: 'animate', label: 'Animate', icon: 'animate', hint: 'Timeline, keys and curves (Ctrl+1)' },
-  { id: 'pose', label: 'Character', icon: 'pose', hint: 'Poses, animations, face shape, outfit and body of the selected character (Ctrl+2)' },
-  { id: 'look', label: 'Look', icon: 'look', hint: 'Lighting, effects, shaders and look presets (Ctrl+3)' },
+  { id: 'pose', label: 'Character', icon: 'pose', hint: 'Pose, face, outfit and body (Ctrl+2)' },
+  { id: 'look', label: 'Look', icon: 'look', hint: 'Lighting, effects and materials (Ctrl+3)' },
   { id: 'shoot', label: 'Shoot', icon: 'camera', hint: 'Camera, shots, audio and rendering (Ctrl+4)' },
   { id: 'library', label: 'Library', icon: 'library', hint: 'Scenes, characters, objects and templates (Ctrl+5)' },
 ];
@@ -53,7 +53,7 @@ export function Header() {
         ))}
       </nav>
       <div className="spacer" />
-      <button className="palette-trigger" onClick={() => useStore.setState({ paletteOpen: true })} title="Search every action (Ctrl+K)">
+      <button className="palette-trigger" onClick={() => useStore.setState({ paletteOpen: true })} title="Search actions (Ctrl+K)">
         <Icon name="search" size={13} />
         <span>Search actions…</span>
         <span className="kbd">Ctrl K</span>
@@ -73,11 +73,11 @@ export function Header() {
         {status === 'open' ? 'Studio' : status === 'connecting' ? 'Connecting' : 'Offline'}
       </span>
       {pinned && (
-        <button className="btn icon on" title="On top of Studio — click to stop" onClick={() => window.studioEx?.setAlwaysOnTop(false).then(setPinned)}>
+        <button className="btn icon on" title="Kept on top (click to stop)" onClick={() => window.studioEx?.setAlwaysOnTop(false).then(setPinned)}>
           <Icon name="pin" />
         </button>
       )}
-      <button className="btn icon" title="Mini mode: just the timeline, in a small window kept on top (Ctrl+Shift+M)" onClick={() => setMiniMode(true)}>
+      <button className="btn icon" title="Mini mode (Ctrl+Shift+M)" onClick={() => setMiniMode(true)}>
         <Icon name="tracks" />
       </button>
       <button className="btn icon" title="Help & guide (F1)" aria-label="Help & guide" onClick={() => openLibrary('help')}>
@@ -265,7 +265,7 @@ export function TransportBar() {
   };
   const snapButton = (
     <div className="split-btn">
-    <button className={`btn icon ${snap ? 'on' : ''}`} title="Snap: dragging keys, scrubbing or moving audio lands on nearby keys, the playhead, ruler ticks and clip edges (an orange tag shows what), otherwise on whole frames. Hold Alt while dragging to place freely." aria-pressed={snap} onClick={() => useStore.setState({ snap: !snap })}>
+    <button className={`btn icon ${snap ? 'on' : ''}`} title="Snap (hold Alt to place freely)" aria-pressed={snap} onClick={() => useStore.setState({ snap: !snap })}>
       <Icon name="magnet" />
     </button>
     <Popover
@@ -281,22 +281,21 @@ export function TransportBar() {
         <div className="layout-menu-h">Snap to keys on…</div>
         {(
           [
-            ['track', 'This track only', 'Dragging keys: other keys on the same tracks. Scrubbing: keys on the selected tracks.'],
+            ['track', 'This track only', 'Keys on the same tracks'],
             ['all', 'All tracks', 'Any key on any track'],
-            ['none', 'No keys', 'Just the playhead, ruler ticks, clip edges and frames'],
+            ['none', 'No keys', 'Playhead, ticks and frames only'],
           ] as const
         ).map(([v, label, hint]) => (
           <label key={v} title={hint}>
             <input type="radio" name="snapKeys" checked={snapKeys === v} onChange={() => setSnapKeys(v)} /> {label}
           </label>
         ))}
-        <small className="hint" style={{ margin: '4px 0 0' }}>Always: the playhead, ruler ticks, clip edges, whole frames. Hold Alt to place freely.</small>
       </div>
     </Popover>
     </div>
   );
   const changed = (
-    <button className={`btn solid ${pending > 0 ? 'attention' : ''}`} onClick={keyChanged} disabled={disabled} title={`Key everything you changed in Studio (Shift+Enter)${autoKeyNew ? ' — creates tracks for moved bones/objects' : ''}`}>
+    <button className={`btn solid ${pending > 0 ? 'attention' : ''}`} onClick={keyChanged} disabled={disabled} title="Key what you changed (Shift+Enter)">
       Key changes{pending > 0 ? <span className="badge">{pending}</span> : null}
     </button>
   );
@@ -317,7 +316,7 @@ export function TransportBar() {
       {!narrow && snapButton}
       {!narrow && changed}
       <div className="split-btn">
-        <button className={`btn ${autoKey ? 'rec' : 'solid'}`} onClick={() => setAutoKey(!autoKey)} disabled={disabled} title="Auto-key (R): whatever you change — in Studio, or in the Face tab — is keyed at the playhead">
+        <button className={`btn ${autoKey ? 'rec' : 'solid'}`} onClick={() => setAutoKey(!autoKey)} disabled={disabled} title="Auto-key (R)">
           <span className="rec-dot" /> Auto
         </button>
         <Popover
@@ -332,12 +331,12 @@ export function TransportBar() {
           <div className="layout-menu">
             <div className="layout-menu-h">
               Auto-key
-              <Help text="Whatever you change — in Studio, or in Animate › Face — is keyed at the playhead. Without the second option, only things that already have a track get keys. To key your changes once without auto-key, use Key changes (Shift+Enter)." />
+              <Help text="Key changes at the playhead as you make them." />
             </div>
             <label>
               <input type="checkbox" checked={autoKey} onChange={(e) => setAutoKey(e.target.checked)} /> On (R)
             </label>
-            <label title="Moving a bone or object that has no track yet — or changing a face part with no track — creates its track">
+            <label title="Creates tracks as needed">
               <input type="checkbox" checked={autoKeyNew} onChange={(e) => setAutoKey(autoKey, e.target.checked)} /> Also animate things that aren't animated yet
             </label>
           </div>
@@ -381,21 +380,21 @@ function SaveItems({ close }: { close: () => void }) {
   const openBackups = async () => {
     const dir = await call<string>('scene.backupFolder');
     const r = dir ? await window.studioEx?.openFolder?.(dir) : 'no';
-    if (r) toast('No backups yet: they appear the first time Ctrl+S saves over a scene');
+    if (r) toast('No backups yet');
   };
   return (
     <>
       {canOver && sceneName && (
-        <button className="menu-item" disabled={off} onClick={() => { close(); void saveSceneFile('over'); }} title="Replace the open scene's file; its old version is kept in backups">
+        <button className="menu-item" disabled={off} onClick={() => { close(); void saveSceneFile('over'); }} title="Old version goes to backups">
           Save over {sceneName} {over && <span className="kbd">Ctrl S</span>}
         </button>
       )}
-      <button className="menu-item" disabled={off} onClick={() => { close(); void saveSceneFile('new'); }} title="A new file, like Studio's Save">
+      <button className="menu-item" disabled={off} onClick={() => { close(); void saveSceneFile('new'); }}>
         Save as new scene file <span className="kbd">{over && canOver ? 'Ctrl Shift S' : 'Ctrl S'}</span>
       </button>
       {canOver && (
         <>
-          <div {...pressable} role="menuitemcheckbox" aria-checked={over} className="menu-item" onClick={() => setSaveOver(!over)} title="Studio's Save always makes a new file. With this on, Ctrl+S replaces the open scene's file; the version it replaces is copied to UserData/StudioEX/scene-backups (the last 10 of each scene). A new scene still gets a new file.">
+          <div {...pressable} role="menuitemcheckbox" aria-checked={over} className="menu-item" onClick={() => setSaveOver(!over)} title="Old versions go to scene-backups">
             <span style={{ width: 14, display: 'inline-flex' }}>{over ? <Icon name="check" size={13} /> : null}</span>
             Ctrl+S saves over the open scene
           </div>
@@ -418,7 +417,7 @@ function TimelineMoreMenu() {
   return (
     <div>
       <Row on={showEnglish} label="English names" hint="Show AutoTranslator translations" onClick={() => { useStore.setState({ showEnglish: !showEnglish }); lsSet('studioex.english', showEnglish ? '0' : '1'); }} />
-      <Row on={!!tl?.uiVisible} label="Show Timeline's own window" hint="The original Timeline UI inside Studio" onClick={() => tl.has && setTimelineUiVisible(!tl.uiVisible)} />
+      <Row on={!!tl?.uiVisible} label="Show Timeline's own window" hint="Timeline's UI inside Studio" onClick={() => tl.has && setTimelineUiVisible(!tl.uiVisible)} />
     </div>
   );
 }
@@ -429,7 +428,7 @@ function CleanStudioButton() {
   const ui = useStudioUi((s) => s.ui);
   if (!ui) return null;
   return (
-    <button className={`btn icon ${ui.clean ? 'on' : ''}`} onClick={toggleCleanStudio} title={ui.clean ? "Studio's menus are hidden — click to bring them back" : "Clean Studio window: hide Studio's menus so it's just the picture"}>
+    <button className={`btn icon ${ui.clean ? 'on' : ''}`} onClick={toggleCleanStudio} title={ui.clean ? "Show Studio's menus" : "Hide Studio's menus"}>
       <Icon name={ui.clean ? 'eyeOff' : 'eye'} />
     </button>
   );
@@ -450,7 +449,7 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
       trigger={(open, toggle) => (
         <button
           className={`btn icon ${open || ws === 'settings' ? 'on' : ''}`}
-          title="Menu: settings, shortcuts, keep on top, layout"
+          title="Menu"
           onClick={() => {
             setList(savedLayouts());
             toggle();
@@ -477,10 +476,10 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
           <div className="menu-sep" />
           <div className="layout-menu-h">Window</div>
           <button className="menu-item" onClick={() => (close(), setMiniMode(true))}>
-            <Icon name="tracks" size={13} /> Mini mode — just the timeline, on top <span className="kbd">Ctrl Shift M</span>
+            <Icon name="tracks" size={13} /> Mini mode <span className="kbd">Ctrl Shift M</span>
           </button>
           {window.studioEx?.isElectron && (
-            <label title="Keep this window on top of CharaStudio">
+            <label>
               <input type="checkbox" checked={pinned} onChange={(e) => window.studioEx!.setAlwaysOnTop(e.target.checked).then(setPinned)} /> Keep on top of Studio
             </label>
           )}
@@ -499,11 +498,11 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
           )}
           <div className="layout-menu-h">
             Saved layouts
-            <Help text="Drag a side panel's edge to resize it; click the tab on the edge to hide it or bring it back. A saved layout remembers panel sizes, compact mode and the window's size and position." />
+            <Help text="Panel sizes, compact mode and window position." />
           </div>
           {list.map((l) => (
             <div key={l.name} className="layout-item">
-              <button className="btn small solid" style={{ flex: 1, justifyContent: 'flex-start' }} onClick={() => applyLayout(l)} title={l.bounds ? 'Panels, tabs, compact mode and window position' : 'Panels, tabs and compact mode'}>
+              <button className="btn small solid" style={{ flex: 1, justifyContent: 'flex-start' }} onClick={() => applyLayout(l)} title={l.bounds ? 'Panels, compact mode and window' : 'Panels and compact mode'}>
                 {l.name}
               </button>
               <button
@@ -553,7 +552,7 @@ export function MiniHeader() {
       </span>
       <span className={`status-dot ${status}`} title={status === 'open' ? 'Connected to CharaStudio' : 'Waiting for CharaStudio'} />
       <span style={{ flex: 1 }} />
-      <button className="btn small solid" onClick={() => setMiniMode(false)} title="Back to the full window (Ctrl+Shift+M)">
+      <button className="btn small solid" onClick={() => setMiniMode(false)} title="Full window (Ctrl+Shift+M)">
         <Icon name="fit" size={13} /> Full window
       </button>
     </header>

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { connectRenderer, stats } from '../lib/cdp.mjs';
 
 export const name = 'Stress: large scene (200+ objects, 100+ tracks, 5,000+ keys)';
@@ -141,11 +142,19 @@ export default async function (t) {
     await t.step('app window timings', async () => {
       const app = await connectRenderer(port);
       t.defer(() => app.close());
-      // Animate workspace, dope sheet, every track shown
-      await app.eval(`(() => { const tabs=[...document.querySelectorAll('.ws-tab')]; tabs[0]?.click(); })()`);
+      // Animate › Timeline, dope sheet (found by name: tabs move)
+      const pick = (sel, label) => app.eval(`(() => { const b=[...document.querySelectorAll(${JSON.stringify(sel)})].find(x=>x.textContent.trim()===${JSON.stringify(label)}); b?.click(); return !!b; })()`);
+      check('app: Animate tab found', await pick('.ws-tab', 'Animate'));
       await sleep(800);
-      await app.eval(`(() => { const b=[...document.querySelectorAll('.sheet-toolbar button')]; b.find(x=>x.textContent.trim()==='Dope Sheet')?.click(); b.find(x=>x.textContent.trim()==='All')?.click(); })()`);
+      check('app: Timeline sub-tab found', await pick('.ws-subtab', 'Timeline'));
+      await sleep(800);
+      await pick('.sheet-toolbar button', 'Dope Sheet');
+      // nothing selected in Studio, so a "Selected objects" filter doesn't hide most tracks
+      await ok('scene.select', { ids: [] });
       await sleep(1500);
+      const toolbar = () => app.eval(`document.querySelector('.sheet-toolbar')?.textContent ?? ''`);
+      const shown = /(\d+)\/(\d+) tracks/.exec(await toolbar());
+      check('app shows every track', !!shown && shown[1] === shown[2] && +shown[1] >= 100, shown?.[0] ?? 'no track count');
       await app.eval(`(() => { for (const k in window.__kfPerf) window.__kfPerf[k].length = 0; })()`);
       // a timeline refresh: any edit makes the app re-read the whole timeline
       await ok('timeline.addKeys', { tracks: [tracks[0]], t: 9.5 });
@@ -171,6 +180,8 @@ export default async function (t) {
       await sleep(800);
       await app.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true }))`);
       await sleep(2500);
+      const picked = /([\d,]+) keys selected/.exec(await toolbar());
+      check('every key selected for the graph', !!picked && +picked[1].replace(/,/g, '') >= 5000, picked?.[0] ?? 'no selection');
       await app.eval(`(() => { window.__kfPerf.graphDraw && (window.__kfPerf.graphDraw.length = 0); })()`);
       await ok('timeline.play');
       await sleep(3000);
@@ -183,7 +194,7 @@ export default async function (t) {
   } else t.say('app timings skipped: start the app with KF_DEBUG_PORT=9333 to include them');
 
   // ---------------- saving a heavy scene ----------------
-  await t.step('save the heavy scene', async () => {
+  await t.step('save and reopen the heavy scene', async () => {
     const sceneDir = path.join(t.paths.userData, 'studio', 'scene');
     const before = new Set(fs.readdirSync(sceneDir));
     const t0 = performance.now();
@@ -196,6 +207,33 @@ export default async function (t) {
     metric('scene save (until the file exists)', performance.now() - t0);
     if (added.length) metric('saved scene size', fs.statSync(path.join(sceneDir, added[0])).size / 1024 / 1024, 'MB');
     await sleep(2000);
+
+    // Opening scenes one after another: Studio's memory should level off, not grow by a whole scene each
+    // time (loads from the app skip Studio's load screen, which is where Studio frees what's unused).
+    if (added.length === 1 && process.platform === 'win32') {
+      const studioMB = () => +execSync('powershell -NoProfile -Command "[int]((Get-Process CharaStudio | Select-Object -First 1).PrivateMemorySize64/1MB)"').toString().trim();
+      const loadHeavy = async () => {
+        const t0 = performance.now();
+        await ok('scene.load', { path: path.join(sceneDir, added[0]) });
+        await sleep(1500);
+        for (let i = 0; i < 60 && (await ok('diag.info')).scene.objects < 200; i++) await sleep(500);
+        const ms = performance.now() - t0;
+        // the load, its settling and the clean-up after it (unused assets freed) all done
+        for (let i = 0; i < 60 && (await ok('scene.busy')).busy; i++) await sleep(500);
+        await sleep(5000);
+        return ms;
+      };
+      const loadMs = await loadHeavy();
+      metric('open the heavy scene', loadMs);
+      const mem = [studioMB()];
+      for (let i = 0; i < 3; i++) {
+        await loadHeavy();
+        mem.push(studioMB());
+      }
+      metric('Studio memory with the heavy scene open', mem[0], 'MB');
+      metric('Studio memory growth over 3 more opens of it', mem[3] - mem[0], 'MB');
+      check('Studio memory levels off when scenes are opened again (under 400 MB over 3 opens)', mem[3] - mem[0] < 400, mem.join(' → ') + ' MB');
+    }
     // only Studio's own timestamped save names, only files that appeared during this test
     for (const f of added) if (/^\d{4}_\d{4}_\d{4}_\d{2}_\d{3}\.png$/.test(f)) fs.unlinkSync(path.join(sceneDir, f));
     check('scene saved', added.length === 1);

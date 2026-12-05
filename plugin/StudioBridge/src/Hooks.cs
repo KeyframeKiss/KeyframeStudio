@@ -30,6 +30,13 @@ namespace StudioEX.Bridge
             Try(() => StudioBridgePlugin.Instance?.Broadcast("scene.reset", null));
         }
 
+        /// <summary>Every scene load (the app's, Studio's Load screen, a recovery backup): the app holds its input until it's done.</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(Studio.Studio), nameof(Studio.Studio.LoadSceneCoroutine), new[] { typeof(string) })]
+        private static void LoadStarting(ref System.Collections.IEnumerator __result, string __0)
+        {
+            if (__result != null && System.IO.File.Exists(__0)) __result = SceneBusy.Wrap(__result, __0);
+        }
+
         [HarmonyPostfix, HarmonyPatch(typeof(Studio.SceneInfo), nameof(Studio.SceneInfo.Load), new[] { typeof(string) })]
         private static void Loaded(Studio.SceneInfo __instance, string __0, bool __result)
         {
@@ -59,8 +66,16 @@ namespace StudioEX.Bridge
         {
             Try(() => Api.CameraTools.Instance?.AfterSave());
             if (RecoveryApi.Redirect != null) return; // a backup isn't the scene's file
+            if (IsAutosave(__0)) return; // the Autosave mod's copy isn't the scene's file either, and isn't the user saving
             if (__result) Try(() => SetSceneFile(__instance, __0, true));
             if (__result) Try(RecoveryApi.Saved);
+        }
+
+        /// <summary>A save into a folder named _autosave (KK_Autosave writes studio/scene/_autosave every few minutes).</summary>
+        private static bool IsAutosave(string path)
+        {
+            try { return string.Equals(System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path)), "_autosave", System.StringComparison.OrdinalIgnoreCase); }
+            catch { return false; }
         }
 
         private static void SetSceneFile(Studio.SceneInfo info, string path, bool saved)

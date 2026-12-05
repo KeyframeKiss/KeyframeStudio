@@ -41,13 +41,13 @@ function listen() {
     if (r.outOfReach) {
       const part = l.startsWith('hand') ? 'arm' : 'leg';
       return toast(
-        `${what} locked, but out of the ${part}'s reach from ${r.outOfReach.from.toFixed(2)} s. Try a shorter range`,
+        `${what} locked, out of the ${part}'s reach from ${r.outOfReach.from.toFixed(2)} s`,
         'error',
       );
     }
     toast(
       r.converted
-        ? `${what} locked (${r.keys} keys), switched from FK to IK`
+        ? `${what} locked (${r.keys} keys), now IK`
         : `${what} locked (${r.keys} keys)`,
       'done',
     );
@@ -123,7 +123,7 @@ export function LimbLockSection() {
         <IconTile name="pin" />
         <h3>
           Lock a foot or hand
-          <Help text="Keeps it on one spot while the body moves: no sliding feet, a hand that stays on the table. Steps through the range (Studio pauses for a moment) and keys the limb's IK target. A limb posed with FK switches to IK with its motion kept. One undo step." />
+          <Help text="Keep a foot or hand in one spot while the body moves." />
         </h3>
       </div>
       <div className="tool-body">
@@ -174,22 +174,22 @@ export function LimbLockSection() {
                 [0.25, '0.25 s'],
                 [0.5, '0.5 s'],
               ].map(([v, label]) => (
-                <button key={v} className={blend === v ? 'on' : ''} onClick={() => setBlend(v as number)} title={v ? `After the range, ease back into its own motion over ${label}` : 'Jump straight back to its own motion after the range'}>
+                <button key={v} className={blend === v ? 'on' : ''} onClick={() => setBlend(v as number)} title={v ? `Ease back over ${label}` : 'Snap back'}>
                   {label}
                 </button>
               ))}
             </div>
           </label>
-          <SwitchCard on={rotation} label="Keep its angle too" help="Holds how the foot or hand is turned as well as where it is." onChange={setRotation} />
+          <SwitchCard on={rotation} label="Keep its angle too" onChange={setRotation} />
         </div>
         <div className="tool-actions">
           <button
             className="btn solid"
             disabled={disabled}
             onClick={() => chars.length && lockLimb({ id: chars[0], limb, t0, t1, rotation, blend })}
-            title={who ? `${who}'s ${limbLabel(limb).toLowerCase()} stays where it is at ${t0.toFixed(2)} s until ${t1.toFixed(2)} s` : 'Select a character first'}
+            title={who ?? undefined}
           >
-            {running ? `Locking ${limbLabel(running).toLowerCase()}… ${Math.round(progress * 100)}%` : !chars.length ? 'Select a character to lock' : `Lock ${limbLabel(limb).toLowerCase()}, ${t0.toFixed(2)}–${t1.toFixed(2)} s`}
+            {running ? `Locking ${limbLabel(running).toLowerCase()}… ${Math.round(progress * 100)}%` : `Lock${limbLabel(limb).toLowerCase()}, ${t0.toFixed(2)}–${t1.toFixed(2)} s`}
           </button>
         </div>
       </div>
@@ -203,7 +203,7 @@ export function LockSlideButton({ id, bone, t0, t1 }: { id: number; bone: string
   const limb = limbOfBone(bone);
   if (!limb) return null;
   return (
-    <button className="btn small solid" disabled={!!running} onClick={() => lockLimb({ id, limb, t0, t1, at: t0 })} title={`Keep the ${limbLabel(limb).toLowerCase()} where it is at ${t0.toFixed(2)} s until ${t1.toFixed(2)} s`}>
+    <button className="btn small solid" disabled={!!running} onClick={() => lockLimb({ id, limb, t0, t1, at: t0 })} title={`Lock the ${limbLabel(limb).toLowerCase()}, ${t0.toFixed(2)}–${t1.toFixed(2)} s`}>
       Lock
     </button>
   );

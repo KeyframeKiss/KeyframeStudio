@@ -376,49 +376,49 @@ export function MotionPage() {
   const natural = selBlock && plays(selBlock) ? lengths[selBlock.id] : undefined;
   const iconOf = (k: Block['kind']) => (k === 'pose' ? 'pose' : k === 'mclip' ? 'scissors' : 'animate');
 
-  if (!chars.length) return <div className="empty mo-empty">Add a character to the scene to build its motion.</div>;
+  if (!chars.length) return <div className="empty mo-empty">No characters in the scene</div>;
 
   return (
     <div className="mo-page" tabIndex={-1} onKeyDown={onKey}>
       <div className="mo-toolbar">
-        <b className="mo-who">{who}</b>
+        <b className="mo-who" title={who}>{who}</b>
         <button className="btn solid" disabled={chara == null} onClick={() => setPicker({ kind: 'clip' })}>
           <Icon name="animate" size={13} /> Add a clip
         </button>
         <button className="btn solid" disabled={chara == null} onClick={() => setPicker({ kind: 'pose' })}>
           <Icon name="pose" size={13} /> Add a pose
         </button>
-        <button className="btn solid" disabled={chara == null} onClick={() => setPicker({ kind: 'mclip' })} title="A motion clip you saved (Clips, beside the lanes)">
+        <button className="btn solid" disabled={chara == null} onClick={() => setPicker({ kind: 'mclip' })} title="A saved motion clip">
           <Icon name="scissors" size={13} /> Add a motion clip
         </button>
         <button
           className={`btn solid ${ripple ? 'on' : ''}`}
           aria-pressed={ripple}
           onClick={() => setRipple(!ripple)}
-          title="Ripple: lengthening, shortening or removing a block moves the blocks after it along, so the sequence stays joined up"
+          title="Later blocks move along with changes"
         >
           Ripple {ripple ? 'on' : 'off'}
         </button>
         {zoom > 1.01 && (
-          <button className="btn solid" onClick={() => setZoom(1)} title="Show the whole motion (Ctrl + wheel zooms)">
+          <button className="btn solid" onClick={() => setZoom(1)} title="Fit (Ctrl+wheel zooms)">
             Zoom {zoom.toFixed(1)}× · fit
           </button>
         )}
         <span className="spacer" />
         {chara != null && <MotionOffChip only={[chara]} compact />}
-        <button className={`btn solid ${clipShelf ? 'on' : ''}`} aria-pressed={clipShelf} onClick={() => setClipShelf(!clipShelf)} title="Your motion clips beside the lanes: save the selected keys as a clip, apply one to a character, rename or delete">
+        <button className={`btn solid ${clipShelf ? 'on' : ''}`} aria-pressed={clipShelf} onClick={() => setClipShelf(!clipShelf)} title="Your motion clips">
           <Icon name="scissors" size={13} /> Clips
         </button>
         <span className="mo-status">
           {busy ? (building[chara!] > 0 ? `Building… ${Math.round(building[chara!] * 100)}%` : 'Building…') : seq?.blocks.length ? `${seq.blocks.length} block${seq.blocks.length > 1 ? 's' : ''} · ${seqEnd(seq).toFixed(2)} s · built` : 'No motion yet'}
         </span>
-        <button className="btn solid" disabled={!seq} onClick={placeHere} title="Use where the character stands now as where its motion happens (move it in Studio first)">
+        <button className="btn solid" disabled={!seq} onClick={placeHere} title="Start the motion where the character stands">
           Place here
         </button>
-        <button className="btn solid" disabled={!seq} onClick={() => chara != null && clearSeq(chara)} title="Remove this character's motion and its keys (Ctrl+Z brings them back)">
+        <button className="btn solid" disabled={!seq} onClick={() => chara != null && clearSeq(chara)} title="Remove this character's motion">
           Clear
         </button>
-        <Help text="Add Studio clips and poses: they play one after another on the character's lane, one at a time. Drag a block to move it, or past the middle of another block to put it on the other side (the blocks after it move along to make room; blocks never overlap). Drag either edge to trim it, and the handle at the top of its ramp to blend in from the block before. Edges snap to other blocks, the playhead and the start (hold Shift to drag freely); ← / → nudge the selected block a frame (Shift: ten); Ctrl + wheel zooms. With Ripple on, the blocks after one move along when it gets longer or shorter or is removed. Every change is built into keys in the timeline's “Motion” folder, so it plays, scrubs and renders like any animation. Edit those keys by hand (in the dope sheet, or posing with FK) and your edits are kept with their block through later changes (✎ on the block). Ctrl+Z undoes each change." />
+        <Help text="Clips and poses in a row, built into keys. Shift: drag without snapping · ← / →: nudge a frame" />
       </div>
 
       <div className="mo-lanes" ref={wrap} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}>
@@ -431,7 +431,7 @@ export function MotionPage() {
                 {t % 1 === 0 ? `${t}s` : t.toFixed(2)}
               </span>
             ))}
-            {span > duration && <span className="mo-end" style={{ left: xOf(duration) }} title="The end of the timeline (it grows to fit the motion)" />}
+            {span > duration && <span className="mo-end" style={{ left: xOf(duration) }} title="End of the timeline" />}
           </div>
         </div>
         {chars.map((c) => {
@@ -439,7 +439,7 @@ export function MotionPage() {
           const mine = c.id === chara;
           return (
             <div key={c.id} className={`mo-row ${mine ? 'on' : ''}`}>
-              <div className="mo-label" onClick={() => pick(c.id, null)} title="Pick this character's lane">
+              <div className="mo-label" onClick={() => pick(c.id, null)}>
                 <span className="name">{displayName(c)}</span>
                 {building[c.id] != null && <span className="mo-dot" title="Building" />}
               </div>
@@ -456,20 +456,20 @@ export function MotionPage() {
                       title={`${blockName(b)}\n${b.start.toFixed(2)}–${blockEnd(b).toFixed(2)} s${b.blend > 0 && prev ? ` · blends in over ${b.blend.toFixed(2)} s` : ''}\nDrag to move · drag an edge to trim · double-click to replace`}
                     >
                       {prev && b.blend > 0 && <span className="mo-blend" style={{ width: Math.min(xOf(b.blend), xOf(b.len)) }} />}
-                      {prev && <span className="mo-blend-handle" style={{ left: Math.min(xOf(b.blend), xOf(b.len)) - 5 }} title="Drag: how long it blends in from the block before" />}
+                      {prev && <span className="mo-blend-handle" style={{ left: Math.min(xOf(b.blend), xOf(b.len)) - 5 }} title="Drag to set the blend" />}
                       <Icon name={iconOf(b.kind)} size={11} />
                       <span className="mo-name">{blockName(b)}</span>
-                      {b.mirror && <span className="mo-mirror" title="Mirrored: left and right swapped">⇋</span>}
-                      {b.feet && <span className="mo-mirror" title="Feet planted: no sliding while a foot is down">⊥</span>}
+                      {b.mirror && <span className="mo-mirror" title="Mirrored">⇋</span>}
+                      {b.feet && <span className="mo-mirror" title="Feet planted">⊥</span>}
                       {b.tweaks && Object.keys(b.tweaks).length > 0 && (
-                        <span className="mo-mirror" title={`Your key edits on ${Object.keys(b.tweaks).length} bone${Object.keys(b.tweaks).length > 1 ? 's' : ''} are kept through rebuilds`}>
+                        <span className="mo-mirror" title={`Your key edits on ${Object.keys(b.tweaks).length} bone${Object.keys(b.tweaks).length > 1 ? 's' : ''} kept`}>
                           ✎
                         </span>
                       )}
                     </div>
                   );
                 })}
-                {!blocks.length && mine && <span className="mo-hint">Add a clip or a pose to start {displayName(c)}'s motion</span>}
+                {!blocks.length && mine && <span className="mo-hint">Add a clip or a pose</span>}
               </div>
             </div>
           );
@@ -503,7 +503,7 @@ export function MotionPage() {
             </div>
             <span className="spacer" />
             {(seq?.blocks.length ?? 0) > 1 && (
-              <button className="btn small solid" onClick={() => pickAll(chara)} title="Pick every block on this lane to change them together (Ctrl+A). Ctrl+click adds one, Shift+click a run.">
+              <button className="btn small solid" onClick={() => pickAll(chara)} title="Select all blocks (Ctrl+A)">
                 Select all
               </button>
             )}
@@ -534,7 +534,7 @@ export function MotionPage() {
                   <button
                     className="btn small solid mo-fit"
                     onClick={() => update({ len: Math.max(1 / fps, snapT(natural / (selBlock.speed ?? 1))) }, 'Change block length')}
-                    title="Make the block one pass of the clip at this speed"
+                    title="One pass of the clip"
                   >
                     <Icon name="fit" size={12} />
                     Fit {(natural / (selBlock.speed ?? 1)).toFixed(2)} s
@@ -570,7 +570,7 @@ export function MotionPage() {
                   </label>
                   <label>
                     Curve
-                    <div className="seg mo-ease" title="How the blend moves: smooth eases in and out, linear goes at an even pace">
+                    <div className="seg mo-ease" title="Blend curve">
                       {(['smooth', 'linear'] as const).map((e) => (
                         <button key={e} className={selBlock.ease === e ? 'on' : ''} onClick={() => update({ ease: e }, 'Change blend')}>
                           <svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true">
@@ -590,13 +590,13 @@ export function MotionPage() {
                 <SwitchCard
                   on={!!selBlock.feet}
                   label="Feet planted"
-                  help="A foot on the ground stays on its spot while it's down: no sliding, and Studio's walks and runs on the spot move across the floor."
+                  help="Stops foot sliding."
                   onChange={(on) => update({ feet: on }, on ? 'Plant feet' : 'Unplant feet')}
                 />
                 <SwitchCard
                   on={!!selBlock.mirror}
                   label="Mirror"
-                  help="Play it as in a mirror: left and right swapped (a right-foot step becomes a left-foot one)."
+                  help="Swap left and right."
                   onChange={(on) => update({ mirror: on }, on ? 'Mirror block' : 'Unmirror block')}
                 />
               </div>
@@ -606,7 +606,7 @@ export function MotionPage() {
             <div className="ed-note mo-tweaks" title={Object.keys(selBlock.tweaks).join(', ')}>
               <Icon name="key" size={12} />
               Your key edits on {Object.keys(selBlock.tweaks).length} bone{Object.keys(selBlock.tweaks).length > 1 ? 's' : ''}
-              <Help text="Keys you changed by hand on this block are kept when the motion is built again. Clear them to go back to the clip as it is." />
+              <Help text="Kept when the motion rebuilds." />
               <button className="btn small solid" onClick={() => update({ tweaks: undefined, clearTweaks: true }, 'Clear key edits')}>
                 Clear them
               </button>
@@ -680,10 +680,10 @@ function ManyBlocks(p: { blocks: Block[]; first?: string; onChange: (patch: (b: 
         <IconTile name="animate" />
         <div className="ed-title">
           <b>{n} blocks</b>
-          <span className="sub">Changes here go to all of them</span>
+          <span className="sub">Changes apply to all</span>
         </div>
         <span className="spacer" />
-        <button className="btn small solid" onClick={p.onSelectOne} title="Back to the one block">
+        <button className="btn small solid" onClick={p.onSelectOne} title="Back to one block">
           Just one
         </button>
         <button className="btn small solid danger" onClick={p.onRemove}>
@@ -698,13 +698,13 @@ function ManyBlocks(p: { blocks: Block[]; first?: string; onChange: (patch: (b: 
             <SwitchCard
               on={feet === n}
               label={`Feet planted${some(feet)}`}
-              help="A foot on the ground stays on its spot while it's down: no sliding, and Studio's walks and runs on the spot move across the floor."
+              help="Stops foot sliding."
               onChange={(on) => p.onChange(() => ({ feet: on }), on ? `Plant feet on ${n} blocks` : `Unplant feet on ${n} blocks`)}
             />
             <SwitchCard
               on={mirror === n}
               label={`Mirror${some(mirror)}`}
-              help="Play them as in a mirror: left and right swapped."
+              help="Swap left and right."
               onChange={(on) => p.onChange(() => ({ mirror: on }), on ? `Mirror ${n} blocks` : `Unmirror ${n} blocks`)}
             />
           </div>
@@ -762,7 +762,7 @@ function ManyBlocks(p: { blocks: Block[]; first?: string; onChange: (patch: (b: 
         <div className="ed-note mo-tweaks">
           <Icon name="key" size={12} />
           Your key edits on {tweaked} of these blocks
-          <Help text="Keys you changed by hand are kept when the motion is built again. Clear them to go back to the clips as they are." />
+          <Help text="Kept when the motion rebuilds." />
           <button className="btn small solid" onClick={() => p.onChange((b) => (b.tweaks ? { tweaks: undefined, clearTweaks: true } : {}), `Clear key edits on ${tweaked} blocks`)}>
             Clear them
           </button>

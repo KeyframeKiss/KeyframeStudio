@@ -27,7 +27,7 @@ export function AnglesBin() {
   const add = async () => {
     const r = await call<State>('angles.add', {});
     apply(r);
-    if (r) toast('Angle added. Drag it onto a shot');
+    if (r) toast('Angle added');
   };
   const rename = async (a: Angle, name: string) => {
     setRenaming(null);
@@ -36,7 +36,7 @@ export function AnglesBin() {
   };
   const remove = async (a: Angle) => {
     apply(await call<State>('angles.set', { angles: angles.filter((x) => x.id !== a.id).map((x) => ({ id: x.id })), label: 'Delete angle' }));
-    toast(`Deleted “${a.name}”. Shots keep their camera`);
+    toast(`Deleted “${a.name}”`);
   };
   const items = (a: Angle): MenuItem[] => [
     { header: true, label: a.name },
@@ -55,10 +55,10 @@ export function AnglesBin() {
       <header className="ang-head">
         <b>
           Angles
-          <Help text="Camera setups to reuse. Frame Studio's view and press + to keep it as an angle. Click an angle to go there; drag it onto a shot to give the shot that camera, or onto the empty track for a new shot. New angles also fill a free saved view in Studio (its view keys keep working)." />
+          <Help text="Camera setups to reuse. Drag one onto a shot." />
         </b>
         <span className="ang-gap" />
-        <button className="btn small primary" disabled={status !== 'open'} onClick={add} title="Keep Studio's camera as it is now as a new angle">
+        <button className="btn small primary" disabled={status !== 'open'} onClick={add} title="Save the current view as an angle">
           <Icon name="plus" size={12} /> From Studio’s view
         </button>
       </header>
@@ -84,7 +84,7 @@ export function AnglesBin() {
                 if (e.key === 'Enter') call('angles.view', { id: a.id });
               }}
               tabIndex={0}
-              title={`${a.name}${a.slot != null ? ` · saved view ${a.slot + 1}` : ''}\nClick to go there · drag onto a shot · double-click to rename · right-click for more`}
+              title={`${a.name}${a.slot != null ? ` · saved view ${a.slot + 1}` : ''}`}
             >
               <div className="ang-img">
                 {a.thumb ? <img src={a.thumb} alt="" draggable={false} /> : <Icon name="camera" size={16} />}
@@ -95,7 +95,7 @@ export function AnglesBin() {
           ))}
         </div>
       ) : (
-        <div className="ang-empty">Frame a view in Studio and press <b>+ From Studio’s view</b> to keep it as an angle.</div>
+        <div className="ang-empty">No angles yet</div>
       )}
       {importable > 0 && (
         <button className="btn small solid ang-import" onClick={() => call<number>('angles.import', {}).then((n) => n && toast(`${n} saved view${n > 1 ? 's' : ''} added as angles`))}>

@@ -26,13 +26,13 @@ export const canPackage = () => !!window.studioEx?.pkg;
 export async function exportScenePackage() {
   const pkg = window.studioEx?.pkg;
   if (!pkg) return;
-  if (!(await ask('Export the open scene as a package? Studio saves it first (as a new file), then the scene and the audio, poses and motion clips it uses go into one zip.', { ok: 'Save and export' }))) return;
+  if (!(await ask('Save and export the open scene as a package?', { ok: 'Save and export' }))) return;
   if ((await saveSceneFile()) === undefined) return;
   const info = await call<Collected>('package.collect');
   if (!info) return;
-  if (!info.scene) return toast('The scene has no saved file to pack. Save it in Studio and try again', 'error');
+  if (!info.scene) return toast('The scene has no saved file to pack', 'error');
   if (info.missing.length)
-    toast(`${info.missing.length} file${info.missing.length === 1 ? '' : 's'} the scene uses ${info.missing.length === 1 ? 'is' : 'are'} missing and can't be packed: ${info.missing.map((m) => fileName(m.path)).join(', ')}`, 'error');
+    toast(`${info.missing.length} file${info.missing.length === 1 ? '' : 's'} the scene uses ${info.missing.length === 1 ? 'is' : 'are'} missing: ${info.missing.map((m) => fileName(m.path)).join(', ')}`, 'error');
   try {
     const r = await pkg.exportScene({ scene: info.scene, files: info.files.map((f) => f.path) });
     if (r) saved(r, 'Scene package');
@@ -68,7 +68,7 @@ export async function importPackage(): Promise<string | null> {
   let replace = false;
   if (p.differ.length) {
     const list = p.differ.slice(0, 6).map(fileName).join(', ') + (p.differ.length > 6 ? `, and ${p.differ.length - 6} more` : '');
-    replace = await ask(`${p.differ.length} file${p.differ.length === 1 ? '' : 's'} in the ${p.kind === 'library' ? 'backup' : 'package'} already exist${p.differ.length === 1 ? 's' : ''} here but differ${p.differ.length === 1 ? 's' : ''}: ${list}. Replace them with the ${p.kind === 'library' ? 'backup' : 'package'}'s? Keep leaves yours as they are.`, { ok: 'Replace', danger: true, title: 'Files that differ' });
+    replace = await ask(`${p.differ.length} file${p.differ.length === 1 ? '' : 's'} in the ${p.kind === 'library' ? 'backup' : 'package'} already exist${p.differ.length === 1 ? 's' : ''} here but differ${p.differ.length === 1 ? 's' : ''}: ${list}. Replace them?`, { ok: 'Replace', danger: true, title: 'Files that differ' });
   }
   try {
     const r = await pkg.apply(p.token, replace);

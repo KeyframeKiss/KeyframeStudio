@@ -83,9 +83,9 @@ const LIMB_LABEL: Record<Limb, string> = { body: 'Body (hips)', armL: 'Left arm'
 const EXTRA_LABEL: Record<string, string> = { neck: 'Neck', handL: 'Left fingers', handR: 'Right fingers', hair: 'Hair', chest: 'Bust', skirt: 'Skirt' };
 type View = 'pose' | 'strength' | 'physics' | 'bones';
 const VIEWS: { id: View; label: string; hint: string }[] = [
-  { id: 'pose', label: 'Pose', hint: 'How each part is posed, copy a side, key the whole pose' },
-  { id: 'strength', label: 'Strength and joints', hint: 'Target strength, bend goals and joint correction (KKPE)' },
-  { id: 'physics', label: 'Physics', hint: 'Bust and buttocks, hair, skirt and accessories (KKPE)' },
+  { id: 'pose', label: 'Pose', hint: 'Pose each part' },
+  { id: 'strength', label: 'Strength and joints', hint: 'IK strength and joint correction (KKPE)' },
+  { id: 'physics', label: 'Physics', hint: 'Bust, hair, skirt and accessories (KKPE)' },
   { id: 'bones', label: 'Every bone', hint: 'Any bone by number (KKPE)' },
 ];
 
@@ -175,15 +175,15 @@ export function PosingPage({ id }: { id: number }) {
       {view === 'pose' && (
         <>
           <div className="pe-bar">
-            <button className="btn solid" onClick={() => setMode(null, 'fk')} title="Hold the pose on screen: every limb by its joints, from exactly where it is now (also how to take over a frame of an animation)">
+            <button className="btn solid" onClick={() => setMode(null, 'fk')} title="Hold every limb by its joints">
               Hold this pose
             </button>
-            <button className="btn solid" onClick={() => setMode(null, 'anim')} title="FK and IK off: the character's animation moves everything again">
+            <button className="btn solid" onClick={() => setMode(null, 'anim')} title="Turn FK and IK off">
               Let the animation play
             </button>
             <span className="pe-extras">
               Also by joints
-              <Help text="Parts that are only ever posed by their joints: on, they hold the pose you give them; off, the animation moves them." />
+              <Help text="Parts posed only by their joints." />
               {p.fkExtras
                 .filter((x) => x.part !== 'handL' && x.part !== 'handR' && x.part !== 'neck')
                 .map((x) => (
@@ -192,11 +192,12 @@ export function PosingPage({ id }: { id: number }) {
                   </button>
                 ))}
             </span>
-            <span className="spacer" />
-            <SwitchCard on={withFace} label="With the face" help="Key the whole pose also keys eyes, brows, mouth, blush, tears and where the neck looks." onChange={toggleFace} />
-            <button className="btn primary" onClick={() => keyWholePose([id], withFace).then(load)} title="Key the whole pose exactly as it is, at the playhead: place, every joint and target (tracks made where missing). One undo step.">
-              <Icon name="key" size={12} /> Key the whole pose
-            </button>
+            <span className="pe-keyall">
+              <SwitchCard on={withFace} label="With the face" help="Also key the face." onChange={toggleFace} />
+              <button className="btn primary" onClick={() => keyWholePose([id], withFace).then(load)} title="Key the whole pose at the playhead">
+                <Icon name="key" size={12} /> Key the whole pose
+              </button>
+            </span>
           </div>
           <PoseEditor id={id} limbs={p.limbs} fkExtras={p.fkExtras} setMode={setMode} setExtra={setExtra} onPosingChanged={load} />
         </>
@@ -209,7 +210,7 @@ export function PosingPage({ id }: { id: number }) {
           {view === 'strength' && (
           <Section
             title="Target strength"
-            help="How firmly each part follows its target while that limb is posed by a target (IK): 1 = exactly, lower = the animation or joints pull it away. Elbows and knees: how firmly they point toward their bend goal (the target beside the elbow or knee in Studio's view) — raise it when a knee caves in or an elbow flips. Keyable: + Track › KKPE."
+            help="How firmly each part follows its IK target."
           >
             <div className="posing-groups">
               {(['armL', 'armR', 'body', 'legL', 'legR'] as Limb[]).map((l) => {
@@ -266,7 +267,7 @@ export function PosingPage({ id }: { id: number }) {
           )}
 
           {view === 'strength' && p.joints && (
-            <Section title="Joint correction" help="KKPE fixes the mesh where joints bend far: the crotch when the thighs spread or lift, the ankles when feet point. Saved with the character.">
+            <Section title="Joint correction" help="KKPE's mesh fixes for sharply bent joints.">
               <div className="ed-options">
                 <SwitchCard on={p.joints.crotch} label="Crotch" onChange={(v) => call('posing.joints', { id, crotch: v }).then(load)} />
                 <SwitchCard on={p.joints.ankleL} label="Left ankle" onChange={(v) => call('posing.joints', { id, ankleL: v }).then(load)} />
@@ -274,7 +275,7 @@ export function PosingPage({ id }: { id: number }) {
                 <SwitchCard
                   on={p.joints.optimizeIK}
                   label="Steadier targets"
-                  help="KKPE's Optimize IK: a stiffer spine and less body pull, so hands and feet reach their targets without dragging the hips around. On by default."
+                  help="KKPE's Optimize IK."
                   onChange={(v) => call('posing.joints', { id, optimizeIK: v }).then(load)}
                 />
               </div>
@@ -301,14 +302,12 @@ function KkpeMissing({ state, id, reload }: { state: Posing['kkpe']; id: number;
             Turn it on
           </button>
         }
-      >
-        Its Disable button was pressed. Target strength, joint correction, copying a side and physics need it on.
-      </EmptyState>
+      />
     );
-  if (state === 'notAttached') return <EmptyState title="KKPE hasn't picked this character up yet">Select the character once in Studio, then come back.</EmptyState>;
+  if (state === 'notAttached') return <EmptyState title="KKPE hasn't picked this character up yet">Select the character once in Studio.</EmptyState>;
   return (
     <EmptyState title="Advanced posing needs KKPE">
-      Target strength, bend goals, joint correction, copying a side, physics and every bone by number come from KKPE (KK Pose Editor). Install it, then restart CharaStudio.
+      Install KK Pose Editor, then restart CharaStudio.
     </EmptyState>
   );
 }
@@ -395,12 +394,12 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
   return (
     <div className="phys">
       <nav className="phys-list" aria-label="What moves">
-        <input className="input search" aria-label="Find a part" placeholder={`Find a part (${p.bust.length + p.dyn.length + colliders.length}: body, hair, skirt, colliders…)`} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input search" aria-label="Find a part" placeholder={`Find a part (${p.bust.length + p.dyn.length + colliders.length})`} value={q} onChange={(e) => setQ(e.target.value)} />
         {busts.length > 0 && (
           <div>
             <div className="body-subhead">
               Body <small>{busts.length}</small>
-              <Help text="How soft the bust and buttocks are: gravity pulls them, force pushes them. Saved with the character." />
+              <Help text="Bust and buttocks physics." />
             </div>
             {busts.map((r) => (
               <div key={r.id} className={`posing-dyn-item ${pickedKey === `bust:${r.id}` ? 'on' : ''}`}>
@@ -439,7 +438,7 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
           <div>
             <div className="body-subhead">
               Colliders <small>{cols.length}</small>
-              <Help text="What hair, skirt and the bust bump into: invisible round or long shapes on the body. Make one bigger so hair rests on the shoulder instead of sinking in, or move it so a skirt clears the thigh. Saved with the scene." />
+              <Help text="Shapes on the body that hair and cloth bump into." />
             </div>
             {colGroups.map((g) => {
               const open = !!words || openCol.has(g.r) || (curCol != null && colRegion(curCol) === g.r);
@@ -485,7 +484,7 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
             <header>
               <b>{b.label}</b>
               <span className="spacer" />
-              <button className="btn small solid" disabled={!b.edited} title="Back to the game's values" onClick={() => bust(b.id, { reset: true })}>
+              <button className="btn small solid" disabled={!b.edited} onClick={() => bust(b.id, { reset: true })}>
                 Reset
               </button>
             </header>
@@ -569,7 +568,7 @@ function PhysicsSection({ id, p, setP, send, reload }: { id: number; p: Posing; 
             </details>
           </div>
         )}
-        {!b && !cur && !curCol && <EmptyState title="Pick a part">Choose something from the list to change how it moves.</EmptyState>}
+        {!b && !cur && !curCol && <EmptyState title="Pick a part" />}
       </div>
     </div>
   );
@@ -642,7 +641,7 @@ function BonesSection({ id }: { id: number }) {
   return (
     <Section
       title="Every bone"
-      help="Any bone of the character by number — fingers, spine pieces, hair roots, accessories' bones — as an offset on top of the pose (KKPE's bone editor). Saved with the character. A bone posed by FK takes its turn from its FK joint: turn it with the rings in Studio's view."
+      help="Offset any bone by number (KKPE)."
     >
       <div className="body-bar">
         <input className="input search" placeholder={bones ? `Find a bone (${bones.length})…` : 'Loading bones…'} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -670,12 +669,12 @@ function BonesSection({ id }: { id: number }) {
               {b.edited && <span className="body-dot" />}
             </button>
           ))}
-          {inRegion.length > LIMIT && <div className="pn-note">{inRegion.length - LIMIT} more — pick a region or narrow the search.</div>}
+          {inRegion.length > LIMIT && <div className="pn-note">{inRegion.length - LIMIT} more</div>}
           {bones && !inRegion.length && <div className="pn-note">No bone matches.</div>}
         </div>
         <div className="posing-bone-edit">
           {!sel || !vals ? (
-            <EmptyState title="Pick a bone">Its position, turn and size, as offsets on the pose.</EmptyState>
+            <EmptyState title="Pick a bone" />
           ) : (
             <>
               <div className="posing-bone-title">
@@ -684,7 +683,7 @@ function BonesSection({ id }: { id: number }) {
               </div>
               <div className="body-edit">
                 <Vec label="Move" v={vals.pos} step={0.001} onChange={(v) => set('pos', v)} />
-                {selRow?.fk ? <div className="pn-note">Turned by its FK joint — use the rings in Studio's view.</div> : <Vec label="Turn" v={vals.rot} step={0.5} onChange={(v) => set('rot', v)} />}
+                {selRow?.fk ? <div className="pn-note">Turned by its FK joint</div> : <Vec label="Turn" v={vals.rot} step={0.5} onChange={(v) => set('rot', v)} />}
                 <Vec label="Size" v={vals.scale} step={0.01} onChange={(v) => set('scale', v)} />
                 <div className="body-edit-last">
                   {/_[LR]$/.test(sel) && <SwitchCard on={mirror} label="Both sides" onChange={setMirror} />}
@@ -719,13 +718,13 @@ function KeyBtn({ id, track, label }: { id: number; track: PosingTrack | null; l
     try {
       await bridge.request('timeline.addTrack', { ...track, oci: id, keyAt: liveTime() });
       await refreshTimeline();
-      toast(`Keyed at the playhead: ${label}`, 'done');
+      toast(`Keyed ${label}`, 'done');
     } catch (e) {
       toast((e as Error).message, 'error');
     }
   };
   return (
-    <button className="btn icon posing-key" title={`Key ${label} at the playhead (adds its Timeline track the first time)`} onClick={key}>
+    <button className="btn icon posing-key" title={`Key ${label}`} onClick={key}>
       <Icon name="key" size={12} />
     </button>
   );
@@ -784,7 +783,7 @@ function ColliderEditor({ id, cur, set, reset }: { id: number; cur: ColliderRow;
       />
       <div className="fx-row">
         <label>
-          Holds things <Help text="Outside: hair and cloth are pushed out of it (the usual). Inside: they are kept within it." />
+          Holds things
         </label>
         <div className="seg">
           {['Outside', 'Inside'].map((w, i) => (
@@ -807,7 +806,7 @@ function ColliderEditor({ id, cur, set, reset }: { id: number; cur: ColliderRow;
         </div>
         <div className="fx-row">
           <label>
-            Runs along <Help text="Which way a long collider stretches, measured on the part of the body it sits on." />
+            Runs along <Help text="The axis a long collider stretches along." />
           </label>
           <div className="seg">
             {['X', 'Y', 'Z'].map((w, i) => (

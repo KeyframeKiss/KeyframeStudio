@@ -11,10 +11,10 @@ import { ANGLE_DRAG, CamKeyList, keyCamera, reloadCam, useCam } from '../CameraP
 import { canRender, deleteShot, duplicate, fromAngle, lookThrough, patchShot, playShot, setTrans, splitAtPlayhead, STATUSES, TRANSITIONS, transProblem, useCurrentView, workOn } from './actions';
 
 const MODES: { id: ShotCamMode; label: string; hint: string }[] = [
-  { id: 'still', label: 'Still', hint: 'Its own camera: Studio’s view or an angle. With Play the edit on, the monitor and renders switch to it as the shot starts. (Camera keys in the shot win over it.)' },
-  { id: 'keys', label: 'Keys', hint: 'The camera moves inside the shot by its camera keys (key it, or add a camera move across the shot).' },
-  { id: 'pov', label: 'First person', hint: 'Through a character’s eyes, turning with the head. With Play the edit on, the monitor and renders look through them for this shot.' },
-  { id: 'follow', label: 'Follow', hint: 'Starts from the shot’s camera and keeps a body part in view as it moves.' },
+  { id: 'still', label: 'Still', hint: 'Its own fixed camera' },
+  { id: 'keys', label: 'Keys', hint: 'Moves by camera keys' },
+  { id: 'pov', label: 'First person', hint: 'Through a character’s eyes' },
+  { id: 'follow', label: 'Follow', hint: 'Keeps a body part in view' },
 ];
 const BONES = ['head', 'eyes', 'chest', 'hips', 'handL', 'handR', 'feet'];
 
@@ -53,7 +53,7 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
     if (m === mode) return;
     // first person / follow are about a character: the picked one, else the one picked in Studio, else the first
     const who = m === 'pov' || m === 'follow' ? (shot.who != null && nodes[shot.who] ? shot.who : (selection.find((id) => nodes[id]?.type === 'Char') ?? charas[0]?.id)) : shot.who;
-    if ((m === 'pov' || m === 'follow') && who == null) return toast('Add a character to the scene first', 'error');
+    if ((m === 'pov' || m === 'follow') && who == null) return toast('No character in the scene', 'error');
     if (!(await patchShot(shot.id, { camMode: m, who, bone: m === 'follow' ? shot.bone ?? 'head' : shot.bone }, `Shot camera: ${MODES.find((x) => x.id === m)!.label.toLowerCase()}`))) return;
     if (m === 'pov' || m === 'follow') await call('shots.view', { id: shot.id }); // see it now
     if (m === 'keys' && shot.cam && inKeys.length === 0 && st?.timeline) {
@@ -61,7 +61,7 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
       await seekNow(shot.start);
       await call('shots.view', { id: shot.id });
       await keyCamera(true, shot.start);
-      toast('Camera keyed at the shot’s start. Move on, frame, and Key camera again');
+      toast('Camera keyed at the shot’s start');
     }
   };
 
@@ -97,11 +97,11 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
         }}
       >
         <button className="sq-insp-img" onClick={() => lookThrough(shot.id)} title={mode === 'keys' ? 'Go to the shot’s start' : 'Look through this shot’s camera'}>
-          {shot.thumb && (mode === 'still' || mode === 'keys') ? <img src={shot.thumb} alt="" draggable={false} /> : <span>{MODES.find((x) => x.id === mode)!.label === 'Still' ? 'No camera yet — drop an angle here' : MODES.find((x) => x.id === mode)!.label}</span>}
+          {shot.thumb && (mode === 'still' || mode === 'keys') ? <img src={shot.thumb} alt="" draggable={false} /> : <span>{MODES.find((x) => x.id === mode)!.label === 'Still' ? 'Drop an angle here' : MODES.find((x) => x.id === mode)!.label}</span>}
           <i>{index + 1}</i>
         </button>
         <div className="sq-insp-pic-actions">
-          <button className="btn small primary" onClick={() => useCurrentView(shot.id)} title="The shot takes Studio's camera as it is now">
+          <button className="btn small primary" onClick={() => useCurrentView(shot.id)} title="Use Studio's camera as it is now">
             Use current view
           </button>
           <button className="btn small solid" onClick={() => lookThrough(shot.id)} disabled={mode === 'still' && !shot.cam}>
@@ -111,7 +111,7 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
             className="btn small solid"
             disabled={mode !== 'still' || !shot.cam}
             onClick={() => call<number>('shots.thumbs', { ids: [shot.id] })}
-            title="Take its picture again (after changing the scene)"
+            title="Retake its picture"
           >
             New picture
           </button>
@@ -140,7 +140,7 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
         <div className="sq-insp-row sq-times">
           <label>
             <span>Start</span>
-            <DragNumber value={shot.start} step={1 / fps} digits={2} unit=" s" min={0} max={duration} onCommit={(v) => setTime('start', v)} title="Drag or type. The cut with the shot before moves too when they touch." />
+            <DragNumber value={shot.start} step={1 / fps} digits={2} unit=" s" min={0} max={duration} onCommit={(v) => setTime('start', v)} />
           </label>
           <label>
             <span>End</span>
@@ -152,15 +152,15 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
           </label>
           <label>
             <span>Move to</span>
-            <DragNumber value={shot.start} step={1 / fps} digits={2} unit=" s" min={0} max={duration} onCommit={moveTo} title="Move the whole shot, keeping its length" />
+            <DragNumber value={shot.start} step={1 / fps} digits={2} unit=" s" min={0} max={duration} onCommit={moveTo} title="Move the whole shot" />
           </label>
           <div className="sq-play">
             {playing ? (
-              <button className="btn small solid" onClick={togglePlay} title="Stop playing (the playhead stays where it is)">
+              <button className="btn small solid" onClick={togglePlay} title="Stop">
                 <Icon name="stop" size={12} /> Stop
               </button>
             ) : (
-              <button className="btn small solid" onClick={() => playShot(shot.id, loop)} title={loop ? 'Play the shot over and over' : "Play from the shot's start"}>
+              <button className="btn small solid" onClick={() => playShot(shot.id, loop)} title={loop ? 'Loop the shot' : "Play from the shot's start"}>
                 <Icon name="play" size={12} /> Play
               </button>
             )}
@@ -168,7 +168,7 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
               className={`btn small solid ${loop ? 'on' : ''}`}
               aria-pressed={loop}
               onClick={() => (loop ? useStore.setState({ loopShot: false }) : playShot(shot.id, true))}
-              title={loop ? 'Looping this shot — click to play on past its end' : 'Play this shot over and over'}
+              title={loop ? 'Stop looping' : 'Loop this shot'}
             >
               <Icon name="redo" size={12} /> Loop
             </button>
@@ -178,7 +178,7 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
         <div className="sq-insp-row sq-trans-row">
           <span className="sq-trans-label">
             Into this shot
-            <Help text="How the edit gets into this shot from the one before. Cut: at once. Glide: the camera travels between the two shots' cameras. Dips: fade to a colour and back. Dissolve: the shot before fades into this one. Centred on the cut; plays with Play the edit: in Studio, on the monitor and in renders." />
+            <Help text="How the shot before leads into this one." />
           </span>
           <div className="seg" role="radiogroup" aria-label="Transition into this shot">
             {TRANSITIONS.map((t) => (
@@ -191,13 +191,13 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
             <>
               <label className="sq-trans-len">
                 <span>Length</span>
-                <DragNumber value={shot.trans.dur} step={1 / fps} digits={2} unit=" s" min={0.05} max={5} onCommit={(v) => setTrans(shot.id, { dur: v })} title="How long the transition takes, centred on the cut" />
+                <DragNumber value={shot.trans.dur} step={1 / fps} digits={2} unit=" s" min={0.05} max={5} onCommit={(v) => setTrans(shot.id, { dur: v })} title="Transition length" />
               </label>
               <div className="seg">
                 <button className={shot.trans.ease !== 'linear' ? 'on' : ''} onClick={() => setTrans(shot.id, { ease: 'smooth' })} title="Ease in and out">
                   Smooth
                 </button>
-                <button className={shot.trans.ease === 'linear' ? 'on' : ''} onClick={() => setTrans(shot.id, { ease: 'linear' })} title="An even pace">
+                <button className={shot.trans.ease === 'linear' ? 'on' : ''} onClick={() => setTrans(shot.id, { ease: 'linear' })} title="Even pace">
                   Linear
                 </button>
               </div>
@@ -210,7 +210,7 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
           <div className="sq-insp-block">
             <div className="sq-insp-h">
               Camera
-              <Help text="How this shot's camera works. Still: its own camera (Studio's view or an angle). Keys: it moves by camera keys. First person: through a character's eyes. Follow: keeps a body part in view. Play the edit switches to it as the shot starts." />
+              <Help text="How this shot's camera works." />
             </div>
             <div className="seg sq-mode" role="radiogroup" aria-label="Camera type">
               {MODES.map((m) => (
@@ -243,13 +243,12 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
                     </div>
                   </div>
                 )}
-                <div className="sq-tip">{mode === 'pov' ? 'With Play the edit on, the monitor and renders look through the character’s eyes for this shot, and back out at the next cut.' : 'It starts from the shot’s camera (Use current view sets it) and keeps the body part in view while you orbit.'}</div>
               </>
             ) : mode === 'still' ? (
               <>
                 {keyed && (
                   <div className="sq-keyed">
-                    This shot has camera keys, so it plays them — its still camera is only used where the camera isn’t keyed. Delete the keys in this shot (or set it to Keys) to make that clear.
+                    Camera keys in this shot override its still camera.
                   </div>
                 )}
                 <div className="sq-field">
@@ -261,28 +260,28 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
                   {angles.length ? (
                     <div className="sq-angles">
                       {angles.map((a) => (
-                        <button key={a.id} className={`sq-angle ${shot.angle === a.id ? 'on' : ''}`} onClick={() => fromAngle(shot.id, a.id)} title={`Use the angle “${a.name}”`}>
+                        <button key={a.id} className={`sq-angle ${shot.angle === a.id ? 'on' : ''}`} onClick={() => fromAngle(shot.id, a.id)}>
                           {a.thumb ? <img src={a.thumb} alt="" draggable={false} /> : null}
                           <span>{a.name}</span>
                         </button>
                       ))}
                     </div>
                   ) : (
-                    <div className="sq-tip">Keep framings as angles (Angles, on the right) to reuse them across shots.</div>
+                    <div className="sq-tip">No saved angles</div>
                   )}
                 </div>
               </>
             ) : (
               <>
                 <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-                  <button className="btn small primary" style={{ flex: 1 }} onClick={() => keyCamera(false)} title="Key Studio's camera at the playhead">
+                  <button className="btn small primary" style={{ flex: 1 }} onClick={() => keyCamera(false)}>
                     Key camera at playhead
                   </button>
-                  <button className="btn small solid" onClick={() => keyCamera(true)} title="Key it and make it jump there">
+                  <button className="btn small solid" onClick={() => keyCamera(true)} title="Key with a hard cut">
                     ✂ Cut
                   </button>
                 </div>
-                <CamKeyList keys={inKeys} fps={fps} empty="No camera keys in this shot yet." />
+                <CamKeyList keys={inKeys} fps={fps} empty="No camera keys" />
                 <details className="sq-moves">
                   <summary>Camera move across the shot</summary>
                   <CameraMoves start={shot.start} length={len} onDone={reloadCam} bare />
@@ -294,7 +293,7 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
           <div className="sq-insp-block">
             <div className="sq-insp-h">
               Frame
-              <Help text="The picture shape shown in Studio's window while this shot is on screen (when Studio's view shows the edit, or when you look through it). Off: no frame." />
+              <Help text="Picture shape for this shot." />
             </div>
             <div className="ct-chips sq-frames">
               {ASPECTS.filter((a) => typeof a.v === 'number').map((a) => {
@@ -309,12 +308,12 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
             <div className="sq-insp-h" style={{ marginTop: 10 }}>
               Notes
             </div>
-            <textarea className="input sq-notes" value={notes} placeholder="What happens, the mood, dialogue, what to fix…" rows={4} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== shot.notes && patchShot(shot.id, { notes }, 'Shot notes')} />
+            <textarea className="input sq-notes" value={notes} placeholder="Notes…" rows={4} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== shot.notes && patchShot(shot.id, { notes }, 'Shot notes')} />
           </div>
         </div>
 
         <div className="sq-insp-foot">
-          <button className="btn small primary" onClick={() => workOn(shot.id)} title="Animate › Timeline, framed on this shot">
+          <button className="btn small primary" onClick={() => workOn(shot.id)} title="Open in the timeline">
             Work on this shot
           </button>
           {canRender() && (
@@ -323,13 +322,13 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
             </button>
           )}
           <span className="sq-foot-gap" />
-          <button className="btn small solid" onClick={() => splitAtPlayhead(shot.id)} title="Split into two at the playhead (S)">
+          <button className="btn small solid" onClick={() => splitAtPlayhead(shot.id)} title="Split at the playhead (S)">
             Split at playhead
           </button>
-          <button className="btn small solid" onClick={() => duplicate(shot.id)} title="A copy right after it (D)">
+          <button className="btn small solid" onClick={() => duplicate(shot.id)} title="Duplicate (D)">
             Duplicate
           </button>
-          <button className="btn small solid danger" onClick={() => deleteShot(shot.id)} title="Delete (Del) — Ctrl+Z brings it back">
+          <button className="btn small solid danger" onClick={() => deleteShot(shot.id)} title="Delete (Del)">
             Delete
           </button>
         </div>

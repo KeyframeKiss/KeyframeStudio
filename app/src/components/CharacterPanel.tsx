@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DragNumber, RangeNumber, digitsFor } from './DragNumber';
 import { pressable } from '../lib/pressable';
 import { bridge } from '../bridge/client';
@@ -127,7 +127,6 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
       <div className="panel-body">
         <div className="empty">
           <strong>No character selected</strong>
-          Select a character in the Scene list or in Studio. With several characters selected, changes apply to all of them.
         </div>
       </div>
     );
@@ -171,7 +170,7 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
         onToggle={() => tog('face')}
         title="Expression"
         extra={
-          <button className="btn small solid" title="Every face part and shape: Character › Face shape" onClick={() => showTab('pose', 'face')}>
+          <button className="btn small solid" onClick={() => showTab('pose', 'face')}>
             Face shape ›
           </button>
         }
@@ -224,35 +223,36 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
           <Seg value={state.shoesType} options={['Indoor', 'Outdoor']} onChange={(v) => apply({ shoesType: v })} />
           <label>Nipples</label>
           <Slider value={f.nipples} min={0} max={1} step={0.01} onChange={(v) => apply({ nipples: v }, (s) => ({ ...s, face: { ...s.face, nipples: v } }))} />
-        </div>
-        <div style={{ marginTop: 8, display: 'grid', gap: 4 }}>
           {state.clothes
             .filter((c) => c.present)
             .map((c) => (
-              <div key={c.slot} style={{ display: 'grid', gridTemplateColumns: '1fr auto', alignItems: 'center', gap: 6 }}>
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${c.label}: ${c.name}`}>
-                  <span style={{ color: 'var(--text-3)' }}>{c.label}</span> {displayName(c)}
-                </span>
-                <Seg
-                  value={c.state}
-                  options={CLOTH_STATES}
-                  small
-                  onChange={(v) => apply({ clothes: { slot: c.slot, state: v } }, (s) => ({ ...s, clothes: s.clothes.map((x) => (x.slot === c.slot ? { ...x, state: v } : x)) }))}
-                />
-              </div>
+              <Fragment key={c.slot}>
+                <label className="cloth-label" title={c.label}>
+                  {c.label}
+                </label>
+                <div className="cloth-value">
+                  <span title={`${c.label}: ${c.name}`}>{displayName(c)}</span>
+                  <Seg
+                    value={c.state}
+                    options={CLOTH_STATES}
+                    small
+                    onChange={(v) => apply({ clothes: { slot: c.slot, state: v } }, (s) => ({ ...s, clothes: s.clothes.map((x) => (x.slot === c.slot ? { ...x, state: v } : x)) }))}
+                  />
+                </div>
+              </Fragment>
             ))}
         </div>
       </CollapsibleSection>
       )}
 
       {has('outfit') && (
-      <CollapsibleSection open={!!open.display} onToggle={() => tog('display')} title="Skin and display">
+      <CollapsibleSection open={!!open.display} onToggle={() => tog('display')} title="Skin & display">
         <div className="kv">
           <label>Skin gloss</label>
           <Slider value={f.skinGloss} min={0} max={1} step={0.01} onChange={(v) => apply({ skinGloss: v }, (s) => ({ ...s, face: { ...s.face, skinGloss: v } }))} />
-          <label title="Drawn behind the bangs, or over them so they always show">Eyebrows</label>
+          <label title="Over or behind the bangs">Eyebrows</label>
           <Seg value={f.eyebrowsOverHair} options={OVER_HAIR} small onChange={(v) => apply({ eyebrowsOverHair: v }, (s) => ({ ...s, face: { ...s.face, eyebrowsOverHair: v } }))} />
-          <label title="Drawn behind the bangs, or over them so they always show">Eyes</label>
+          <label title="Over or behind the bangs">Eyes</label>
           <Seg value={f.eyesOverHair} options={OVER_HAIR} small onChange={(v) => apply({ eyesOverHair: v }, (s) => ({ ...s, face: { ...s.face, eyesOverHair: v } }))} />
           {state.body && (
             <>
@@ -265,7 +265,7 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
               </div>
               {state.sex === 0 && (
                 <>
-                  <label title="The whole body in one flat colour, as a stand-in figure">One colour</label>
+                  <label title="The whole body in one flat colour">One colour</label>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <Toggle label="On" on={state.body.simple} onChange={(v) => apply({ simple: v }, (s) => ({ ...s, body: s.body && { ...s.body, simple: v } }))} />
                     <span style={{ flex: 1, minWidth: 0 }}>
@@ -283,7 +283,7 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
       {has('abmx') && state.abmx && (
         <div className="cp-link-row">
           <span>Body sliders</span>
-          <button className="btn small solid" title="Size, length and shape of each body part (ABMX): Character › Body" onClick={() => showTab('pose', 'body')}>
+          <button className="btn small solid" onClick={() => showTab('pose', 'body')}>
             Body ›
           </button>
         </div>

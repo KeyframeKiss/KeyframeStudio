@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EditorHead, Group, NumRow, SwitchCard } from './EditorBits';
+import { EditorHead, EditorTitle, Group, NumRow, SwitchCard, useRepeatsHead } from './EditorBits';
 import { bridge } from '../bridge/client';
 import { addSceneLight, call, displayName, selectedCharacters, setNodeVisible, studioSelect, toast, useStore } from '../state/store';
 import { ask } from './Dialogs';
@@ -189,12 +189,12 @@ export function LightingPage() {
     (kind === 'proj' && (projs.items == null || projs.items.some((p) => p.id === pid)));
   const cur = exists ? pick : 'studio:chara';
 
-  const row = (p: { id: string; name: string; sum: string; on: boolean; swatch?: number[]; child?: boolean; toggle?: (v: boolean) => void; title?: string }) => (
+  const row = (p: { id: string; name: string; sum?: string; on: boolean; swatch?: number[]; child?: boolean; toggle?: (v: boolean) => void; title?: string }) => (
     <div key={p.id} className={`pic-item ${cur === p.id ? 'on' : ''} ${p.on ? 'active' : ''} ${p.child ? 'lt-child' : ''}`}>
       <button className="pic-item-btn" aria-pressed={cur === p.id} onClick={() => setPick(p.id)} title={p.title}>
         <span className={`pic-dot ${p.on ? 'on' : ''}`} />
         <span className="pic-item-name">{p.name}</span>
-        <small className="pic-item-sum">{p.sum}</small>
+        {p.sum && <small className="pic-item-sum">{p.sum}</small>}
       </button>
       {p.swatch && <span className="pj-swatch" style={{ background: rgb(p.swatch) }} />}
       {p.toggle && <Switch on={p.on} onChange={p.toggle} label={p.name} />}
@@ -219,24 +219,25 @@ export function LightingPage() {
 
   return (
     <Page max={1400}>
-      <div className="look-page-bar">
-        <span style={{ flex: 1 }} />
-        {mapOnly.length > 0 && (
-          <button
-            className="btn solid"
-            title="Studio adds lights that light the map only. These will light the characters too (one undo step)"
-            onClick={() => call<CharaLit[]>('light.lightsChara', { ids: mapOnly, on: true }).then((r) => r && setLit(r))}
-          >
-            Let {mapOnly.length === 1 ? 'this light' : `all ${mapOnly.length} lights`} light characters
-          </button>
-        )}
-        {rigs.some((r) => r.enabled) && (
-          <button className={`btn solid ${comparing ? 'on' : ''}`} onPointerDown={() => compare(true)} onPointerUp={() => compare(false)} onPointerLeave={() => comparing && compare(false)}>
-            Hold to compare without rigs
-          </button>
-        )}
-        <Help text="Everything here shows in Studio right away, is undoable (Ctrl+Z) and is saved with the scene. Pick an entry to edit it; selecting a light, rig or projector in Studio picks it here too." />
-      </div>
+      {(mapOnly.length > 0 || rigs.some((r) => r.enabled)) && (
+        <div className="look-page-bar">
+          <span style={{ flex: 1 }} />
+          {mapOnly.length > 0 && (
+            <button
+              className="btn solid"
+              title="Make map-only lights light characters too"
+              onClick={() => call<CharaLit[]>('light.lightsChara', { ids: mapOnly, on: true }).then((r) => r && setLit(r))}
+            >
+              Let {mapOnly.length === 1 ? 'this light' : `all ${mapOnly.length} lights`} light characters
+            </button>
+          )}
+          {rigs.some((r) => r.enabled) && (
+            <button className={`btn solid ${comparing ? 'on' : ''}`} onPointerDown={() => compare(true)} onPointerUp={() => compare(false)} onPointerLeave={() => comparing && compare(false)}>
+              Hold to compare without rigs
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="pic2">
         <nav className="pic-list" aria-label="Lighting">
@@ -254,7 +255,7 @@ export function LightingPage() {
                 sum: ours ? `Keyframe Studio${Number(cl.base ?? 1) < 1 ? `, built-in light ${n2(Number(cl.base))}` : ''}` : 'Drawn by the shaders',
                 on: ours,
                 toggle: setCharaOn,
-                title: 'Lights on characters: scene lights drawn onto characters by Keyframe Studio (any shader) or by the shaders',
+                title: 'How scene lights reach characters',
               })}
             </section>
           )}
@@ -280,15 +281,15 @@ export function LightingPage() {
           </section>
           <section>
             <h3 className="pic-list-group">Add</h3>
-            {row({ id: 'lights', name: 'A light', sum: 'Spot, point or sun, from where you look', on: false })}
-            {row({ id: 'rigs', name: 'Lighting rigs', sum: 'Ready-made setups around a character', on: false })}
-            {row({ id: 'projectors', name: 'Projector', sum: 'Window light, blinds, leaf shadows, shapes', on: false })}
+            {row({ id: 'lights', name: 'A light', on: false })}
+            {row({ id: 'rigs', name: 'Lighting rigs', on: false })}
+            {row({ id: 'projectors', name: 'Projector', on: false })}
           </section>
         </nav>
 
         <section className="pic-editor" aria-label="Settings">
           {cur === 'studio:chara' && (
-            <Editor title="Character light" help="Studio's built-in light for characters. It follows the camera; turn it with Pitch and Yaw.">
+            <Editor title="Character light" help="Studio's built-in light for characters.">
               <LookPanel key="sc" cards={['charaLight']} />
             </Editor>
           )}
@@ -300,7 +301,7 @@ export function LightingPage() {
           {cur === 'chara' && cl && (
             <Editor
               title="Lights on characters"
-              help="Studio's character shaders show only its character light: lights added to the scene never reach them. Keyframe Studio draws those lights onto characters itself — any shader, soft or with a toon edge — or the shaders do, if they take extra lights (Az Standard)."
+              help="How scene lights show on characters."
             >
               <CharaLightsCard v={cl} onSet={(values) => call<{ effects: Record<string, Record<string, Value>> }>('fx.set', { effect: 'charaLight', values }).then((r) => r?.effects?.charaLight && setCl(r.effects.charaLight))} />
             </Editor>
@@ -322,28 +323,28 @@ export function LightingPage() {
           {kind === 'rig' && cur === pick && (
             <Editor
               title={rigs.find((r) => r.folder === pid)?.name ?? 'Rig'}
-              help="Lights placed around the character. Drag them from above or by height, or set the numbers; they move in Studio as you go. Add spot, point or sun lights, and save it all as a rig for other scenes."
+              help="Lights placed around the character."
             >
               <RigMaker key={pid} target={target} folder={pid} light={sub} aim={aim} onPickLight={(id) => setPick(id == null ? `rig:${pid}` : `rig:${pid}:${id}`)} onRemoved={() => (setPick('rigs'), changed())} />
             </Editor>
           )}
           {kind === 'proj' && cur === pick && (
-            <Editor title="Projector" help="A shape of light or shadow cast onto characters and the set. It's a folder in the scene: move and turn it with Studio's handles, animate it like any object.">
+            <Editor title="Projector" help="A shape of light or shadow cast onto the scene.">
               <ProjectorEditor key={pid} id={pid} onRemoved={() => setPick('projectors')} />
             </Editor>
           )}
           {cur === 'lights' && (
-            <Editor title="Add a light" help="One of Studio's own lights, placed from Studio's view: frame the shot as you want it lit, then add. Move and turn it with Studio's handles afterwards; Ctrl+Z takes it back.">
+            <Editor title="Add a light" help="A Studio light, placed from the current view.">
               <AddLight onAdded={(id) => id != null && setPick(`light:${id}`)} />
             </Editor>
           )}
           {cur === 'rigs' && (
-            <Editor title="Lighting rigs" help="Ready-made light setups placed around the character in one click. The picture shows each light from above and from the side, in its colour; spot lights show their beam.">
+            <Editor title="Lighting rigs" help="Ready-made light setups around the character.">
               <RigGallery onApplied={(folder, light) => (changed(), folder != null && setPick(light != null ? `rig:${folder}:${light}` : `rig:${folder}`))} />
             </Editor>
           )}
           {cur === 'projectors' && (
-            <Editor title="Add a projector" help="Shapes of light or shadow cast onto characters and the set — window light, blinds, leaf shadows, a heart spot. Saved with the scene.">
+            <Editor title="Add a projector" help="Shapes of light or shadow cast onto the scene.">
               <ProjectorAdd onAdded={(id) => (projs.load(), setPick(`proj:${id}`))} />
             </Editor>
           )}
@@ -357,7 +358,9 @@ function Editor({ title, help, children }: { title: string; help: string; childr
   return (
     <>
       <EditorHead title={title} help={help} />
-      <div className="pic-editor-cards">{children}</div>
+      <EditorTitle.Provider value={title}>
+        <div className="pic-editor-cards">{children}</div>
+      </EditorTitle.Provider>
     </>
   );
 }
@@ -377,6 +380,7 @@ function LightEditor(props: {
   const { id } = props;
   const revision = useStore((s) => s.revision);
   const node = useStore((s) => s.nodes[id]);
+  const repeats = useRepeatsHead(node ? displayName(node) : '');
   const [st, setSt] = useState<LightState | null>(null);
   const lastEdit = useRef(-1e9);
   useEffect(() => {
@@ -403,7 +407,7 @@ function LightEditor(props: {
   };
   const remove = async () => {
     const name = displayName(node);
-    if (!(await ask(`Remove “${name}” from the scene? This can't be undone, like deleting in Studio.`))) return;
+    if (!(await ask(`Remove “${name}”? This can't be undone.`))) return;
     if (await call('light.remove', { id })) {
       toast(`Removed ${name}`);
       props.onRemoved();
@@ -415,10 +419,10 @@ function LightEditor(props: {
     <div className={`look-card fx-card atm-card pj-card ${node.visible ? '' : 'off'}`}>
       <div className="look-card-head">
         <div>
-          <b>{displayName(node)}</b>
+          {!repeats && <b>{displayName(node)}</b>}
           <small>{st ? lightKind(st.kind) : ''}</small>
         </div>
-        <button className="btn icon" title="Select it in Studio to move or turn it with the handles" onClick={() => studioSelect([id])}>
+        <button className="btn icon" title="Select in Studio" onClick={() => studioSelect([id])}>
           <Icon name="target" size={13} />
         </button>
         <Switch on={node.visible} onChange={(v) => setNodeVisible(id, v)} label="Light on" />
@@ -441,7 +445,6 @@ function LightEditor(props: {
             <SwitchCard
               on={st.shadow}
               label="Casts shadows"
-              help="On the set; characters lit by Keyframe Studio under Lights on characters don't take shadows from it"
               onChange={(shadow) => send({ shadow })}
             />
           </Group>
@@ -451,14 +454,13 @@ function LightEditor(props: {
             <SwitchCard
               on={props.lit.lightsChara}
               label="Lights characters"
-              help="Studio makes the lights you add light the map, never a character. On: it lights characters too, like any 3D program, drawn as set under Lights on characters."
               onChange={(on) => call<CharaLit[]>('light.lightsChara', { ids: [id], on }).then((r) => r && props.onLit(r))}
             />
             {props.lit.flare !== undefined && (
               <SwitchCard
                 on={props.lit.flare}
                 label="Its own lens flare"
-                help="When Flares on lights is on (Look › Picture › Lens). Off leaves this light out."
+                help="Needs Flares on lights (Look › Picture › Lens)."
                 onChange={(flare) => call<CharaLit[]>('light.fx', { ids: [id], flare }).then((r) => r && props.onLit(r))}
               />
             )}
@@ -466,7 +468,7 @@ function LightEditor(props: {
               <SwitchCard
                 on={props.lit.beam}
                 label="A beam in the haze"
-                help="When Light beams is on (Look › Atmosphere; point lights need its Point lights setting above 0). Off leaves this light out."
+                help="Needs Light beams (Look › Atmosphere)."
                 onChange={(beam) => call<CharaLit[]>('light.fx', { ids: [id], beam }).then((r) => r && props.onLit(r))}
               />
             )}
@@ -499,11 +501,11 @@ const CL_PARAMS: Param[] = [
     min: 0,
     max: 1,
     step: 0.01,
-    help: "Anime shaders always draw characters fully lit, whatever the lights do. 1 keeps that look; lower it and the characters get darker until, at 0, only lights light them — Studio's character light and the scene's lights, like in any 3D program. A little (0.1–0.2) works as soft ambient light.",
+    help: 'How much flat anime lighting stays.',
   },
-  { key: 'strength', label: 'Strength', kind: 'float', min: 0, max: 3, step: 0.01, help: 'How strongly scene lights show on characters' },
-  { key: 'toon', label: 'Toon edge', kind: 'bool', help: 'A clean edge between lit and unlit, like anime shading. Off: soft, like a regular light' },
-  { key: 'softness', label: 'Edge softness', kind: 'float', min: 0.005, max: 0.5, step: 0.005, help: 'How soft the toon edge is' },
+  { key: 'strength', label: 'Strength', kind: 'float', min: 0, max: 3, step: 0.01 },
+  { key: 'toon', label: 'Toon edge', kind: 'bool', help: 'A hard edge between lit and unlit' },
+  { key: 'softness', label: 'Edge softness', kind: 'float', min: 0.005, max: 0.5, step: 0.005 },
 ];
 
 function CharaLightsCard({ v, onSet }: { v: Record<string, Value>; onSet: (values: Record<string, Value>) => void }) {
@@ -513,7 +515,7 @@ function CharaLightsCard({ v, onSet }: { v: Record<string, Value>; onSet: (value
   const swap = async (to: 'az' | 'original') => {
     if (target == null) return;
     const r = await call<{ changed: number; kept: number }>('me.shaderSwap', { id: target, to });
-    if (r) toast(to === 'az' ? `${r.changed} material${r.changed === 1 ? '' : 's'} on Az Standard${r.kept ? `, ${r.kept} kept as they were` : ''} (Ctrl+Z to undo)` : `${r.changed} material${r.changed === 1 ? '' : 's'} back to the original shader`, 'done');
+    if (r) toast(to === 'az' ? `${r.changed} material${r.changed === 1 ? '' : 's'} on Az Standard${r.kept ? `, ${r.kept} kept` : ''}` : `${r.changed} material${r.changed === 1 ? '' : 's'} back to the original shader`, 'done');
   };
   return (
     <>
@@ -521,7 +523,7 @@ function CharaLightsCard({ v, onSet }: { v: Record<string, Value>; onSet: (value
         <div className="look-card-head">
           <div>
             <b>How they're drawn</b>
-            <small>{ours ? 'Any shader, soft or with a toon edge' : 'Only shaders that take extra lights show them'}</small>
+            <small>{ours ? 'Any shader' : 'Only shaders that support it'}</small>
           </div>
         </div>
         <div className="look-card-body">
@@ -529,10 +531,10 @@ function CharaLightsCard({ v, onSet }: { v: Record<string, Value>; onSet: (value
             <label>Drawn by</label>
             <span>
               <span className="seg">
-                <button className={ours ? 'on' : ''} onClick={() => onSet({ on: true })} title="Keyframe Studio draws scene lights onto characters: works with every shader, keeps the anime look">
+                <button className={ours ? 'on' : ''} onClick={() => onSet({ on: true })}>
                   Keyframe Studio
                 </button>
-                <button className={!ours ? 'on' : ''} onClick={() => onSet({ on: false })} title="Scene lights reach characters the usual way: only shaders made for extra lights (Az Standard) show them">
+                <button className={!ours ? 'on' : ''} onClick={() => onSet({ on: false })}>
                   The shaders
                 </button>
               </span>
@@ -548,9 +550,8 @@ function CharaLightsCard({ v, onSet }: { v: Record<string, Value>; onSet: (value
           <div className="look-card-head">
             <div>
               <b>{displayName(nodes[target])}’s shaders</b>
-              <small>Az Standard takes scene lights like any 3D program</small>
+              <small>Az Standard takes scene lights</small>
             </div>
-            <Help text="Az Standard shaders (Acezen) take scene lights the way any 3D program does — a more realistic look than the anime shaders. Switches each material to its Az match (skin, hair, eyes, clothes, accessories) through MaterialEditor, saved with the scene; nose, mouth, glasses and outlines stay. One undo step; Back to original puts the original shaders back." />
             <button className="btn small solid" onClick={() => swap('az')}>
               Use Az Standard
             </button>
@@ -593,7 +594,7 @@ function RigGallery({ onApplied }: { onApplied: (folder: number | null, light?: 
   const apply = async (rig: Rig) => {
     if (target == null) return toast('Select the character to light');
     const r = await call<{ folder: number; lights: number }>('light.applyRig', { id: target, rig: rig.name, charaOnly });
-    if (r) toast(`${rig.name} placed around ${displayName(nodes[target])}, Ctrl+Z to undo`);
+    if (r) toast(`${rig.name} placed`);
     onApplied(r?.folder ?? null);
   };
   return (
@@ -602,15 +603,12 @@ function RigGallery({ onApplied }: { onApplied: (folder: number | null, light?: 
         <div className="look-card-head">
           <div>
             <b>{target != null ? `Around ${displayName(nodes[target])}` : 'Select a character to light'}</b>
-            <small>Fitted to their height and the way they face</small>
           </div>
-          <Help text="Rigs are placed around this character. With several characters, select the one to light in the Scene list or in Studio." />
         </div>
         <div className="look-card-body">
           <div className="fx-row">
             <label>
               Light characters only
-              <Help text="Rig lights affect characters only, so the set keeps its own lighting. Off: they light the set too." />
             </label>
             <span>
               <Switch
@@ -637,7 +635,7 @@ function RigGallery({ onApplied }: { onApplied: (folder: number | null, light?: 
                 {!r.builtin && (
                   <button
                     className="btn icon danger"
-                    title="Delete this saved rig"
+                    title="Delete rig"
                     onClick={async () => (await ask(`Delete the saved rig “${r.name}”?`)) && call<Rig[]>('light.deleteRig', { file: r.file }).then((x) => x && setRigs(x))}
                   >
                     <Icon name="trash" size={13} />
@@ -662,7 +660,7 @@ function RigGallery({ onApplied }: { onApplied: (folder: number | null, light?: 
           <div className="rig-card-body">
             <div className="rig-card-title">
               <b>Make your own</b>
-              <Help text="Starts a rig with one key light around the character and opens the lighting maker: drag lights around from above and by height, add more, and save it as a rig." />
+              <Help text="Start a rig from one key light." />
             </div>
             <div className="ed-pair">
               <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="My rig" value={newName} onChange={(e) => setNewName(e.target.value)} />
@@ -676,7 +674,7 @@ function RigGallery({ onApplied }: { onApplied: (folder: number | null, light?: 
           <div className="rig-card-body">
             <div className="rig-card-title">
               <b>Save as a rig</b>
-              <Help text="Arrange lights in Studio around the character, then save: the rig remembers where they are relative to the character, so it fits any character later." />
+              <Help text="Save the lights around this character as a rig." />
             </div>
             <div className="ed-pair">
               <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Rig name…" value={saveName} onChange={(e) => setSaveName(e.target.value)} />
@@ -705,9 +703,9 @@ function RigGallery({ onApplied }: { onApplied: (folder: number | null, light?: 
 /** The three kinds of Studio light, each added from where Studio's camera is. */
 function AddLight({ onAdded }: { onAdded: (id: number | undefined) => void }) {
   const kinds: { kind: 'spot' | 'point' | 'sun'; label: string; help: string }[] = [
-    { kind: 'spot', label: 'Spot light', help: 'A cone of light from where the camera is, pointing where it looks: light from the viewer’s side.' },
-    { kind: 'point', label: 'Point light', help: 'Light in every direction from a point a little above what the camera looks at, like a lamp.' },
-    { kind: 'sun', label: 'Sun light', help: 'Light from one direction over the whole scene, from where the camera looks: sunlight or moonlight.' },
+    { kind: 'spot', label: 'Spot light', help: 'A cone of light from the camera.' },
+    { kind: 'point', label: 'Point light', help: 'Light in every direction, like a lamp.' },
+    { kind: 'sun', label: 'Sun light', help: 'Light from one direction, like the sun.' },
   ];
   return (
     <div className="pic-editor-cards">

@@ -32,6 +32,6 @@ export async function keyWholePose(ids = selectedCharacters(), face = keyPoseWit
   const n = await editTimeline<number>('timeline.keyPose', { ids, t: liveTime(), extra: face ? FACE_ROWS.map((r) => r.model) : [] });
   if (n == null) return;
   const who = ids.length > 1 ? `${ids.length} characters` : 'the character';
-  toast(`Keyed the whole pose of ${who} at ${liveTime().toFixed(2)} s (${n} track${n === 1 ? '' : 's'})`, 'done');
+  toast(`Keyed the pose of ${who} at ${liveTime().toFixed(2)} s`, 'done');
   useStore.setState({ pending: 0 });
 }

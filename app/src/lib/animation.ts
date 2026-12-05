@@ -22,17 +22,17 @@ const names = (l: string[]) => (l.length <= 2 ? l.join(' and ') : `${l.slice(0, 
  */
 export async function applyAnimation(ids: number[], group: number, category: number, no: number, opts: { audition?: string; quiet?: boolean } = {}) {
   if (!ids.length) {
-    toast('Select a character first (in the scene list or Studio)');
+    toast('Select a character first');
     return false;
   }
   const r = await call<LoadResult | number>('chara.loadAnime', { ids, group, category, no, ...(opts.audition ? { audition: opts.audition } : {}) });
   if (r == null) return false;
   if (typeof r !== 'object' || opts.quiet) return true; // an older bridge, or said already
   const notes: string[] = [];
-  if (r.motionOff?.length) notes.push(`${names(r.motionOff)}'s Motion builder motion is switched off so it plays (kept: Character › Animations switches it back on)`);
+  if (r.motionOff?.length) notes.push(`Motion builder motion switched off for ${names(r.motionOff)}`);
   if (r.freed.length) notes.push(`FK / IK turned off for ${names(r.freed)}`);
   if (r.started.length) notes.push(`${names(r.started)} was paused; now playing`);
-  if (r.driven?.length) notes.push(`${names(r.driven)}'s motion comes from the timeline: change it in the Motion builder`);
+  if (r.driven?.length) notes.push(`${names(r.driven)}'s motion comes from the timeline`);
   // bones keyed on the timeline still win over the clip where they're keyed, while the timeline plays
   const st = useStore.getState();
   const bones = st.tracks.filter((t) => ids.includes(t.oci) && t.enabled && t.keys.length > 0 && /cf_[jt]_/.test(t.name));
@@ -49,6 +49,6 @@ export async function cancelAudition(audition: string) {
 /** Open the animation browser for these characters (default: the selected ones). */
 export function openAnimations(ids?: number[]) {
   const chars = ids ?? selectedCharacters();
-  if (!chars.length) return toast('Select a character first (in the scene list or Studio)');
+  if (!chars.length) return toast('Select a character first');
   useStore.setState({ animBrowserFor: chars });
 }

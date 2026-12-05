@@ -104,7 +104,7 @@ function KeyInspector({ first, count }: { first: { track: number; t: number }; c
               if (t != null && Math.abs(t - first.t) > 1e-5) moveSelectedKeys(t - first.t);
             }}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            title={count > 1 ? 'Moves all selected keys by the same offset' : 'Type seconds, 0:01.5 or f90'}
+            title={count > 1 ? 'Moves all selected keys' : 'Seconds, 0:01.5 or f90'}
           />
           <label>Value</label>
           <div style={{ minWidth: 0 }}>
@@ -113,14 +113,13 @@ function KeyInspector({ first, count }: { first: { track: number; t: number }; c
             ) : (
               <span className="value" style={{ color: 'var(--text-3)' }}>…</span>
             )}
-            {info && count > 1 && <div className="hint" style={{ margin: '4px 0 0' }}>Editing the first selected key.</div>}
+            {info && count > 1 && <div className="hint" style={{ margin: '4px 0 0' }}>First selected key</div>}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
           <button
             className="btn solid"
             style={{ flex: 1 }}
-            title="Go to this key's time"
             onClick={() => seekNow(first.t)}
           >
             Go to key
@@ -128,7 +127,7 @@ function KeyInspector({ first, count }: { first: { track: number; t: number }; c
           <button
             className="btn solid"
             style={{ flex: 1 }}
-            title="Replace this key's value with the pose currently shown in Studio"
+            title="Use the pose shown in Studio"
             onClick={() => keyTracks([track.id], first.t)}
           >
             Update from pose
@@ -142,13 +141,13 @@ function KeyInspector({ first, count }: { first: { track: number; t: number }; c
       <div className="section">
         <h3>
           Easing to next key
-          <Help text="How this key blends into the next one. Drag points and handles · Alt breaks tangents · double-click adds a point · right-click removes one. Presets: 1–5." />
+          <Help text="Drag handles · Alt breaks tangents · double-click adds a point · right-click removes it · presets 1–5." />
           <span className="spacer" />
           <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 600, color: preset ? 'var(--accent)' : 'var(--text-2)' }}>
             {preset ? preset.label : 'Custom'}
           </span>
         </h3>
-        {isLast && count === 1 && <div className="hint" style={{ marginTop: 0, marginBottom: 8 }}>This is the last key on its track, so its easing has no effect yet.</div>}
+        {isLast && count === 1 && <div className="hint" style={{ marginTop: 0, marginBottom: 8 }}>Last key: easing has no effect</div>}
         <CurveEditor curve={curve} onCommit={(c) => applyCurveToSelected(toFlat(c))} />
         <div className="preset-grid">
           {PRESETS.map((p) => (
@@ -158,7 +157,7 @@ function KeyInspector({ first, count }: { first: { track: number; t: number }; c
             </button>
           ))}
         </div>
-        {count > 1 && <div className="hint">Changes apply to all {count} selected keys.</div>}
+        {count > 1 && <div className="hint">Applies to {count} keys</div>}
         <MyEasings curve={curve} />
       </div>
     </div>
@@ -232,10 +231,10 @@ export function useGettingStarted() {
 function Tips({ compact }: { compact?: boolean }) {
   const { steps, done } = useGettingStarted();
   const emptyScene = useStore((s) => !s.roots.length);
-  if (emptyScene && !done) return <div className="panel-body">Add a character or item in CharaStudio to start animating.</div>;
+  if (emptyScene && !done) return <div className="panel-body">Add a character or item to start</div>;
   const items = [
-    <>Pick an object in the <b>Scene</b> list (or click it in Studio)</>,
-    <>Click <b>+ Track</b> above the dope sheet and choose what to animate</>,
+    <>Pick an object in the <b>Scene</b> list</>,
+    <>Click <b>+ Track</b> and pick what to animate</>,
     <>Move the playhead, change the pose in Studio, press <span className="kbd">K</span></>,
   ];
   return (

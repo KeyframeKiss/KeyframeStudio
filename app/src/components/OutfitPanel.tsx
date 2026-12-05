@@ -60,11 +60,11 @@ function OutfitPicker({ cards, onPick, onClose }: { cards: OutfitCard[] | null; 
         </div>
         <div className="mo-pose-grid outfit-grid">
           {!cards && <div className="empty">Loading outfits…</div>}
-          {cards && !list.length && <div className="empty">{cards.length ? `No outfits match “${q}”.` : 'No outfit cards yet — save one below, or make them in the character maker.'}</div>}
+          {cards && !list.length && <div className="empty">{cards.length ? `No outfits match “${q}”.` : 'No outfit cards yet'}</div>}
           {list.slice(0, limit).map((c) => {
             const img = cardImg(c.path);
             return (
-              <div {...pressable} key={c.path} className="mo-pose" onClick={() => onPick(c)} title={`${c.name}${c.folder ? `\n${c.folder}` : ''}\nClick to put it on`}>
+              <div {...pressable} key={c.path} className="mo-pose" onClick={() => onPick(c)} title={`${c.name}${c.folder ? `\n${c.folder}` : ''}`}>
                 {img ? <img src={img} loading="lazy" alt="" /> : <span className="mo-pose-ph" />}
                 <span className="name">{c.name}</span>
               </div>
@@ -144,7 +144,7 @@ export function OutfitPanel() {
     if (r) {
       setSaveName('');
       loadCards();
-      toast(`Saved the outfit “${name}” (an outfit card, also in the character maker)`, 'done');
+      toast(`Saved the outfit “${name}”`, 'done');
     }
   };
   const apply = async (c: OutfitCard) => {
@@ -154,7 +154,7 @@ export function OutfitPanel() {
     if (!r) return;
     load();
     toast(
-      `${c.name} put on${r.dressed > 1 ? ` ${r.dressed} characters` : ''}${r.states ? '' : ' — everything showing (this card was made elsewhere or before on/off was saved with outfits)'} — Ctrl+Z to undo`,
+      `${c.name} put on${r.dressed > 1 ? ` ${r.dressed} characters` : ''}${r.states ? '' : ', everything showing'}`,
       'done',
     );
   };
@@ -204,7 +204,7 @@ export function OutfitPanel() {
     load();
   };
 
-  if (primary == null) return <div className="empty">Select a character to dress.</div>;
+  if (primary == null) return <div className="empty">Select a character</div>;
   if (!st) return <div className="empty">Loading…</div>;
 
   return (
@@ -212,14 +212,14 @@ export function OutfitPanel() {
       <div className="section">
         <h3>
           Outfits
-          <Help text="Outfits are Koikatsu's own outfit cards, kept in the game's outfit folder: the clothes and accessories, with what mods keep on the outfit. Saving here also keeps which accessories are hidden and what's half off, and puts that back with the card. Put a card on the selected characters and the outfit they're wearing now changes. Cards made here open in the character maker too." />
+          <Help text="Koikatsu outfit cards." />
         </h3>
         {recent.length > 0 && (
           <div className="outfit-recent">
             {recent.map((c) => {
               const img = cardImg(c.path);
               return (
-                <button key={c.path} className="outfit-card" onClick={() => apply(c)} title={`${c.name}\nClick to put it on`}>
+                <button key={c.path} className="outfit-card" onClick={() => apply(c)} title={c.name}>
                   {img ? <img src={img} loading="lazy" alt="" /> : <span className="mo-pose-ph" />}
                   <span>{c.name}</span>
                 </button>
@@ -232,7 +232,7 @@ export function OutfitPanel() {
         </button>
         <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
           <input className="input" style={{ flex: 1, minWidth: 0 }} aria-label="Save this outfit as" placeholder="Save this outfit as…" value={saveName} onChange={(e) => setSaveName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
-          <button className="btn primary" disabled={!saveName.trim()} onClick={save} title="Save what this character wears as an outfit card (with a picture from Studio's view)">
+          <button className="btn primary" disabled={!saveName.trim()} onClick={save} title="Save as an outfit card">
             Save
           </button>
         </div>
@@ -256,16 +256,16 @@ export function OutfitPanel() {
           Accessories <span className="spacer" />
           {!solo && st.accessories.length > 0 && (
             <>
-              <button className="btn small" onClick={() => set({ accessoriesAll: true })} title="Show every accessory">
+              <button className="btn small solid" onClick={() => set({ accessoriesAll: true })} title="Show every accessory">
                 All on
               </button>
-              <button className="btn small" onClick={() => set({ accessoriesAll: false })} title="Hide every accessory">
+              <button className="btn small solid" onClick={() => set({ accessoriesAll: false })} title="Hide every accessory">
                 All off
               </button>
             </>
           )}
           {solo && (
-            <button className="btn small on" onClick={soloOff} title="Show the accessories that were visible before">
+            <button className="btn small on" onClick={soloOff}>
               End solo
             </button>
           )}

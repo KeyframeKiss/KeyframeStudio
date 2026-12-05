@@ -5,10 +5,10 @@ import { Help } from './Help';
 
 type Mode = 'histogram' | 'waveform' | 'parade' | 'vector';
 const MODES: { id: Mode; label: string; hint: string }[] = [
-  { id: 'histogram', label: 'Histogram', hint: 'How many pixels at each brightness, per colour: bunched at an edge = crushed shadows or clipped highlights' },
-  { id: 'waveform', label: 'Waveform', hint: 'Brightness across the picture, left to right: bottom = black, top = white' },
-  { id: 'parade', label: 'Parade', hint: 'Red, green and blue waveforms side by side: equal heights in a neutral area = no colour cast' },
-  { id: 'vector', label: 'Vectorscope', hint: 'Colour only: further out = more saturated, angle = hue. The line is where skin tones fall' },
+  { id: 'histogram', label: 'Histogram', hint: 'Pixels per brightness' },
+  { id: 'waveform', label: 'Waveform', hint: 'Brightness across the picture' },
+  { id: 'parade', label: 'Parade', hint: 'Red, green and blue waveforms' },
+  { id: 'vector', label: 'Vectorscope', hint: 'Hue and saturation; the line marks skin tones' },
 ];
 
 const W = 360,
@@ -213,7 +213,7 @@ export function ScopesPanel() {
             </button>
           ))}
         </div>
-        <Help text="Read from Studio's view with every effect on, about once a second. Scopes judge the picture by numbers rather than by eye — exposure, clipping, colour casts, skin tones." />
+        <Help text="Measures Studio's picture, about once a second." />
       </div>
       <canvas ref={cv} className={`scopes-canvas ${mode === 'vector' ? 'square' : ''}`} width={W} height={H} />
       {err && <small className="scopes-err">{err}</small>}

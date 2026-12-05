@@ -81,7 +81,7 @@ export function DragNumber(props: {
     <div
       className={`dragnum ${color && !label ? 'axis' : ''} ${live !== null ? 'dragging' : ''} ${props.disabled ? 'disabled' : ''}`}
       style={{ ...(color ? { '--dn-color': color } : {}), ...(props.width ? { width: props.width, flex: 'none' } : {}) } as React.CSSProperties}
-      title={props.title ?? (step === 0 ? 'Click to type' : 'Drag sideways to change (Shift fine, Ctrl coarse) · click to type')}
+      title={props.title ?? (step === 0 ? 'Click to type' : 'Drag to change · click to type')}
     >
       {label && <span className="dn-label">{label}</span>}
       {text !== null ? (

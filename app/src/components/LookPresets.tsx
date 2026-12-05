@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Help } from './Help';
 import { ask } from './Dialogs';
 import { parseTags, useLibMeta } from '../lib/libmeta';
 import { call, toast, useStore } from '../state/store';
@@ -68,7 +67,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
   const [saveName, setSaveName] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const deleteLook = async (p: Preset) => {
-    const ok = await ask(`“${p.name}” will be removed from UserData/StudioEX/looks. Scenes that already use it are not affected.`, { title: 'Delete look?', ok: 'Delete', danger: true });
+    const ok = await ask(`“${p.name}” will be deleted. Scenes using it keep it.`, { title: 'Delete look?', ok: 'Delete', danger: true });
     if (ok) call<Preset[]>('look.deletePreset', { file: p.file }).then((r) => r && setPresets(r));
   };
   const [query, setQuery] = useState('');
@@ -95,12 +94,13 @@ export function LookPresets({ wide }: { wide?: boolean }) {
   }, [status]);
 
   const apply = async (p: Preset) => {
+    if (!groups.size) return toast('No parts picked to apply');
     const ids = useStore.getState().studioSelection;
     const r = await call('look.applyPreset', { file: p.file, groups: [...groups], strength, ids });
     if (r) {
       lookChanged();
       lib.markUsed(p.file);
-      toast(`Applied “${p.name}”${strength < 1 ? ` at ${Math.round(strength * 100)}%` : ''} — Ctrl+Z to undo`);
+      toast(`Applied “${p.name}”${strength < 1 ? ` at ${Math.round(strength * 100)}%` : ''}`);
       // A look without a picture (the built-in starters) gets one the first time it's applied in full.
       if (autoPic && !p.thumb && strength >= 1 && groups.size === GROUPS.length)
         window.setTimeout(() => {
@@ -113,10 +113,10 @@ export function LookPresets({ wide }: { wide?: boolean }) {
   };
 
   const clearPicture = (p: Preset) =>
-    call<Preset[]>('look.clearThumb', { file: p.file }).then((l) => l && (setPresets(l), toast(`“${p.name}” shows its colours again`)));
+    call<Preset[]>('look.clearThumb', { file: p.file }).then((l) => l && (setPresets(l), toast(`Picture removed from “${p.name}”`)));
 
   const clearAll = async () => {
-    if (!(await ask('Remove the pictures of all looks? Each shows its colours until it gets a new picture.'))) return;
+    if (!(await ask('Remove the pictures of all looks?'))) return;
     const l = await call<Preset[]>('look.clearThumb', { all: true });
     if (l) (setPresets(l), toast('Pictures removed'));
   };
@@ -125,7 +125,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
   const retakeAll = async () => {
     const all = presets;
     if (!all.length || batch) return;
-    if (!(await ask(`Retake the pictures of all ${all.length} looks from the current view? Each look is applied for a moment; your scene's own look comes back afterwards.`))) return;
+    if (!(await ask(`Retake the pictures of all ${all.length} looks from the current view?`))) return;
     stopBatch.current = false;
     let applied = 0;
     let latest: Preset[] | undefined;
@@ -144,17 +144,18 @@ export function LookPresets({ wide }: { wide?: boolean }) {
       lookChanged();
       if (latest) setPresets(latest);
       setBatch(null);
-      toast(stopBatch.current ? `Stopped after ${applied} picture${applied === 1 ? '' : 's'}; the scene's look is back` : 'New pictures from this scene; its own look is back');
+      toast(stopBatch.current ? `Stopped after ${applied} picture${applied === 1 ? '' : 's'}` : 'Pictures retaken');
     }
   };
 
   const save = async (name: string) => {
     if (!name.trim()) return toast('Name the look first');
+    if (!groups.size) return toast('No parts picked to save');
     const r = await call<Preset[]>('look.savePreset', { name: name.trim(), groups: [...groups], materials: rules });
     if (r) {
       setPresets(r);
       setSaveName('');
-      toast(`Saved look “${name.trim()}” with a thumbnail of the current view`);
+      toast(`Saved look “${name.trim()}”`);
     }
   };
 
@@ -172,41 +173,63 @@ export function LookPresets({ wide }: { wide?: boolean }) {
   return (
     <div className={wide ? 'look-gallery wide' : 'look-gallery'}>
       <div className="look-gallery-bar">
-        {wide && <input className="input" placeholder="Search looks and tags…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 200 }} />}
+        {wide && <input className="input look-search" placeholder="Search looks and tags…" value={query} onChange={(e) => setQuery(e.target.value)} />}
         <button className={`btn solid ${favOnly ? 'on' : ''}`} title="Favourites only" onClick={() => setFavOnly(!favOnly)}>
           <StarIcon filled={favOnly} size={12} />
         </button>
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          {GROUPS.map((g) => (
-            <button
-              key={g.id}
-              className={`btn small solid ${groups.has(g.id) ? 'on' : ''}`}
-              title={`Include ${g.label.toLowerCase()} when applying or saving`}
-              onClick={() =>
-                setGroups((s) => {
-                  const n = new Set(s);
-                  if (n.has(g.id)) n.delete(g.id);
-                  else n.add(g.id);
-                  return n;
-                })
-              }
-            >
-              {g.label}
-            </button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 200, flex: wide ? '0 0 260px' : 1 }} title="Blend from the current look toward the preset">
-          <span className="hint" style={{ margin: 0 }}>
-            Strength
-          </span>
-          <div style={{ flex: 1 }}>
+        {wide && <span className="spacer" style={{ flex: 1 }} />}
+        <div className="look-apply">
+          <span className="look-apply-label">Apply</span>
+          <Popover
+            align="left"
+            placement="down"
+            width={220}
+            trigger={(open, toggle) => (
+              <button className={`btn solid look-parts-btn ${open ? 'on' : ''}`} onClick={toggle} title="Parts of a look to apply and save">
+                {groups.size === GROUPS.length ? 'All parts' : groups.size === 0 ? 'No parts' : `${groups.size} of ${GROUPS.length} parts`}
+                <Icon name="chevronDown" size={12} />
+              </button>
+            )}
+          >
+            <div className="layout-menu look-parts-menu">
+              {GROUPS.map((g) => (
+                <div
+                  {...pressable}
+                  key={g.id}
+                  role="menuitemcheckbox"
+                  aria-checked={groups.has(g.id)}
+                  className="menu-item"
+                  onClick={() =>
+                    setGroups((s) => {
+                      const n = new Set(s);
+                      if (n.has(g.id)) n.delete(g.id);
+                      else n.add(g.id);
+                      return n;
+                    })
+                  }
+                >
+                  <span className="look-parts-check">{groups.has(g.id) ? <Icon name="check" size={13} /> : null}</span>
+                  {g.label}
+                </div>
+              ))}
+              <div className="menu-sep" />
+              <div className="look-parts-all">
+                <button className="btn small solid" onClick={() => setGroups(new Set(GROUPS.map((g) => g.id)))}>
+                  All
+                </button>
+                <button className="btn small solid" onClick={() => setGroups(new Set())}>
+                  None
+                </button>
+              </div>
+            </div>
+          </Popover>
+          <span className="look-apply-label">Strength</span>
+          <div className="look-apply-strength">
             <Slider value={strength} min={0} max={1} step={0.05} onChange={setStrength} />
           </div>
         </div>
-        {wide && <span className="spacer" style={{ flex: 1 }} />}
-        <Help text="Click a look to apply it (the parts lit up above, at the strength set). Looks get a picture of the current view when saved, and the built-in ones the first time you apply one in full. Right-click a look to retake or remove its picture, tag it or overwrite it with the current settings." />
         {batch ? (
-          <button className="btn solid" onClick={() => (stopBatch.current = true)} title="Stop; the scene's own look comes back">
+          <button className="btn solid" onClick={() => (stopBatch.current = true)}>
             Taking pictures {batch.done}/{batch.total}… Stop
           </button>
         ) : (
@@ -215,28 +238,29 @@ export function LookPresets({ wide }: { wide?: boolean }) {
             placement="down"
             width={300}
             trigger={(open, toggle) => (
-              <button className={`btn solid ${open ? 'on' : ''}`} onClick={toggle} disabled={status !== 'open'}>
-                <Icon name="camera" size={13} /> Pictures
+              <button className={`btn solid icon ${open ? 'on' : ''}`} onClick={toggle} disabled={status !== 'open'} aria-label="More" title="More">
+                <Icon name="more" size={14} />
               </button>
             )}
           >
             {(close) => (
               <div className="layout-menu look-pic-menu">
+                <button className="menu-item" onClick={() => (close(), void call('look.resetDefault').then((r) => r && lookChanged()))}>
+                  Reset the scene to the default look
+                </button>
+                <div className="menu-sep" />
                 <button className="menu-item" onClick={() => (close(), void retakeAll())}>
-                  Retake all from this scene…
+                  Retake all pictures from this scene…
                 </button>
                 <button className="menu-item danger" onClick={() => (close(), void clearAll())}>
                   Remove all pictures…
                 </button>
                 <div className="menu-sep" />
-                <SwitchCard on={autoPic} label="Picture on first use" help="A look without a picture gets one of the current view the first time you apply it in full. Off: it keeps its colours until you take one." onChange={setAutoPic} />
+                <SwitchCard on={autoPic} label="Picture on first use" help="Take a picture the first time a look is applied."onChange={setAutoPic} />
               </div>
             )}
           </Popover>
         )}
-        <button className="btn solid" title="Back to Studio's default look (undoable)" onClick={() => call('look.resetDefault').then((r) => r && lookChanged())}>
-          Reset to default
-        </button>
       </div>
 
       {wide && lib.allTags.length > 0 && (
@@ -273,7 +297,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
                     action: () =>
                       setPrompt({
                         title: `Tags for “${p.name}”`,
-                        hint: 'Separate tags with commas, e.g. night, warm, portrait',
+                        hint: 'Separate with commas',
                         value: (lib.get(p.file).tags ?? []).join(', '),
                         placeholder: 'night, warm, …',
                         ok: (v) => lib.setTags(p.file, parseTags(v)),
@@ -284,18 +308,18 @@ export function LookPresets({ wide }: { wide?: boolean }) {
                     action: () => call<Preset[]>('look.thumb', { file: p.file }).then((l) => l && (setPresets(l), toast(`New picture for “${p.name}”`))),
                   },
                   ...(p.thumb ? [{ label: 'Remove picture (show its colours)', action: () => void clearPicture(p) }] : []),
-                  { label: 'Overwrite with current look…', action: async () => (await ask(`Replace “${p.name}” (settings and thumbnail) with the current look? This can't be undone.`)) && save(p.name) },
+                  { label: 'Overwrite with current look…', action: async () => (await ask(`Replace “${p.name}” with the current look? This can't be undone.`)) && save(p.name) },
                   { sep: true },
                   { label: 'Delete…', danger: true, action: () => void deleteLook(p) },
                 ],
               });
             }}
-            title={`${p.name}${p.note ? '\n' + p.note : ''}\nContains: ${p.groups.join(', ')}\nClick to apply · right-click for more`}
+            title={`${p.name}${p.note ? '\n' + p.note : ''}\nContains: ${p.groups.join(', ')}\nRight-click for more`}
           >
             <button
               className={`face-star ${lib.get(p.file).favorite ? 'on' : ''}`}
               tabIndex={-1}
-              title={lib.get(p.file).favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
+              title={lib.get(p.file).favorite ? 'Remove from favourites' : 'Add to favourites'}
               onClick={(ev) => {
                 ev.stopPropagation();
                 lib.toggleFavorite(p.file);
@@ -324,7 +348,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
       </div>
       {rules.length > 0 && (
         <div className="hint">
-          {rules.length} material tweak{rules.length > 1 ? 's' : ''} will be saved with the next look.{' '}
+          {rules.length} material tweak{rules.length > 1 ? 's' : ''} for the next look{' '}
           <a style={{ color: 'var(--accent)', cursor: 'pointer' }} onClick={() => useStore.setState({ lookRules: [] })}>
             Clear
           </a>

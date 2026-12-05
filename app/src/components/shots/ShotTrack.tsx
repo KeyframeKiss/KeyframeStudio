@@ -228,14 +228,14 @@ export function ShotTrack() {
         >
           {laneDrop != null && <div className="sq-lane-drop" style={{ left: laneDrop }} />}
           {span > duration + 1e-3 && (
-            <div className="sq-past" style={{ left: xOf(duration) }} title={`Past the end of the timeline (${duration.toFixed(2)} s): shots here don't play`}>
+            <div className="sq-past" style={{ left: xOf(duration) }} title={`Past the end (${duration.toFixed(2)} s)`}>
               <span>end</span>
             </div>
           )}
           {issues
             .filter((p) => p.kind === 'gap')
             .map((p) => (
-              <div key={`g${p.start}`} className="sq-gap" style={{ left: xOf(p.start), width: xOf(p.end) - xOf(p.start) }} title={`No shot ${p.start.toFixed(2)}–${p.end.toFixed(2)} s: the camera stays as it is`} />
+              <div key={`g${p.start}`} className="sq-gap" style={{ left: xOf(p.start), width: xOf(p.end) - xOf(p.start) }} title={`No shot ${p.start.toFixed(2)}–${p.end.toFixed(2)} s`} />
             ))}
           {sorted.map((s, i) => {
             const left = xOf(s.start);
@@ -273,7 +273,7 @@ export function ShotTrack() {
                   selectShot(s.id);
                   void fromAngle(s.id, a);
                 }}
-                title={`${i + 1}. ${s.name} · ${s.start.toFixed(2)}–${s.end.toFixed(2)} s (${(s.end - s.start).toFixed(2)} s)${s.notes ? `\n${s.notes}` : ''}\nDrag to move · drag an edge to trim · double-click to look through · right-click for more`}
+                title={`${i + 1}. ${s.name} · ${s.start.toFixed(2)}–${s.end.toFixed(2)} s (${(s.end - s.start).toFixed(2)} s)${s.notes ? `\n${s.notes}` : ''}`}
               >
                 {s.thumb && effMode(s) === 'still' && <img className="sq-shot-img" src={s.thumb} alt="" draggable={false} />}
                 <span className="sq-shot-shade" />
@@ -304,7 +304,7 @@ export function ShotTrack() {
             return (
               <div key={`t${s.id}`}>
                 {win && (
-                  <div className={`sq-trans ${s.trans!.type} ${bad ? 'bad' : ''}`} style={{ left: xOf(win[0]), width: Math.max(4, xOf(win[1]) - xOf(win[0])) }} title={`${t.label} · ${(win[1] - win[0]).toFixed(2)} s${bad ? ` — ${bad}` : ''}\nDrag an edge to change its length`}>
+                  <div className={`sq-trans ${s.trans!.type} ${bad ? 'bad' : ''}`} style={{ left: xOf(win[0]), width: Math.max(4, xOf(win[1]) - xOf(win[0])) }} title={`${t.label} · ${(win[1] - win[0]).toFixed(2)} s${bad ? ` — ${bad}` : ''}`}>
                     {(['l', 'r'] as const).map((side) => (
                       <span
                         key={side}
@@ -341,7 +341,7 @@ export function ShotTrack() {
                   style={{ left: xOf(s.start) }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => setTransMenu({ x: e.clientX, y: e.clientY, id: s.id })}
-                  title={`Into ${s.name}: ${t.label}${s.trans ? ` (${s.trans.dur.toFixed(2)} s)` : ''}${bad ? ` — ${bad}` : ''}\nClick to change`}
+                  title={`Into ${s.name}: ${t.label}${s.trans ? ` (${s.trans.dur.toFixed(2)} s)` : ''}${bad ? ` — ${bad}` : ''}`}
                   aria-label={`Transition into ${s.name}: ${t.label}`}
                 >
                   {t.glyph}
@@ -352,9 +352,9 @@ export function ShotTrack() {
           {issues
             .filter((p) => p.kind === 'overlap')
             .map((p) => (
-              <div key={`o${p.start}${p.a}`} className="sq-overlap" style={{ left: xOf(p.start), width: Math.max(3, xOf(p.end) - xOf(p.start)) }} title="Two shots overlap here — the later one is used" />
+              <div key={`o${p.start}${p.a}`} className="sq-overlap" style={{ left: xOf(p.start), width: Math.max(3, xOf(p.end) - xOf(p.start)) }} title="Shots overlap" />
             ))}
-          {!shots.length && <div className="sq-empty">Double-click here to add a shot at that time, or use + Shot at playhead</div>}
+          {!shots.length && <div className="sq-empty">Double-click to add a shot</div>}
         </div>
         <Playhead pps={pps} />
         {hint && (

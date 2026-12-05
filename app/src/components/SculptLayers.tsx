@@ -56,9 +56,9 @@ const STATES = ['On', 'Half off', 'Half off (2)', 'Off'];
 const OUTFITS = ['School uniform', 'Going home', 'PE', 'Swimsuit', 'Club', 'Casual', 'Sleeping'];
 
 /** How undo works with the brush on: the same words on Sculpt and Wet. */
-export const UNDO_KEYS = 'Undo and redo: Z and Y in Studio’s window while it’s on (Ctrl+Z there is Studio’s own), Ctrl+Z and Ctrl+Y here.';
+export const UNDO_KEYS = 'Undo: Z in Studio’s window, Ctrl+Z here.';
 /** The end of a confirmation for something that can be undone. */
-export const UNDOABLE = 'Ctrl+Z here undoes this (so does Z in Studio’s window while the brush is on).';
+export const UNDOABLE = 'Ctrl+Z undoes it.';
 
 /**
  * A slider (or colour picker) dragged against the bridge: every step of one drag carries the same drag id (one undo
@@ -185,21 +185,21 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
     <section className="pe-card sculpt-panel sculpt-layers" aria-label="Layers">
       <div className="sculpt-panel-head">
         <b>Layers</b>
-        <Help text="Each fix in its own layer: strokes go into the picked one. A layer's weight fades it in or out; the eye hides it, S shows it alone. A layer can follow a joint, so it comes in only as that joint bends, and its weight can be keyed on the timeline." />
+        <Help text="Each fix in its own layer." />
         <span className="spacer" />
         <button className="btn small solid" onClick={() => void op({ op: 'add' })}>
           <Icon name="plus" size={11} /> New layer
         </button>
       </div>
       {layers.length === 0 ? (
-        <p className="sculpt-empty">No layers yet: the first stroke makes one.</p>
+        <p className="sculpt-empty">No layers yet</p>
       ) : (
         <div className="sculpt-layer-list" role="listbox" aria-label="Layers">
           {layers.map((l) => (
             <div key={l.id} className={`sculpt-layer ${l.id === active ? 'on' : ''}`} role="option" aria-selected={l.id === active} onClick={() => l.id !== active && void op({ op: 'activate', layer: l.id })}>
               <button
                 className={`btn icon ${l.mute ? '' : 'on'}`}
-                title={l.mute ? 'Hidden: click to show' : 'Shown: click to hide'}
+                title={l.mute ? 'Show the layer' : 'Hide the layer'}
                 aria-label={l.mute ? 'Show the layer' : 'Hide the layer'}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -212,12 +212,12 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
                 {l.name}
                 {l.driver && <small> · {l.driver.kind === 'clothes' ? CLOTHES[l.driver.slot] : l.driver.kind === 'mouth' ? 'Mouth' : l.driver.kind === 'eyes' ? 'Eyes' : jointWords(l.driver.joint)}</small>}
               </span>
-              <span className="sculpt-layer-live" title="What it shows at now">
+              <span className="sculpt-layer-live" title="Weight now">
                 {pct(l.live)}
               </span>
               <button
                 className={`btn icon sculpt-solo ${l.solo ? 'on' : ''}`}
-                title={l.solo ? 'Shown alone: click for all layers' : 'Show this layer alone'}
+                title={l.solo ? 'Show all layers' : 'Show this layer alone'}
                 aria-label="Solo"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -237,7 +237,7 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
             <b>{cur.name}</b>
             <span className="sub">{cur.parts} part{cur.parts === 1 ? '' : 's'}</span>
             <span className="spacer" />
-            <button className="btn icon solid" title="Key this layer's weight at the playhead (a timeline track)" aria-label="Key the weight" onClick={() => void keyWeight(cur)}>
+            <button className="btn icon solid" title="Key the weight" aria-label="Key the weight" onClick={() => void keyWeight(cur)}>
               <Icon name="key" size={11} />
             </button>
             <button
@@ -272,7 +272,7 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
           <div className="sculpt-driver">
             <div className="sculpt-driver-head">
               <h4>Comes in with</h4>
-              <Help text="Instead of a fixed weight, the layer can follow something: a joint turning or moving (none of it at From, all of it at To; pose it and press Now to take the value), a piece of clothing (shown while it's in the states you pick: a stockings squeeze that goes when they come off), or the mouth or eyes opening (%). Sculpt a fix for a bent elbow with the elbow bent: it shows only when it's needed." />
+              <Help text="What fades the layer in." />
               <span className="spacer" />
               <select
                 className="input sculpt-kind"
@@ -406,7 +406,7 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
                   onCommit={lv.end}
                 />
                 <div className="sculpt-switches">
-                  <SwitchCard on={driver.smooth} label="Ease" help="Ease in and out between From and To, instead of a straight line." onChange={(v) => setDriver({ smooth: v })} />
+                  <SwitchCard on={driver.smooth} label="Ease" onChange={(v) => setDriver({ smooth: v })} />
                   <span className="sculpt-reading">
                     {cur.reading != null ? `${what} now: ${range.digits ? cur.reading.toFixed(range.digits) : Math.round(cur.reading)}${range.unit} · layer at ${pct(cur.live)}` : 'That isn\u2019t on this character'}
                   </span>
@@ -439,7 +439,7 @@ export function SculptLayers({ id, layers, active, onState, isChara = true }: { 
               label: 'Delete',
               danger: true,
               action: async () => {
-                if (await ask(`Delete the layer \u201c${cur.name}\u201d?\n\nIts sculpting goes with it. ${UNDOABLE}`)) void op({ op: 'delete', layer: cur.id });
+                if (await ask(`Delete the layer \u201c${cur.name}\u201d?`)) void op({ op: 'delete', layer: cur.id });
               },
             },
           ]}

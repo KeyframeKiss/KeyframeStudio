@@ -22,8 +22,8 @@ export function UpdateNotices() {
           onClick={() => openLibrary('about')}
           title={
             bridge.gap < 0
-              ? `The bridge in CharaStudio is ${bridge.bridge}; this app is ${bridge.app}. Click, then “Update the bridge”, and restart CharaStudio.`
-              : `The bridge in CharaStudio is ${bridge.bridge}, newer than this app (${bridge.app}). Download the matching app.`
+              ? `Bridge ${bridge.bridge} is older than the app (${bridge.app})`
+              : `Bridge ${bridge.bridge} is newer than the app (${bridge.app})`
           }
         >
           <Icon name="plug" size={13} />
@@ -34,7 +34,7 @@ export function UpdateNotices() {
         <button
           className={`hdr-notice ${newer.security ? 'urgent' : ''}`}
           onClick={() => openLibrary('about')}
-          title={`${newer.name ?? `Version ${newer.latest}`} is available (you have ${newer.current})${newer.security ? ' — it includes security fixes' : ''}. Click for details.`}
+          title={`You have ${newer.current}${newer.security ? ', update has security fixes' : ''}`}
         >
           <Icon name="download" size={13} />
           {newer.latest} available
@@ -76,7 +76,6 @@ export function UpdatesCard() {
     <section className={`diag-card update-card ${newer ? (newer.security ? 'urgent' : 'has-update') : ''}`}>
       <div className="bridge-setup-head">
         <b>Updates</b>
-        <small>Asks the project's GitHub page for the newest release. Nothing about you or your scenes is sent.</small>
       </div>
       <div className="diag-row">
         <span>This version</span>
@@ -103,10 +102,10 @@ export function UpdatesCard() {
           <div className="update-steps">
             <b>To update</b>
             <ol>
-              <li>Download the new zip from the release page.</li>
-              <li>Replace your Keyframe Studio folder with the new one.</li>
-              <li>Update the bridge: copy its BepInEx folder into Koikatsu, or use “Update the bridge” above once the new app is running.</li>
-              <li>Restart CharaStudio.</li>
+              <li>Download the new zip</li>
+              <li>Replace your Keyframe Studio folder with it</li>
+              <li>Update the bridge</li>
+              <li>Restart CharaStudio</li>
             </ol>
           </div>
         </>
@@ -114,8 +113,8 @@ export function UpdatesCard() {
       {bridge && (
         <div className="update-steps warn">
           {bridge.gap < 0
-            ? `The bridge in CharaStudio (${bridge.bridge}) is older than this app (${bridge.app}). Use “Update the bridge” above, then restart CharaStudio.`
-            : `The bridge in CharaStudio (${bridge.bridge}) is newer than this app (${bridge.app}). Download the matching app from the release page.`}
+            ? `The bridge (${bridge.bridge}) is older than this app (${bridge.app})`
+            : `The bridge (${bridge.bridge}) is newer than this app (${bridge.app})`}
         </div>
       )}
 
@@ -135,7 +134,7 @@ export function UpdatesCard() {
           </button>
         )}
         {newer && newer.latest !== skipped && (
-          <button className="btn solid" onClick={() => skipUpdate(newer.latest)} title="Stop showing this version in the header (it stays listed here)">
+          <button className="btn solid" onClick={() => skipUpdate(newer.latest)}>
             Skip this version
           </button>
         )}
@@ -144,7 +143,7 @@ export function UpdatesCard() {
         </a>
       </div>
       <label className="update-auto">
-        <input type="checkbox" checked={auto} onChange={(e) => setAutoUpdateCheck(e.target.checked)} /> Check when the app starts (at most every 6 hours)
+        <input type="checkbox" checked={auto} onChange={(e) => setAutoUpdateCheck(e.target.checked)} /> Check when the app starts
       </label>
     </section>
   );

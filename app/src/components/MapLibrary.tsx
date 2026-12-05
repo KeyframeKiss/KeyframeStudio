@@ -107,7 +107,7 @@ export function MapLibrary() {
     if (r == null) return;
     if (m) lib.markUsed(key(m.no));
     setNow((n) => n && { ...n, loading: true });
-    toast(m ? `Loading ${mapName(m)}… Ctrl+Z puts the last map back` : 'No map. Ctrl+Z puts it back');
+    toast(m ? `Loading ${mapName(m)}…` : 'Map removed');
   };
   const options = async (patch: Partial<Pick<MapNow, 'sun' | 'option' | 'pos' | 'rot'>>) => {
     setNow((n) => n && { ...n, ...patch });
@@ -119,7 +119,7 @@ export function MapLibrary() {
   };
   const missing = items.filter((m) => !m.thumb).length;
   const makeAll = async () => {
-    if (!(await ask(`Make the pictures of ${missing} map${missing === 1 ? '' : 's'}? Each map is loaded in turn (a second or two each; it waits while the timeline plays). The scene's own map and its settings come back afterwards.`, { title: 'Make map pictures', ok: 'Make them' }))) return;
+    if (!(await ask(`Make the pictures of ${missing} map${missing === 1 ? '' : 's'}? Each one is loaded in turn.`, { title: 'Make map pictures', ok: 'Make them' }))) return;
     const b = await call<Batch>('maps.picturesAll', {});
     if (b) setBatch(b.running ? b : null);
   };
@@ -136,14 +136,13 @@ export function MapLibrary() {
         <div className="seg items-show">
           {(['all', 'fav', 'recent'] as Show[]).map((s) => (
             <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>
-              {s === 'all' ? 'All' : s === 'fav' ? '★ Favourites' : 'Recent'}
+              {s === 'all' ? 'All' : s === 'fav' ? (<><StarIcon filled={show === 'fav'} size={12} /> Favourites</>) : 'Recent'}
             </button>
           ))}
         </div>
         <section className="maps-now">
           <h3>
             In this scene
-            <Help text="The map loaded now and its own settings: Studio's sun (day, evening, night, on maps that have one), the map's extra objects (on maps that have them), and where the map sits. Ctrl+Z undoes any of it." />
           </h3>
           {!now || now.no < 0 ? (
             <p className="hint">No map</p>
@@ -174,7 +173,7 @@ export function MapLibrary() {
               <div className="maps-row wide">
                 <label>
                   Position
-                  <Help text="Where the map sits, in metres (across, up, forward), and how far it's turned: to line a map up with the characters instead of moving every character." />
+                  <Help text="Where the map sits, in metres." />
                 </label>
                 <div className="maps-xyz">
                   {[0, 1, 2].map((i) => (
@@ -187,20 +186,20 @@ export function MapLibrary() {
                 <div className="maps-xyz one">
                   <DragNumber value={now.rot[1]} step={1} digits={1} unit="°" onCommit={(v) => options({ rot: [now.rot[0], v, now.rot[2]] })} />
                   {(now.pos.some((v) => Math.abs(v) > 1e-4) || now.rot.some((v) => Math.abs(v) > 1e-4)) && (
-                    <button className="btn small solid" onClick={() => options({ pos: [0, 0, 0], rot: [0, 0, 0] })} title="Back where the map was made to be">
+                    <button className="btn small solid" onClick={() => options({ pos: [0, 0, 0], rot: [0, 0, 0] })}>
                       Reset
                     </button>
                   )}
                 </div>
               </div>
               <div className="maps-actions">
-                <button className="btn small solid" onClick={() => picture(false)} title="Its picture again, from the standing view near its middle">
+                <button className="btn small solid" onClick={() => picture(false)}>
                   New picture
                 </button>
-                <button className="btn small solid" onClick={() => picture(true)} title="Its picture from Studio's view as it is now (the characters left out)">
+                <button className="btn small solid" onClick={() => picture(true)} title="Without the characters">
                   Picture from the view
                 </button>
-                <button className="btn small solid" onClick={() => pick(null)} title="Take the map away (Ctrl+Z puts it back)">
+                <button className="btn small solid" onClick={() => pick(null)}>
                   No map
                 </button>
               </div>
@@ -213,7 +212,6 @@ export function MapLibrary() {
         <div className="items-bar">
           <b>{shown.length}</b>
           <span className="pn-note">maps</span>
-          <Help text="Click a map to load it into the scene (Ctrl+Z puts the last one back). A map gets its picture the first time it's loaded from here, from a standing view near its middle without the characters; or make them all at once. ★ keeps a favourite." />
           <span style={{ flex: 1 }} />
           {batch ? (
             <>
@@ -224,17 +222,17 @@ export function MapLibrary() {
             </>
           ) : (
             missing > 0 && (
-              <button className="btn small solid" onClick={makeAll} title="Load each map without a picture in turn and take its picture; the scene's own map comes back after">
+              <button className="btn small solid" onClick={makeAll} title="Make the missing map pictures">
                 Make {missing} picture{missing === 1 ? '' : 's'}
               </button>
             )
           )}
-          <button className="btn small solid" onClick={load} title="Read Studio's map list again (after adding mods)">
+          <button className="btn small solid" onClick={load} title="Reload the map list">
             Refresh
           </button>
         </div>
         <div className="items-scroll">
-          {!shown.length && <div className="empty">{show === 'fav' ? 'No favourites yet: star maps to keep them here.' : show === 'recent' ? 'Maps you load show up here.' : 'Nothing matches.'}</div>}
+          {!shown.length && <div className="empty">{show === 'fav' ? 'No favourites yet' : show === 'recent' ? 'No recent maps' : 'Nothing matches'}</div>}
           <div className="maps-grid">
             {shown.map((m) => {
               const fav = !!lib.get(key(m.no)).favorite;
@@ -259,7 +257,7 @@ export function MapLibrary() {
                       ],
                     });
                   }}
-                  title={`${mapName(m)}${on ? '\nIn the scene' : '\nClick to load it into the scene'}`}
+                  title={`${mapName(m)}${on ? '\nIn the scene' : ''}`}
                 >
                   <div className="items-pic">
                     {m.thumb ? <img src={url(m.no)} alt="" loading="lazy" draggable={false} /> : <span className="maps-nopic"><Icon name="map" size={22} />no picture yet</span>}
@@ -355,10 +353,10 @@ export function BackgroundLibrary() {
       <aside className="items-side">
         <h2 className="page-title">Backgrounds</h2>
         <div className="seg items-show">
-          <button className={isBg ? 'on' : ''} onClick={() => setKind('bg')} title="A picture behind the scene, where there's no map (or around it)">
+          <button className={isBg ? 'on' : ''} onClick={() => setKind('bg')} title="A picture behind the scene">
             Backgrounds
           </button>
-          <button className={!isBg ? 'on' : ''} onClick={() => setKind('frame')} title="A frame over the picture: a border, an overlay">
+          <button className={!isBg ? 'on' : ''} onClick={() => setKind('frame')} title="An overlay on top of the view">
             Frames
           </button>
         </div>
@@ -366,14 +364,13 @@ export function BackgroundLibrary() {
         <div className="seg items-show">
           {(['all', 'fav', 'recent'] as Show[]).map((s) => (
             <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>
-              {s === 'all' ? 'All' : s === 'fav' ? '★ Favourites' : 'Recent'}
+              {s === 'all' ? 'All' : s === 'fav' ? (<><StarIcon filled={show === 'fav'} size={12} /> Favourites</>) : 'Recent'}
             </button>
           ))}
         </div>
         <section className="maps-now">
           <h3>
             In this scene
-            <Help text={isBg ? 'Studio shows the background behind everything: on its own (no map) it fills the view; with a map it shows where the map has no sky. Saved with the scene.' : 'A frame is shown over Studio’s view: borders, vignettes, overlays (PNG with see-through parts). Saved with the scene.'} />
           </h3>
           <div className="maps-now-name">
             <b>{list?.current || 'None'}</b>
@@ -386,7 +383,7 @@ export function BackgroundLibrary() {
           )}
           <div className="maps-actions">
             {window.studioEx?.openImage && (
-              <button className="btn small solid" onClick={addPicture} title={`Copy a PNG or JPG into UserData/${kind} and use it`}>
+              <button className="btn small solid" onClick={addPicture} title={`Copy a PNG or JPG into UserData/${kind}`}>
                 Add a picture…
               </button>
             )}
@@ -402,18 +399,19 @@ export function BackgroundLibrary() {
         <div className="items-bar">
           <b>{files.length}</b>
           <span className="pn-note">{isBg ? 'backgrounds' : 'frames'}</span>
-          <Help text="Click one to use it in the scene, None to take it away. Ctrl+Z undoes. ★ keeps a favourite. Pictures in the folder show here as they are." />
           <span style={{ flex: 1 }} />
-          <button className="btn small solid" onClick={load} title="Read the folder again">
+          <button className="btn small solid" onClick={load} title="Reload the folder">
             Refresh
           </button>
         </div>
         <div className="items-scroll">
-          {list && !files.length && show !== 'all' && <div className="empty">{show === 'fav' ? `No favourites yet: star ${isBg ? 'backgrounds' : 'frames'} to keep them here.` : `${isBg ? 'Backgrounds' : 'Frames'} you use show up here.`}</div>}
+          {list && !files.length && show !== 'all' && <div className="empty">{show === 'fav' ? 'No favourites yet' : `No recent ${isBg ? 'backgrounds' : 'frames'}`}</div>}
           <div className="maps-grid">
             <div {...pressable} className={`items-tile maps-tile ${!list?.current ? 'on' : ''}`} onClick={() => set('')} title="No picture">
               <div className="items-pic">
-                <span className="maps-nopic">None</span>
+                <span className="maps-nopic">
+                  <Icon name="close" size={22} />
+                </span>
               </div>
               <span className="items-name">None</span>
             </div>

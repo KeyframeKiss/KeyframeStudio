@@ -44,7 +44,7 @@ export function AppearancePage() {
   const accentHex = (look: 'dark' | 'light') => ACCENTS.find((a) => a.id === accent)![look];
   return (
     <Page max={900} title="Appearance">
-      <Section title="Theme" help="Dark suits a dim room and a second monitor beside Studio. Match Windows follows your Windows setting, and changes with it.">
+      <Section title="Theme">
         <div className="ap-themes" role="radiogroup" aria-label="Theme">
           {THEMES.map((t) => {
             const look = t.id === 'system' ? resolved : t.id;
@@ -64,7 +64,7 @@ export function AppearancePage() {
           })}
         </div>
       </Section>
-      <Section title="Accent" help="The colour for what's on, selected or next to do: switches, the playhead's tag, primary buttons.">
+      <Section title="Accent" help="The highlight colour.">
         <div className="ap-accents" role="radiogroup" aria-label="Accent colour">
           {ACCENTS.map((a) => (
             <button key={a.id} type="button" role="radio" aria-checked={accent === a.id} className={`ap-accent ${accent === a.id ? 'on' : ''}`} onClick={() => setAppearance({ accent: a.id })}>

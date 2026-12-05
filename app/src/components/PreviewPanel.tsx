@@ -158,7 +158,7 @@ export function PreviewPanel() {
             </option>
           ))}
         </select>
-        <select className="input small" value={format} onChange={(e) => setFormat(e.target.value as 'raw' | 'jpeg')} title="Raw: least work for Studio (recommended). JPEG: smaller frames, but Studio spends ~7 ms encoding each one.">
+        <select className="input small" value={format} onChange={(e) => setFormat(e.target.value as 'raw' | 'jpeg')} title="Raw is faster for Studio">
           <option value="raw">Raw</option>
           <option value="jpeg">JPEG</option>
         </select>

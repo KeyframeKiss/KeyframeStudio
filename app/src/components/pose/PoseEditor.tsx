@@ -517,7 +517,7 @@ export function PoseEditor(props: PoseEditorProps) {
       <div className="fx-row pe-stack">
         <label>
           Place
-          <Help text={byTarget ? `Where the ${targetWords(t!.name).replace(/^./, (c) => c.toLowerCase())} is, in the scene (Studio's units). This limb is posed by its target: move it here, or drag its target diamond on the figure.` : "Where the whole character stands, in the scene (Studio's units) — the same as dragging the hips on the figure. Joints themselves only turn: a limb's bones keep their length."} />
+          <Help text={byTarget ? `Where the ${targetWords(t!.name).replace(/^./, (c) => c.toLowerCase())} is in the scene.` : 'Where the character stands in the scene.'} />
         </label>
         <span className="pe-xyz">
           {[0, 1, 2].map((k) => (
@@ -712,7 +712,7 @@ export function PoseEditor(props: PoseEditorProps) {
                       key={j.name}
                       className={`pe-joint ${on ? 'on' : also ? 'also' : ''}`}
                       aria-pressed={on}
-                      title="Double-click to bring it into view; Ctrl-click to turn it together with the picked joint"
+                      title="Ctrl-click to add to the group"
                       onClick={(e) => pick(j.name, e.ctrlKey || e.shiftKey)}
                       onDoubleClick={() => setFocus((f) => ({ name: j.name, n: (f?.n ?? 0) + 1 }))}
                     >
@@ -747,8 +747,8 @@ export function PoseEditor(props: PoseEditorProps) {
           ringLabel={(n, k) => JOINT_BY_NAME[n]?.axes.find((a) => a.axis === k)?.label ?? 'XYZ'[k]}
         />
         <div className="pe-switches">
-          <SwitchCard on={mirrorLive} label="Mirror" help="Mirror as you pose: turning a joint (or reaching, or moving a target) poses the other side too, mirrored." onChange={setMirrorLive} />
-          <SwitchCard on={limits} label="Limits" help="Natural limits: joints stop where a body would (each slider's range). With this off, any angle can be typed." onChange={setLimits} />
+          <SwitchCard on={mirrorLive} label="Mirror" help="Pose both sides at once." onChange={setMirrorLive} />
+          <SwitchCard on={limits} label="Limits" help="Keep joints within natural limits." onChange={setLimits} />
         </div>
         <div className="pe-views seg" role="group" aria-label="View">
           {(['front', 'side', 'back', 'top'] as FigView[]).map((v) => (
@@ -763,7 +763,7 @@ export function PoseEditor(props: PoseEditorProps) {
               <span className={`posing-dot ${m}`} /> {MODE_WORD[m]}
             </span>
           ))}
-          <Help text="Drag to look around (right button: move, wheel: closer). Click a joint to pick it (Ctrl-click: more joints that turn together), double-click to bring it into view; drag its rings to turn it (Shift: finer). Drag a hand or ankle to reach, the hips to move the whole body, a target diamond to move it (limbs posed by a target). Keys: ↑ ↓ the first slider, ← → the second, Page Up / Down the third (Shift finer, Ctrl coarser); Tab / Shift+Tab the next or previous joint. Studio follows as you go, and its camera stays where it is." />
+          <Help text="Drag to look around. Drag rings to turn a joint, a hand or ankle to reach." />
         </div>
       </div>
 
@@ -779,7 +779,7 @@ export function PoseEditor(props: PoseEditorProps) {
       {/* ---- the picked joint */}
       <aside className="pe-editor">
         {!def || !present(def) ? (
-          <EmptyState title="Pick a joint">Click one on the figure, in the list, or in Studio's view.</EmptyState>
+          <EmptyState title="Pick a joint" />
         ) : (
           <>
             <div className="pe-title">
@@ -800,7 +800,7 @@ export function PoseEditor(props: PoseEditorProps) {
               {!limbOfRegion && extraOfRegion && <small className="pe-mode">{extraOn(extraOfRegion) ? 'Joints' : hand ? 'Hand shape' : 'Animation'}</small>}
               <button
                 className="btn icon solid"
-                title={group.length ? `Key these ${group.length + 1} joints at the playhead` : 'Key this joint at the playhead (a track is made if it has none)'}
+                title={group.length ? `Key these ${group.length + 1} joints` : 'Key this joint'}
                 onClick={() => void keyJoints([def.name, ...group], group.length ? `${group.length + 1} joints` : jointWords(def.name).toLowerCase())}
               >
                 <Icon name="key" size={12} />
@@ -810,14 +810,13 @@ export function PoseEditor(props: PoseEditorProps) {
               <div className="pe-group">
                 <span>
                   Turning with it: {group.map((n) => jointWords(n)).join(', ')}
-                  <Help text="Changes to the picked joint (its rings, sliders, X / Y / Z, the arrow keys) go to these joints too, the same in body terms: Raise raises each, Bend bends each. Ctrl-click a joint again to take it out." />
                 </span>
-                <button className="btn icon solid" title="Just the picked joint again" aria-label="Clear the group" onClick={() => setGroup([])}>
+                <button className="btn icon solid" title="Clear the group" aria-label="Clear the group" onClick={() => setGroup([])}>
                   <Icon name="close" size={11} />
                 </button>
               </div>
             )}
-            {limbOfRegion && limbMode(limbOfRegion) === 'ik' && <div className="pe-note">This limb follows its target. Turning a joint here poses it by its joints instead, from where it is now.</div>}
+            {limbOfRegion && limbMode(limbOfRegion) === 'ik' && <div className="pe-note">Follows its target</div>}
             {def.axes.map((a) => (
               <NumRow
                 key={a.label}
@@ -837,7 +836,7 @@ export function PoseEditor(props: PoseEditorProps) {
             <div className="fx-row pe-stack">
               <label>
                 X / Y / Z
-                <Help text="The joint's three stored angles, as Studio's own joint posing shows them and Timeline keys them (turned in the order Z, X, then Y). The sliders above are the same turn in a body's words." />
+                <Help text="The joint's raw angles." />
               </label>
               <span className="pe-xyz">
                 {[0, 1, 2].map((k) => (
@@ -862,25 +861,24 @@ export function PoseEditor(props: PoseEditorProps) {
             </div>
             {placeRow()}
             <div className="pe-actions">
-              <button className="btn small solid" onClick={() => straighten([def.name, ...group])} title="Straight, as in a T-pose (a finger: flat)">
+              <button className="btn small solid" onClick={() => straighten([def.name, ...group])} title="Back to T-pose">
                 Straighten
               </button>
               {mirrorName(def.name) !== def.name && (
-                <button className="btn small solid" onClick={() => mirrorJoint(def.name)} title="Give the same joint on the other side this pose, mirrored">
+                <button className="btn small solid" onClick={() => mirrorJoint(def.name)}>
                   Mirror to the other side
                 </button>
               )}
               {region && (
                 <button
                   className="btn small solid"
-                  title={`Key every joint of the ${REGIONS.find((x) => x.id === region)!.label.toLowerCase()} at the playhead`}
                   onClick={() => void keyJoints(Object.values(JOINT_BY_NAME).filter((j) => j.region === region).map((j) => j.name), `the ${REGIONS.find((x) => x.id === region)!.label.toLowerCase()}`)}
                 >
                   <Icon name="key" size={11} /> Key the {REGIONS.find((x) => x.id === region)!.label.replace(/^(Right|Left) /, '').toLowerCase()}
                 </button>
               )}
               {region && (region.endsWith('R') || region.endsWith('L')) && (
-                <button className="btn small solid" onClick={() => mirrorRegion(region)} title="Every joint of this arm, hand or leg, mirrored onto the other side (one undo step)">
+                <button className="btn small solid" onClick={() => mirrorRegion(region)}>
                   Copy the whole {REGIONS.find((x) => x.id === region)!.label.replace(/^(Right|Left) /, '').toLowerCase()} across
                 </button>
               )}
@@ -890,13 +888,13 @@ export function PoseEditor(props: PoseEditorProps) {
               <div className="pe-card">
                 <div className="pe-card-head">
                   <b>Fingers</b>
-                  <Help text="Joints: the fingers hold the pose you give them. The grips set every finger at once, then fine-tune one finger at a time: Curl bends it at all three joints together; Spread moves it toward or away from the thumb. Hand shape: one of Studio's ready-made hand shapes instead (the fingers aren't posed by their joints)." />
+                  <Help text="Pose the fingers, or pick a ready-made hand shape." />
                   <span className="spacer" />
                   <div className="seg" role="group" aria-label="How the fingers are posed">
-                    <button className={extraOn(hand) ? 'on' : ''} aria-pressed={extraOn(hand)} onClick={() => !extraOn(hand) && props.setExtra(hand, true)} title="The fingers hold the pose you give them here, from where they are now">
+                    <button className={extraOn(hand) ? 'on' : ''} aria-pressed={extraOn(hand)} onClick={() => !extraOn(hand) && props.setExtra(hand, true)} title="Pose each finger">
                       Joints
                     </button>
-                    <button className={!extraOn(hand) ? 'on' : ''} aria-pressed={!extraOn(hand)} onClick={() => extraOn(hand) && props.setExtra(hand, false)} title="One of Studio's ready-made hand shapes">
+                    <button className={!extraOn(hand) ? 'on' : ''} aria-pressed={!extraOn(hand)} onClick={() => extraOn(hand) && props.setExtra(hand, false)} title="Ready-made hand shapes">
                       Hand shape
                     </button>
                   </div>
@@ -960,7 +958,7 @@ export function PoseEditor(props: PoseEditorProps) {
               <div className="pe-card">
                 <div className="pe-card-head">
                   <b>Whole back</b>
-                  <Help text="One bend shared evenly by the lower and upper back — a smooth curve instead of a kink." />
+                  <Help text="Bend the lower and upper back together." />
                 </div>
                 {['Bend', 'Turn', 'Lean'].map((label, k) => (
                   <NumRow key={label} label={label} value={backSum(k)} min={-90} max={90} step={0.5} digits={1} unit="°" limit={[-180, 180]} onChange={(v) => setBack(k, v)} onCommit={() => done()} />
@@ -973,7 +971,6 @@ export function PoseEditor(props: PoseEditorProps) {
         <div className="pe-card pe-mix">
           <div className="pe-card-head">
             <b>Mix in a saved pose</b>
-            <Help text="Blend toward a pose from your library by any amount — the whole body, or only the picked joint's part (an arm, a hand…). Joint angles are blended (targets aren't). Let go of the slider to keep the mix; Ctrl+Z undoes it." />
           </div>
           {mixPose ? (
             <>
@@ -984,7 +981,7 @@ export function PoseEditor(props: PoseEditorProps) {
                 </button>
                 <button
                   className="btn icon solid"
-                  title="Remove this pose (what's already mixed in stays; Ctrl+Z undoes it)"
+                  title="Remove the pose"
                   aria-label="Remove the pose"
                   onClick={() => {
                     mixSession.current++;
@@ -1051,7 +1048,7 @@ function SavePoseCard({ id }: { id: number }) {
     setBusy(true);
     try {
       await bridge.request('pose.save', { id, name: name.trim(), folder, picture: true });
-      toast(`Saved “${name.trim()}” to the pose library, with a picture`, 'done');
+      toast(`Saved “${name.trim()}”`, 'done');
       setName('');
     } catch (e) {
       toast(String((e as Error)?.message ?? e), 'error');
@@ -1063,7 +1060,6 @@ function SavePoseCard({ id }: { id: number }) {
     <div className="pe-card pe-save">
       <div className="pe-card-head">
         <b>Save to the pose library</b>
-        <Help text="The whole pose as it is now, as Studio's own pose file (it shows in Studio's pose list too), with a picture of the character for the library. Then it's in Library › Poses and the Mix popup." />
       </div>
       <form
         className="pe-save-row"

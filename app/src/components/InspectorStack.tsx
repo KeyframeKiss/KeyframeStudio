@@ -74,7 +74,7 @@ export function Group({ ws, id, title, icon, extra, defaultOpen = true, pinned =
 }
 
 /** What the panel below is about: the object selected in Studio (+N more). */
-export function SelectionHeader({ empty }: { empty?: ReactNode }) {
+export function SelectionHeader({ empty }: { empty?: ReactNode | true }) {
   const sel = useStore((s) => s.studioSelection);
   const nodes = useStore((s) => s.nodes);
   useStore((s) => s.showEnglish);
@@ -83,7 +83,7 @@ export function SelectionHeader({ empty }: { empty?: ReactNode }) {
     return empty ? (
       <div className="empty">
         <strong>Nothing selected</strong>
-        {empty}
+        {empty !== true && empty}
       </div>
     ) : null;
   return (

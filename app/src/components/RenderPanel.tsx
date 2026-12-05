@@ -165,7 +165,7 @@ export function RenderPanel() {
     const r = await call<RenderStatus>('render.start', { ...speedPrefs(), ...(sendVersions() ? { versions: toWire(versions) } : {}), useShots: shots.length > 0 && liveCuts });
     if (!r) return;
     setSt(r);
-    toast('Rendering. Leave Studio alone until it finishes');
+    toast('Rendering. Leave Studio alone');
     // Keyframe Studio plays the timeline while VideoExport records (VideoExport doesn't play it itself)
     if (r.settings.limit !== 'Animation') {
       const q = await call<QueueState>('render.queueStatus');
@@ -194,7 +194,7 @@ export function RenderPanel() {
         window.clearInterval(qpoll.current);
         toast(q.error ? `Render stopped: ${q.error}` : (q.total ?? 1) > 1 ? `Rendered ${q.done} of ${q.total} videos` : 'Render finished', q.error ? 'error' : 'done');
         if (!q.error) celebrate();
-        if (q.audioError) toast(`The video is fine, but the audio couldn't be added: ${q.audioError}`, 'error');
+        if (q.audioError) toast(`Couldn't add the audio: ${q.audioError}`, 'error');
       }
     }, 1000);
   };
@@ -291,7 +291,7 @@ export function RenderPanel() {
             Stop
           </button>
         ) : (
-          <button className="btn primary render-go" disabled={what === 'shots' && !picked.length} onClick={start} title="Studio plays the timeline and captures every frame from the current camera — leave it alone until it finishes">
+          <button className="btn primary render-go" disabled={what === 'shots' && !picked.length} onClick={start} title="Render from the current camera">
             {what === 'shots' ? (picked.length === 1 ? `Render “${picked[0].name}”` : `Render ${picked.length} shots`) : 'Render'}
           </button>
         )}
@@ -312,7 +312,7 @@ export function RenderPanel() {
               <button className={what === 'timeline' ? 'on' : ''} disabled={running} onClick={() => setWhat('timeline')}>
                 Whole timeline
               </button>
-              <button className={what === 'shots' ? 'on' : ''} disabled={running || !shots.length} onClick={() => setWhat('shots')} title={shots.length ? 'One video per shot, through its own camera' : 'Add shots in Shots & camera first'}>
+              <button className={what === 'shots' ? 'on' : ''} disabled={running || !shots.length} onClick={() => setWhat('shots')} title={shots.length ? 'One video per shot' : 'Add shots first'}>
                 Shots ({shots.length})
               </button>
             </div>
@@ -321,13 +321,13 @@ export function RenderPanel() {
                 <div className="cleanup-row" style={{ marginTop: 10 }}>
                   <span>Length</span>
                   <div className="seg">
-                    <button className={s.limit === 'Timeline' ? 'on' : ''} disabled={running || !st.limits.includes('Timeline')} onClick={() => set({ limit: 'Timeline', limitNumber: 1 })} title="The whole timeline from the start, once">
+                    <button className={s.limit === 'Timeline' ? 'on' : ''} disabled={running || !st.limits.includes('Timeline')} onClick={() => set({ limit: 'Timeline', limitNumber: 1 })} title="The whole timeline, once">
                       All of it
                     </button>
-                    <button className={s.limit === 'Seconds' ? 'on' : ''} disabled={running} onClick={() => set({ limit: 'Seconds', limitNumber: s.limitNumber > 0 ? s.limitNumber : 5 })} title="Plays the animation from the playhead for as long as you set">
+                    <button className={s.limit === 'Seconds' ? 'on' : ''} disabled={running} onClick={() => set({ limit: 'Seconds', limitNumber: s.limitNumber > 0 ? s.limitNumber : 5 })} title="A set time from the playhead">
                       From the playhead
                     </button>
-                    <button className={s.limit === 'none' ? 'on' : ''} disabled={running} onClick={() => set({ limit: 'none' })} title="Plays the animation from the playhead to the end of the timeline (Stop ends it early)">
+                    <button className={s.limit === 'none' ? 'on' : ''} disabled={running} onClick={() => set({ limit: 'none' })} title="From the playhead to the end">
                       To the end
                     </button>
                   </div>
@@ -366,14 +366,14 @@ export function RenderPanel() {
             <div className="cleanup-row" style={{ marginTop: 10 }}>
               <span>
                 Warm-up
-                <Help text="So hair and clothes physics have settled when recording starts. Quick plays the 1.5 s leading into the start (or holds still there). Play through plays the whole range first, in real time: slower, but a looping animation then joins up seamlessly. For shots, each shot warms up on its own." />
+                <Help text="Lets physics settle before recording." />
               </span>
               <div className="seg">
                 {(
                   [
-                    ['off', 'Off', 'Start recording straight away'],
-                    ['quick', 'Quick', 'Plays the 1.5 s leading into the start (or holds still there) so physics settle'],
-                    ['play', 'Play through', 'Plays the whole range first, in real time — for seamless loops'],
+                    ['off', 'Off', 'No warm-up'],
+                    ['quick', 'Quick', 'Play 1.5 s before the start'],
+                    ['play', 'Play through', 'Play the whole range first, for seamless loops'],
                   ] as const
                 ).map(([id, label, hint]) => (
                   <button
@@ -391,19 +391,19 @@ export function RenderPanel() {
             <div className="cleanup-row">
               <span>
                 Recording
-                <Help text="Straight to video sends each frame into the video as it's rendered: no image files on disk and no encoding wait at the end, so it's the fastest. Image files is VideoExport's own way (each frame saved as a picture, then put together) — use it if you want to keep the frames. GIF and AVI always use image files." />
+                <Help text="How frames become the video." />
               </span>
               <div className="seg">
                 {(
                   [
-                    ['direct', 'Straight to video', 'Each frame goes into the video as it renders: no image files, no wait at the end'],
-                    ['files', 'Image files', "VideoExport's own way: frames saved as pictures, then put together"],
+                    ['direct', 'Straight to video', 'Fastest, no image files'],
+                    ['files', 'Image files', 'Keeps the frames as pictures'],
                   ] as const
                 ).map(([id, label, hint]) => {
                   const direct = DIRECT_FORMATS.includes(s.format) && s.autoEncode; // keeping only the frames is image files
                   const can = id === 'files' || direct;
                   const on = id === 'direct' ? s.frames === 'direct' && direct : s.frames !== 'direct' || !direct;
-                  const why = !s.autoEncode ? 'Making the video is off: the frames are kept as image files' : `${s.format} always uses image files`;
+                  const why = !s.autoEncode ? 'Making the video is off' : `${s.format} always uses image files`;
                   return (
                     <button key={id} className={on ? 'on' : ''} title={can ? hint : why} disabled={running || !can} onClick={() => set({ frames: id })}>
                       {label}
@@ -415,10 +415,10 @@ export function RenderPanel() {
             <div className="cleanup-row">
               <span>
                 Speed
-                <Help text="Draft renders without Screencap's supersampling: much faster, with slightly rougher edges — for checking timing. Encoding (MP4): Balanced is quick with about the same file size; Smallest files uses VideoExport's own slower setting; GPU uses the graphics card's encoder (fastest, files a bit larger)." />
+                <Help text="Render and encoding speed." />
               </span>
               <div className="render-speed">
-              <label className="render-check" title="No supersampling: much faster, slightly rougher edges">
+              <label className="render-check" title="No supersampling, much faster">
                 <input type="checkbox" checked={!!s.draft} disabled={running} onChange={(e) => set({ draft: e.target.checked })} />
                 Draft
               </label>
@@ -426,9 +426,9 @@ export function RenderPanel() {
                 <div className="seg">
                   {(
                     [
-                      ['balanced', 'Balanced', 'x264, medium: quick, about the same size'],
-                      ['small', 'Smallest files', "VideoExport's own encoder setting (slower)"],
-                      ['gpu', 'GPU', st.gpuEncode ? "The graphics card's encoder: fastest, files a bit larger" : st.gpuEncode === false ? 'Needs an NVIDIA graphics card' : 'Checking the graphics card…'],
+                      ['balanced', 'Balanced', 'x264 medium'],
+                      ['small', 'Smallest files', 'Slower'],
+                      ['gpu', 'GPU', st.gpuEncode ? 'Fastest, slightly larger files' :st.gpuEncode === false ? 'Needs an NVIDIA graphics card' : 'Checking the graphics card…'],
                     ] as const
                   ).map(([id, label, hint]) => (
                     <button key={id} className={(s.encode ?? 'small') === id ? 'on' : ''} title={hint} disabled={running || (id === 'gpu' && !st.gpuEncode)} onClick={() => set({ encode: id })}>
@@ -447,14 +447,14 @@ export function RenderPanel() {
             <div>
               <b>
                 Picture
-                <Help text="Click a size to render at it. Tick more sizes (the + in a tile's corner) to get one video of each from one render — each can have its own framing below." />
+                <Help text="Sizes to render, one video each." />
               </b>
             </div>
           </div>
           <div className="look-card-body">
             <div className="render-sizes">
               {SIZES.map((x) => (
-                <button key={x.label} className={`render-size ${has(x) ? 'on' : ''}`} disabled={running} onClick={() => pickOnly(x)} title={x.w ? `${x.w}×${x.h} — rendered at this size (another shape is framed, never stretched)` : viaScreencap ? `Screencap's size (${nativeLabel}), set in its own settings` : "Studio's window size"}>
+                <button key={x.label} className={`render-size ${has(x) ? 'on' : ''}`} disabled={running} onClick={() => pickOnly(x)} title={x.w ? `${x.w}×${x.h}` : viaScreencap ? `Screencap's size (${nativeLabel})` : "Studio's window size"}>
                   <i style={x.w ? { aspectRatio: `${x.w} / ${x.h}` } : { aspectRatio: native ? `${native[0]} / ${native[1]}` : '16 / 10', borderStyle: 'dashed' }} />
                   <b>{x.w ? x.label : viaScreencap ? 'Screencap' : x.label}</b>
                   <small>{x.w ? x.hint : nativeLabel || x.hint}</small>
@@ -462,7 +462,7 @@ export function RenderPanel() {
                     className={`render-also ${has(x) ? 'on' : ''}`}
                     role="checkbox"
                     aria-checked={has(x)}
-                    title={has(x) ? (versions.length > 1 ? 'Don’t make this version' : 'The only version') : 'Also make this size — one video each'}
+                    title={has(x) ? (versions.length > 1 ? 'Don’t make this version' : 'The only version') : 'Also make this size'}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!running) toggle(x);
@@ -482,9 +482,7 @@ export function RenderPanel() {
                 </button>
               )}
             </div>
-            <div className="render-versions-hint">
-              {versions.length > 1 ? `${versions.length} versions — one video each. ` : ''}Click a size to use just that one; tick <b>+</b> on more sizes to get a video of each from one render.
-            </div>
+            {versions.length > 1 && <div className="render-versions-hint">{versions.length} versions, one video each</div>}
             <div className="cleanup-row" style={{ marginTop: 10 }}>
               <span>Frame rate</span>
               <div className="seg">
@@ -505,7 +503,6 @@ export function RenderPanel() {
             <div>
               <b>
                 File
-                <Help text="Format and what happens to the frames" />
               </b>
             </div>
           </div>
@@ -519,8 +516,8 @@ export function RenderPanel() {
               ))}
             </div>
             {shots.length > 0 && what === 'timeline' && (
-              <label className="rigs-opt" style={{ marginTop: 10 }} title="The same switch as Shoot › Shots: the render follows the shots — their cameras, cuts and transitions (shots with camera keys play their keys). Off: the timeline's own camera.">
-                <input type="checkbox" checked={liveCuts} disabled={running} onChange={(e) => setLiveCuts(e.target.checked)} /> Play the edit ({shots.length} shot{shots.length === 1 ? '' : 's'}): their cameras, cuts and transitions
+              <label className="rigs-opt" style={{ marginTop: 10 }}>
+                <input type="checkbox" checked={liveCuts} disabled={running} onChange={(e) => setLiveCuts(e.target.checked)} /> Play the edit ({shots.length} shot{shots.length === 1 ? '' : 's'})
               </label>
             )}
             <label className="rigs-opt" style={{ marginTop: shots.length > 0 && what === 'timeline' ? 0 : 10 }}>
@@ -529,9 +526,9 @@ export function RenderPanel() {
             <label className="rigs-opt" style={{ marginTop: 0 }}>
               <input type="checkbox" checked={s.deleteFrames} disabled={running || !s.autoEncode} onChange={(e) => set({ deleteFrames: e.target.checked })} /> Delete the frame images afterwards
             </label>
-            <label className="rigs-opt" style={{ marginTop: 0 }} title="The scene's audio clips are mixed into the finished video, each where it plays on the timeline, with its volume, balance, speed, fades and trims">
+            <label className="rigs-opt" style={{ marginTop: 0 }}>
               <input type="checkbox" checked={s.audio} disabled={running || !s.autoEncode || s.format === 'GIF'} onChange={(e) => set({ audio: e.target.checked })} /> Include the audio
-              {s.format === 'GIF' ? ' (GIFs have no sound)' : audioClips ? ` (${audioClips} clip${audioClips > 1 ? 's' : ''})` : ' (no audio in this scene)'}
+              {s.format === 'GIF' ? ' (no sound in GIFs)' : audioClips ? ` (${audioClips} clip${audioClips > 1 ? 's' : ''})` : ' (no audio in this scene)'}
             </label>
           </div>
         </div>
@@ -541,7 +538,7 @@ export function RenderPanel() {
             <div>
               <b>
                 Output
-                <Help text="Where the videos go. Renders what Studio's camera sees (shots: each through its own camera). More options in VideoExport's own window (Ctrl+E in Studio)." />
+                <Help text="Where the videos go." />
               </b>
             </div>
             {window.studioEx?.openFolder && (

@@ -25,26 +25,26 @@ export const FACE_FEATURES: FaceFeature[] = [
     bones: [
       { name: 'cf_J_FaceBase', label: 'Whole head' },
       { name: 'cf_J_FaceUp_ty', label: 'Upper face' },
-      { name: 'cf_J_FaceUp_tz', label: 'Forehead & brow ridge', hint: 'Upper front of the head: eyes, brow ridge and brows' },
+      { name: 'cf_J_FaceUp_tz', label: 'Forehead & brow ridge', hint: 'Eyes, brow ridge and brows' },
       { name: 'cf_J_FaceLow_tz', label: 'Lower face' },
-      { name: 'cf_J_FaceLow_sx', label: 'Lower face (not mouth)', hint: 'Like Lower face, but leaves the mouth alone' },
+      { name: 'cf_J_FaceLow_sx', label: 'Lower face (not mouth)', hint: 'Leaves the mouth alone' },
     ],
   },
   {
     id: 'eyes',
     label: 'Eyes',
     bones: [
-      { name: 'cf_J_Eye_tz', label: 'Both eyes', hint: 'Base of both eyes: depth and spacing together' },
-      { name: 'cf_J_Eye_tx_L', label: 'Eye', hint: 'Position and size of each eye' },
+      { name: 'cf_J_Eye_tz', label: 'Both eyes', hint: 'Depth and spacing' },
+      { name: 'cf_J_Eye_tx_L', label: 'Eye' },
       { name: 'cf_J_Eye_rz_L', label: 'Eye tilt', channels: ['rot', 'scale'] },
-      { name: 'cf_J_hitomi_tx_L', label: 'Iris', hint: 'Iris size. Position is left to the eye-look system.', channels: ['scale'] },
+      { name: 'cf_J_hitomi_tx_L', label: 'Iris', hint: 'Iris size', channels: ['scale'] },
     ],
   },
   {
     id: 'lids',
     label: 'Eyelids',
     bones: [
-      { name: 'cf_J_Eye01_s_L', label: 'Upper lid · inner corner', hint: 'Eyelid parts run from the inner upper corner around the eye' },
+      { name: 'cf_J_Eye01_s_L', label: 'Upper lid · inner corner' },
       { name: 'cf_J_Eye02_s_L', label: 'Upper lid · inner' },
       { name: 'cf_J_Eye03_s_L', label: 'Upper lid · middle' },
       { name: 'cf_J_Eye04_s_L', label: 'Upper lid · outer' },
@@ -58,7 +58,7 @@ export const FACE_FEATURES: FaceFeature[] = [
     id: 'brows',
     label: 'Brows',
     bones: [
-      { name: 'cf_J_Mayu_ty', label: 'Both brows', hint: 'Base of both eyebrows; distance from the forehead' },
+      { name: 'cf_J_Mayu_ty', label: 'Both brows', hint: 'Distance from the forehead' },
       { name: 'cf_J_Mayu_L', label: 'Eyebrow' },
       { name: 'cf_J_Mayumoto_L', label: 'Brow base' },
       { name: 'cf_J_MayuMid_s_L', label: 'Inner brow' },
@@ -84,8 +84,8 @@ export const FACE_FEATURES: FaceFeature[] = [
       { name: 'cf_J_MouthBase_rx', label: 'Mouth angle' },
       { name: 'cf_J_Mouthup', label: 'Upper lip' },
       { name: 'cf_J_MouthLow', label: 'Lower lip', hint: 'Also moves the lower teeth a little' },
-      { name: 'cf_J_Mouth_L', label: 'Mouth corner', hint: 'Can also smooth odd wrinkles around the mouth' },
-      { name: 'cf_J_MouthCavity', label: 'Inside of the mouth', hint: 'Adjust to fix clipping after scaling the mouth' },
+      { name: 'cf_J_Mouth_L', label: 'Mouth corner', hint: 'Smooths odd wrinkles' },
+      { name: 'cf_J_MouthCavity', label: 'Inside of the mouth', hint: 'Fixes clipping after scaling the mouth' },
     ],
   },
   {
@@ -94,8 +94,8 @@ export const FACE_FEATURES: FaceFeature[] = [
     bones: [
       { name: 'cf_J_CheekUpBase', label: 'Both cheeks' },
       { name: 'cf_J_CheekUp2_L', label: 'Cheekbone' },
-      { name: 'cf_J_CheekUp_s_L', label: 'Lower cheek', hint: 'Below the cheekbone (despite its name)' },
-      { name: 'cf_J_CheekLow_s_L', label: 'Jaw-line cheek', hint: 'Lowest part of the cheek, around the jaw' },
+      { name: 'cf_J_CheekUp_s_L', label: 'Lower cheek', hint: 'Below the cheekbone' },
+      { name: 'cf_J_CheekLow_s_L', label: 'Jaw-line cheek', hint: 'Around the jaw' },
     ],
   },
   {

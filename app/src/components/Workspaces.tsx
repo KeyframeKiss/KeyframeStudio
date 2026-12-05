@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { openLibrary, showTab, workingShot, renderShots, displayName, setOutputMode, useStore, type LibraryPage } from '../state/store';
-import { EmptyState } from './EditorBits';
+import { EmptyState, PageEmpty } from './EditorBits';
 import { BodySliders } from './AbmxSection';
 import { PosingPage } from './PosingPage';
 import { SculptPage } from './SculptPage';
@@ -63,13 +63,13 @@ export function Disconnected() {
         {status === 'open' ? (
           <>
             <h2>Timeline plugin missing</h2>
-            Keyframe Studio edits Timeline animations — install Timeline (part of the HSPE/KKPE packs).
+            Install Timeline (part of the HSPE/KKPE packs).
           </>
         ) : (
           <>
             <span className={`status-dot ${status === 'connecting' ? 'connecting' : ''}`} style={{ display: 'inline-block' }} />
             <h2>Waiting for CharaStudio…</h2>
-            Start <code>CharaStudio.exe</code>. Keyframe Studio connects by itself once its bridge plugin is in Koikatsu — first time here? Set it up in one click.
+            Start <code>CharaStudio.exe</code>.
           </>
         )}
         <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
@@ -168,11 +168,11 @@ function SubPage({ max = 760, children }: { max?: number; children: React.ReactN
 // Animate: scene | Timeline / Motion builder (+ clip shelf) / Face / Cleanup + transport | keys, selected object
 // ---------------------------------------------------------------------------
 const ANIMATE_TABS: SubTab[] = [
-  { id: 'timeline', label: 'Timeline', icon: 'tracks', hint: 'Dope sheet and graph editor (Tab switches)' },
-  { id: 'motion', label: 'Motion builder', icon: 'animate', hint: 'Line up Studio clips and poses on a character, blend them, and get keys' },
-  { id: 'face', label: 'Face', icon: 'target', hint: 'Animate a face: expressions keyed at the playhead, lip-sync, blinks' },
-  { id: 'cleanup', label: 'Cleanup', icon: 'sliders', hint: 'Lock a foot or hand, smooth, retime, loop, and find sudden moves or sliding feet' },
-  { id: 'routes', label: 'Paths', icon: 'map', hint: 'Paths things follow on the timeline: smooth curves on a map, a character walking one, Studio’s routes' },
+  { id: 'timeline', label: 'Timeline', icon: 'tracks', hint: 'Dope sheet and graph editor (Tab)' },
+  { id: 'motion', label: 'Motion builder', icon: 'animate', hint: 'Blend clips and poses into keys' },
+  { id: 'face', label: 'Face', icon: 'target', hint: 'Expressions, lip-sync, blinks' },
+  { id: 'cleanup', label: 'Cleanup', icon: 'sliders', hint: 'Fix and tidy animation' },
+  { id: 'routes', label: 'Paths', icon: 'map', hint: 'Paths that things follow' },
 ];
 
 export function AnimateWorkspace() {
@@ -277,14 +277,14 @@ function AnimateInspector() {
 // Character (internally 'pose'): scene | Poses / Animations / Face shape / Outfit / Body | the selected character's state
 // ---------------------------------------------------------------------------
 const POSE_TABS: SubTab[] = [
-  { id: 'poses', label: 'Poses', icon: 'pose', hint: 'The pose library: apply, save, mirror, copy between characters' },
-  { id: 'posing', label: 'Posing', icon: 'target', hint: 'The pose editor (every joint on a 3D figure), how each part is posed (joints or a target), target strength, joint correction, physics, every bone' },
-  { id: 'anims', label: 'Animations', icon: 'animate', hint: "Studio's animations for the selected character" },
-  { id: 'face', label: 'Face shape', icon: 'target', hint: 'Face parts, saved faces and expressions, mesh shapes' },
-  { id: 'outfit', label: 'Outfit', icon: 'look', hint: 'Clothes, saved outfits, accessories' },
-  { id: 'body', label: 'Body', icon: 'sliders', hint: 'Body sliders (ABMX): every bone’s size and position' },
-  { id: 'sculpt', label: 'Sculpt', icon: 'sparkle', hint: 'Shape the body, hair, clothes, items or the map with a brush in Studio’s view' },
-  { id: 'wet', label: 'Wet', icon: 'drop', hint: 'Paint liquids on a character, an item or the map, with drips that run down' },
+  { id: 'poses', label: 'Poses', icon: 'pose', hint: 'Pose library' },
+  { id: 'posing', label: 'Posing', icon: 'target', hint: 'Pose editor' },
+  { id: 'anims', label: 'Animations', icon: 'animate', hint: "Studio's animations" },
+  { id: 'face', label: 'Face shape', icon: 'target', hint: 'Face parts and expressions' },
+  { id: 'outfit', label: 'Outfit', icon: 'look', hint: 'Clothes and accessories' },
+  { id: 'body', label: 'Body', icon: 'sliders', hint: 'Body sliders (ABMX)' },
+  { id: 'sculpt', label: 'Sculpt', icon: 'sparkle', hint: 'Shape meshes with a brush' },
+  { id: 'wet', label: 'Wet', icon: 'drop', hint: 'Paint liquids' },
 ];
 
 export function PoseWorkspace() {
@@ -323,14 +323,15 @@ function PoseInspector() {
   const item = useStore(s => s.studioSelection.length === 1 && s.nodes[s.studioSelection[0]]?.type === 'Item' ? s.studioSelection[0] : null);
   const any = useStore((s) => s.studioSelection.length > 0);
   const isChar = useStore((s) => s.studioSelection.length > 0 && s.nodes[s.studioSelection[0]]?.type === 'Char');
+  const first = useStore((s) => (s.studioSelection.length ? s.nodes[s.studioSelection[0]] : undefined));
   return (
     <Stack>
-      <SelectionHeader empty="Select a character in the Scene list or in Studio. With several selected, changes apply to all of them." />
+      <SelectionHeader empty />
       {item !== null && <Group ws="pose" id="attachment" icon="target" title="Attachment">
         <AttachmentPanel key={item} id={item} />
       </Group>}
       {any && (
-        <Group ws="pose" id={isChar ? 'object' : 'object-item'} icon="target" title="Transform" pinned={item !== null}>
+        <Group ws="pose" id={isChar ? 'object' : 'object-item'} icon="target" title={<>Object <span className="group-sub">{first ? displayName(first) : ''}</span></>} pinned={item !== null}>
           <ObjectPanel bare />
         </Group>
       )}
@@ -342,13 +343,7 @@ function PoseInspector() {
 function BodyPage() {
   const id = useStore((s) => (s.studioSelection.length > 0 && s.nodes[s.studioSelection[0]]?.type === 'Char' ? s.studioSelection[0] : null));
   if (id == null)
-    return (
-      <div className="pg">
-        <div className="pg-inner" style={{ maxWidth: 760 }}>
-          <EmptyState title="Select a character">Pick the character whose body to adjust, in the Scene list or in Studio.</EmptyState>
-        </div>
-      </div>
-    );
+    return <PageEmpty title="Select a character" />;
   return (
     <SubPage max={1400}>
       <BodySliders key={id} id={id} />
@@ -378,9 +373,7 @@ function SculptTab() {
                 Sculpt the map
               </button>
             }
-          >
-            Pick what to sculpt, in the Scene list or in Studio (several: the brush works on whichever is under it), or the map the scene is set in.
-          </EmptyState>
+          />
         </div>
       </div>
     );
@@ -412,9 +405,7 @@ function WetTab() {
                 Wet the map
               </button>
             }
-          >
-            Pick what to paint liquids on, in the Scene list or in Studio (several: the brush works on whichever is under it), or the map the scene is set in.
-          </EmptyState>
+          />
         </div>
       </div>
     );
@@ -432,7 +423,7 @@ function PosingTab() {
     return (
       <div className="pg">
         <div className="pg-inner" style={{ maxWidth: 760 }}>
-          <EmptyState title="Select a character">Pick the character to pose, in the Scene list or in Studio.</EmptyState>
+          <EmptyState title="Select a character" />
         </div>
       </div>
     );
@@ -447,18 +438,16 @@ function PosingTab() {
 function OutfitPage() {
   const isChar = useStore((s) => s.studioSelection.length > 0 && s.nodes[s.studioSelection[0]]?.type === 'Char');
   if (!isChar)
-    return (
-      <EmptyState title="Select a character">Pick the character to dress, in the Scene list or in Studio.</EmptyState>
-    );
+    return <PageEmpty title="Select a character" />;
   return (
     <Page max={1100}>
       <Columns>
-        <Col label="What they wear">
+        <Col>
           <div className="outfit-col">
             <CharacterPanel bare sections={['outfit']} />
           </div>
         </Col>
-        <Col label="Outfits & accessories">
+        <Col>
           <div className="outfit-col">
             <OutfitPanel />
           </div>
@@ -472,11 +461,11 @@ function OutfitPage() {
 // Look: scene (for material targets) | Presets / Settings / Lighting (no side panel: everything is wide)
 // ---------------------------------------------------------------------------
 const LOOK_TABS: SubTab[] = [
-  { id: 'presets', label: 'Presets', icon: 'look', hint: 'Saved looks: apply all or some parts, at any strength' },
-  { id: 'picture', label: 'Picture', icon: 'sparkle', hint: "Colour, lens, atmosphere and character shading: Studio's settings and Keyframe Studio's effects together" },
-  { id: 'lighting', label: 'Lighting', icon: 'bolt', hint: "Studio's two lights, lighting rigs around a character, projectors (window light, blinds, leaf shadows, caustics, shapes, gradients), lights that aim at a character" },
-  { id: 'atmosphere', label: 'Atmosphere', icon: 'cloud', hint: 'Ground fog that reacts to characters, wind, weather, light beams, sky clouds, underwater, fog banks, steam, smoke and bubbles' },
-  { id: 'materials', label: 'Materials', icon: 'grid', hint: 'MaterialEditor: one material at a time, or one value across every material of a shader' },
+  { id: 'presets', label: 'Presets', icon: 'look', hint: 'Saved looks' },
+  { id: 'picture', label: 'Picture', icon: 'sparkle', hint: 'Colour, lens and shading' },
+  { id: 'lighting', label: 'Lighting', icon: 'bolt', hint: 'Lights, rigs and projectors' },
+  { id: 'atmosphere', label: 'Atmosphere', icon: 'cloud', hint: 'Fog, weather, smoke and water' },
+  { id: 'materials', label: 'Materials', icon: 'grid', hint: 'Material editor' },
 ];
 
 /** Look › Materials: one material at a time (MaterialEditor), or one value across every material of a shader. */
@@ -512,7 +501,7 @@ function MaterialsTab() {
         <MaterialEditorPage />
       ) : (
         <Page max={1100}>
-          <Section title="Materials by shader" help="One value across every material of the same shader on the selected characters or items, through MaterialEditor (saved like MaterialEditor edits).">
+          <Section title="Materials by shader" help="Set one value on every material of a shader.">
             <LookPanel cards={['materials']} />
           </Section>
         </Page>
@@ -626,7 +615,7 @@ function ObjectInspector({ ws }: { ws: string }) {
           <ObjectPanel bare />
         </Group>
       ) : (
-        <EmptyState title="Nothing selected">Select a light, camera or item in the Scene list or in Studio to move and adjust it here.</EmptyState>
+        <EmptyState title="Nothing selected">Select a light, camera or item</EmptyState>
       )}
     </Stack>
   );
@@ -661,9 +650,9 @@ const setShootTop = (v: number) => {
 };
 
 const SHOOT_TABS: SubTab[] = [
-  { id: 'shots', label: 'Shots & camera', icon: 'camera', hint: 'Shots, saved views, camera keys and moves, over the timeline' },
-  { id: 'audio', label: 'Audio', icon: 'pulse', hint: 'Clips, the mix, sound effects and air sounds that play with the timeline and go into renders' },
-  { id: 'output', label: 'Output', icon: 'record', hint: 'Videos (VideoExport) and pictures: sizes, versions, the queue' },
+  { id: 'shots', label: 'Shots & camera', icon: 'camera', hint: 'Shots and camera moves' },
+  { id: 'audio', label: 'Audio', icon: 'pulse', hint: 'Clips, mix and sound effects' },
+  { id: 'output', label: 'Output', icon: 'record', hint: 'Videos and pictures' },
 ];
 
 export function ShootWorkspace() {
@@ -747,7 +736,7 @@ function ShotsAndCamera() {
       <div className="shoot-top" style={{ flexBasis: `${top * 100}%` }}>
         <ShotsPage />
       </div>
-      <div className="shoot-split" onPointerDown={drag} onDoubleClick={() => setShootTop(0.48)} title="Drag to resize · double-click to reset" />
+      <div className="shoot-split" onPointerDown={drag} onDoubleClick={() => setShootTop(0.48)} title="Drag to resize, double-click to reset" />
       <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative' }}>
         <DopeSheet />
       </div>
@@ -768,19 +757,19 @@ interface PageDef {
 const LIBRARY_PAGES: PageDef[] = [
   { id: 'scenes', label: 'Scenes', icon: 'scenes', hint: 'Load, import, save scenes' },
   { id: 'characters', label: 'Characters', icon: 'pose', hint: 'Cards: add or swap characters' },
-  { id: 'items', label: 'Objects', icon: 'grid', hint: 'Every item and mod, with pictures' },
-  { id: 'maps', label: 'Maps', icon: 'map', hint: 'Every map and mod map: load one, its sun and extras' },
-  { id: 'backgrounds', label: 'Backgrounds', icon: 'image', hint: 'Pictures behind the scene, frames over it' },
-  { id: 'templates', label: 'Templates', icon: 'library', hint: "A scene's staging, reused in another scene" },
+  { id: 'items', label: 'Objects', icon: 'grid', hint: 'Items and mods' },
+  { id: 'maps', label: 'Maps', icon: 'map', hint: 'Maps and mod maps' },
+  { id: 'backgrounds', label: 'Backgrounds', icon: 'image', hint: 'Backgrounds and frames' },
+  { id: 'templates', label: 'Templates', icon: 'library', hint: 'Reusable staging' },
 ];
 const SETTINGS_PAGES: PageDef[] = [
-  { id: 'help', label: 'Help & guide', icon: 'book', hint: 'Getting started, good habits, fixes' },
+  { id: 'help', label: 'Help & guide', icon: 'book', hint: 'Guide and fixes' },
   { id: 'appearance', label: 'Appearance', icon: 'look', hint: 'Dark or light theme, accent colour' },
   { id: 'settings', label: 'Mod settings', icon: 'settings', hint: 'Every plugin option' },
-  { id: 'studio', label: 'Studio window', icon: 'eyeOff', hint: "Hide Studio's menus: just the picture" },
-  { id: 'translate', label: 'Translations', icon: 'translate', hint: 'Fix Japanese → English names' },
+  { id: 'studio', label: 'Studio window', icon: 'eyeOff', hint: "Hide Studio's menus" },
+  { id: 'translate', label: 'Translations', icon: 'translate', hint: 'Japanese to English names' },
   { id: 'shortcuts', label: 'Shortcuts', icon: 'keyboard', hint: 'Keyboard & mouse' },
-  { id: 'about', label: 'About & diagnostics', icon: 'pulse', hint: 'Versions, mods, bug reports' },
+  { id: 'about', label: 'About & diagnostics', icon: 'pulse', hint: 'Versions and bug reports' },
 ];
 
 function PageNav({ title, pages, page, onPick }: { title: string; pages: PageDef[]; page: LibraryPage; onPick: (p: LibraryPage) => void }) {
@@ -788,11 +777,10 @@ function PageNav({ title, pages, page, onPick }: { title: string; pages: PageDef
     <aside className="panel left lib-nav">
       <div className="lib-nav-title">{title}</div>
       {pages.map((p) => (
-        <button key={p.id} className={`lib-nav-item ${page === p.id ? 'active' : ''}`} onClick={() => onPick(p.id)}>
+        <button key={p.id} className={`lib-nav-item ${page === p.id ? 'active' : ''}`} onClick={() => onPick(p.id)} title={p.hint}>
           <Icon name={p.icon} size={16} />
           <span>
             <b>{p.label}</b>
-            <small>{p.hint}</small>
           </span>
         </button>
       ))}
@@ -826,12 +814,11 @@ export function SettingsWorkspace() {
       <PageNav title="Settings" pages={SETTINGS_PAGES} page={page} onPick={(p) => useStore.setState({ settingsPage: p })} />
       <main className="ws-center" style={{ position: 'relative' }}>
         {page === 'translate' && (
-          <div className="page">
-            <div className="page-inner narrow" style={{ padding: 16 }}>
-              <h2 className="page-title">Translations</h2>
+          <Page max={900} title="Translations">
+            <div className="tr-page">
               <TranslatePanel />
             </div>
-          </div>
+          </Page>
         )}
         {page === 'settings' && <ModSettings />}
         {page === 'about' && <DiagnosticsPage />}
@@ -839,12 +826,9 @@ export function SettingsWorkspace() {
         {page === 'appearance' && <AppearancePage />}
         {page === 'studio' && <StudioWindowPage />}
         {page === 'shortcuts' && (
-          <div className="page">
-            <div className="page-inner narrow" style={{ padding: 20, overflow: 'auto' }}>
-              <h2 className="page-title">Shortcuts</h2>
-              <ShortcutList />
-            </div>
-          </div>
+          <Page max={900} title="Shortcuts">
+            <ShortcutList />
+          </Page>
         )}
         {page === 'settings' && <Disconnected />}
       </main>
@@ -899,7 +883,7 @@ function Splitters({ ws, right = true }: { ws: string; right?: boolean }) {
         onDoubleClick={(e) => {
           if (!(e.target as HTMLElement).closest('.ws-split-tab')) toggle(side, e.currentTarget);
         }}
-        title="Drag to resize · double-click to hide or show the panel"
+        title="Drag to resize, double-click to hide"
       >
         <button
           type="button"

@@ -10,11 +10,11 @@ type Move = 'orbit' | 'dolly' | 'zoom' | 'pan' | 'crane' | 'truck';
 /** Each move: two directions, the amount slider and how it maps to the plugin's `amount`. */
 const MOVES: Record<Move, { label: string; hint: string; dirs: [string, string]; min: number; max: number; step: number; def: number; unit: string; amount: (v: number, first: boolean) => number }> = {
   orbit: { label: 'Orbit', hint: 'Circle around the subject', dirs: ['Left', 'Right'], min: 15, max: 360, step: 15, def: 90, unit: '°', amount: (v, l) => (l ? v : -v) },
-  dolly: { label: 'Dolly', hint: 'Move the camera closer or further', dirs: ['In', 'Out'], min: 10, max: 80, step: 5, def: 35, unit: '%', amount: (v, i) => (i ? 1 - v / 100 : 1 + v / 100) },
-  zoom: { label: 'Zoom', hint: 'Change the lens; the camera stays put (flatter look than a dolly)', dirs: ['In', 'Out'], min: 10, max: 80, step: 5, def: 35, unit: '%', amount: (v, i) => (i ? 1 - v / 100 : 1 + v / 100) },
-  pan: { label: 'Pan', hint: 'Turn the camera where it stands', dirs: ['Left', 'Right'], min: 5, max: 120, step: 5, def: 30, unit: '°', amount: (v, l) => (l ? v : -v) },
-  crane: { label: 'Crane', hint: 'Rise or sink while keeping the subject in frame', dirs: ['Up', 'Down'], min: 10, max: 150, step: 10, def: 50, unit: '%', amount: (v, u) => (u ? v / 100 : -v / 100) },
-  truck: { label: 'Truck', hint: 'Slide sideways, looking the same way', dirs: ['Left', 'Right'], min: 10, max: 150, step: 10, def: 50, unit: '%', amount: (v, l) => (l ? -v / 100 : v / 100) },
+  dolly: { label: 'Dolly', hint: 'Move closer or further', dirs: ['In', 'Out'], min: 10, max: 80, step: 5, def: 35, unit: '%', amount: (v, i) => (i ? 1 - v / 100 : 1 + v / 100) },
+  zoom: { label: 'Zoom', hint: 'Change the lens; the camera stays put', dirs: ['In', 'Out'], min: 10, max: 80, step: 5, def: 35, unit: '%', amount: (v, i) => (i ? 1 - v / 100 : 1 + v / 100) },
+  pan: { label: 'Pan', hint: 'Turn in place', dirs: ['Left', 'Right'], min: 5, max: 120, step: 5, def: 30, unit: '°', amount: (v, l) => (l ? v : -v) },
+  crane: { label: 'Crane', hint: 'Rise or sink, keeping the subject framed', dirs: ['Up', 'Down'], min: 10, max: 150, step: 10, def: 50, unit: '%', amount: (v, u) => (u ? v / 100 : -v / 100) },
+  truck: { label: 'Truck', hint: 'Slide sideways', dirs: ['Left', 'Right'], min: 10, max: 150, step: 10, def: 50, unit: '%', amount: (v, l) => (l ? -v / 100 : v / 100) },
 };
 
 /**
@@ -50,7 +50,7 @@ export function CameraMoves({ onDone, start, length, title = 'Camera moves', bar
     if (!useStore.getState().tl?.playing) togglePlay();
   };
 
-  const help = `A ready-made move starting from the camera as it is ${start != null ? 'at the shot\'s start' : 'now'}. ${m.hint}. ${move === 'crane' || move === 'truck' ? 'Distance is relative to how far the camera is from its subject. ' : ''}Camera keys inside the move are replaced.`;
+  const help = 'Ready-made camera moves.';
   const body = (
     <>
       <div className="cam-moves">
@@ -84,10 +84,10 @@ export function CameraMoves({ onDone, start, length, title = 'Camera moves', bar
         </div>
       </Field>
       <div className="cam-moves-actions">
-        <button className="btn primary" disabled={!(secs > 0)} onClick={add} title={start != null ? 'Starts at the shot\'s start, from the camera there' : 'Starts from the camera as it is now, at the playhead'}>
+        <button className="btn primary" disabled={!(secs > 0)} onClick={add}>
           Add {m.label.toLowerCase()} {start != null ? 'across the shot' : 'at playhead'}
         </button>
-        <button className="btn icon solid" disabled={!last} onClick={preview} title="Preview: play the last move from its start" aria-label="Preview the last move">
+        <button className="btn icon solid" disabled={!last} onClick={preview} title="Preview the last move" aria-label="Preview the last move">
           <Icon name="play" size={13} />
         </button>
       </div>

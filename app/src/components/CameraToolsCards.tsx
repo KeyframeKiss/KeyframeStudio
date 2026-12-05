@@ -142,7 +142,7 @@ export async function toggleGuides() {
     }
     useCamTools.setState({ aspectPick: 'Off' });
     setCamTools({ guides: { thirds: false, center: false, safe: false, golden: false, diagonals: false, spiral: -1, aspect: 0 } });
-    toast('Frame guides off (G brings them back)');
+    toast('Frame guides off');
     return;
   }
   let last: (Partial<Guides> & { pick?: string }) | null = null;
@@ -195,7 +195,7 @@ export function CameraModePanel() {
   const provider = mode === 'pov' ? t.pov.provider : mode === 'follow' ? t.follow.provider : null;
 
   return (
-    <Panel title="Camera mode" help="What Studio's camera does. Free: you move it (orbit with the mouse in Studio). First person: through a character's eyes, turning with the head. Follow: keeps a body part centred while you still orbit around it.">
+    <Panel title="Camera mode" help="What Studio's camera does.">
       <div className="seg cm-modes">
         {(
           [
@@ -210,7 +210,7 @@ export function CameraModePanel() {
         ))}
       </div>
       {mode === 'free' ? (
-        <div className="pn-note">Studio's own camera. Saved views and camera keys work in any mode.</div>
+        <div className="pn-note">Studio's own camera</div>
       ) : (
         <>
           <Field label="Character">
@@ -235,11 +235,11 @@ export function CameraModePanel() {
               <Field label="Field of view">
                 <Slider value={t.pov.fov} min={30} max={110} step={1} onChange={(v) => setCamTools({ pov: { fov: v } })} />
               </Field>
-              <Field label="Hide the head" help="Hair and accessories won't block the view.">
+              <Field label="Hide the head">
                 <Switch on={t.pov.hideHead} onChange={(v) => setCamTools({ pov: { hideHead: v } })} />
               </Field>
               {t.pov.theirsInstalled && (
-                <Field label="Use RealPOV" help="RealPOV is installed: let it do first person (mouse-look works in Studio's window). Off uses Keyframe Studio's, which follows the head exactly — better for animated shots.">
+                <Field label="Use RealPOV" help="Off uses Keyframe Studio's own.">
                   <Switch on={t.pov.useTheirs} onChange={(v) => setCamTools({ pov: { useTheirs: v } })} />
                 </Field>
               )}
@@ -257,12 +257,12 @@ export function CameraModePanel() {
                 </div>
               </Field>
               {t.follow.provider !== 'LockOnPlugin' && (
-                <Field label="Smoothness" help="Low = lags behind softly; high = sticks tight.">
+                <Field label="Smoothness" help="Low lags, high sticks tight.">
                   <Slider value={t.follow.speed} min={1} max={30} step={0.5} onChange={(v) => setCamTools({ follow: { speed: v } })} />
                 </Field>
               )}
               {t.follow.theirsInstalled && (
-                <Field label="Use LockOnPlugin" help="LockOnPlugin is installed: let it follow (its hotkeys keep working). Off uses Keyframe Studio's.">
+                <Field label="Use LockOnPlugin" help="Off uses Keyframe Studio's own.">
                   <Switch on={t.follow.useTheirs} onChange={(v) => setCamTools({ follow: { useTheirs: v } })} />
                 </Field>
               )}
@@ -294,16 +294,16 @@ export function FrameGuidesPanel({ bare }: { bare?: boolean } = {}) {
   const toggles = [
     ['thirds', 'Thirds', 'Rule of thirds'],
     ['center', 'Centre', 'A cross at the centre'],
-    ['safe', 'Safe areas', 'Inner frames at 90% and 80%: keep faces and text inside for screens that crop the edges'],
-    ['golden', 'Golden ratio', 'Lines at 38% and 62%: a slightly tighter, calmer alternative to thirds'],
-    ['diagonals', 'Diagonals', 'Corner-to-corner lines and their square-on partners: lead the eye along them'],
+    ['safe', 'Safe areas', 'Frames at 90% and 80%'],
+    ['golden', 'Golden ratio', 'Lines at 38% and 62%'],
+    ['diagonals', 'Diagonals', 'Corner-to-corner lines'],
   ] as const;
   // the golden spiral winds into one of four corners; each press turns it, the last press hides it
   const SPIRAL = ['↗ top right', '↖ top left', '↘ bottom right', '↙ bottom left'];
   return (
     <Panel
       title={bare ? undefined : 'Frame guides'}
-      help="Drawn over Studio's window only — never in renders, snapshots or stills, and hidden while recording."
+      help="Not in renders."
       className={bare ? 'bare' : ''}
     >
       <Field label="Show">
@@ -315,14 +315,14 @@ export function FrameGuidesPanel({ bare }: { bare?: boolean } = {}) {
           ))}
           <button
             className={`btn chip ${(g.spiral ?? -1) >= 0 ? 'on' : ''}`}
-            title={`Golden spiral — press again to turn it to the next corner${(g.spiral ?? -1) >= 0 ? ` (now ${SPIRAL[g.spiral]})` : ''}`}
+            title={`Golden spiral (click to turn)${(g.spiral ?? -1) >= 0 ? ` (now ${SPIRAL[g.spiral]})` : ''}`}
             onClick={() => setCamTools({ guides: { spiral: (g.spiral ?? -1) >= 3 ? -1 : (g.spiral ?? -1) + 1 } })}
           >
             Spiral{(g.spiral ?? -1) >= 0 ? ` ${SPIRAL[g.spiral].slice(0, 1)}` : ''}
           </button>
         </div>
       </Field>
-      <Field label="Frame" help="The shape of the picture, with the outside dimmed. Render size = the size set in Shoot › Output.">
+      <Field label="Frame" help="Picture shape, outside dimmed.">
         <div className="ct-chips" style={{ margin: 0 }}>
           {ASPECTS.map((a) => {
             const v = a.v === 'render' ? renderAspect : a.v;
@@ -388,7 +388,7 @@ export function CameraTakeoverChip() {
   const name = who ? displayName(who) : 'a character';
   const text = pov ? `First person: ${name}` : `Camera follows ${name}${t.follow.bone ? `'s ${BONE_WORDS[t.follow.bone] ?? t.follow.bone}` : ''}`;
   return (
-    <span className="cam-takeover" title="Studio's camera is being moved for you. Stop gives you your own view back.">
+    <span className="cam-takeover" title="Studio's camera is being moved for you">
       <Icon name={pov ? 'target' : 'follow'} size={12} />
       {text}
       <button className="btn small solid" onClick={() => setCamTools({ pov: { on: false }, follow: { on: false } })}>

@@ -6,9 +6,9 @@ import { call, toast } from '../state/store';
 import type { Framing, RenderVersion } from '../lib/renderVersions';
 
 const MODES: { id: Framing['mode']; label: string; hint: string }[] = [
-  { id: 'timeline', label: "Timeline's camera", hint: 'The camera as animated on the timeline' },
-  { id: 'adjust', label: 'Adjusted', hint: 'The animated camera, shifted and zoomed for this shape — e.g. re-centre a vertical cut' },
-  { id: 'fixed', label: 'Own view', hint: 'One view you set in Studio, held for the whole video' },
+  { id: 'timeline', label: "Timeline's camera", hint: 'The animated camera' },
+  { id: 'adjust', label: 'Adjusted', hint: 'Animated camera, shifted and zoomed' },
+  { id: 'fixed', label: 'Own view', hint: 'One fixed view' },
 ];
 
 /**
@@ -66,7 +66,7 @@ export function FramingCard({ versions, setVersions, running, native }: { versio
         <div>
           <b>
             Framing
-            <Help text="Each version's camera. Adjusted follows the animated camera, shifted and zoomed — handy when a vertical cut needs the subject re-centred. Own view holds one view you set in Studio. Preview shows it live in Studio's window with the frame guide set to that shape. Nothing here changes the timeline's camera." />
+            <Help text="Each version's camera." />
           </b>
         </div>
       </div>
@@ -80,7 +80,7 @@ export function FramingCard({ versions, setVersions, running, native }: { versio
                 <b>{v.label}</b>
                 <small>{v.w ? `${v.w}×${v.h}` : native ? `${native[0]}×${native[1]}` : ''}</small>
                 <span style={{ flex: 1 }} />
-                <button className={`btn small ${on ? 'on' : 'solid'}`} disabled={running} onClick={() => (on ? stopPreview() : startPreview(i))} title="Show this framing in Studio's window, with the frame guide set to this shape">
+                <button className={`btn small ${on ? 'on' : 'solid'}`} disabled={running} onClick={() => (on ? stopPreview() : startPreview(i))} title="Preview in Studio's window">
                   {on ? '■ Stop preview' : 'Preview in Studio'}
                 </button>
               </div>
@@ -99,11 +99,11 @@ export function FramingCard({ versions, setVersions, running, native }: { versio
               </div>
               {f.mode === 'adjust' && (
                 <>
-                  <div className="cleanup-row" title="Slides the picture sideways, as a share of this version's frame (+ shows more of the right) — like moving the cut-out across a wider shot; the camera itself doesn't move">
+                  <div className="cleanup-row" title="Slide sideways">
                     <span>Sideways</span>
                     <Slider value={f.x} min={-1} max={1} step={0.01} onChange={(x) => update(i, { ...f, x })} />
                   </div>
-                  <div className="cleanup-row" title="Slides the picture up or down, as a share of this version's frame">
+                  <div className="cleanup-row" title="Slide up or down">
                     <span>Up / down</span>
                     <Slider value={f.y} min={-1} max={1} step={0.01} onChange={(y) => update(i, { ...f, y })} />
                   </div>
@@ -121,11 +121,11 @@ export function FramingCard({ versions, setVersions, running, native }: { versio
               {f.mode === 'fixed' && (
                 <div className="cleanup-row">
                   <span />
-                  <button className="btn small solid" disabled={running} onClick={() => grabView(i)} title="Frame the shot in Studio, then press this">
+                  <button className="btn small solid" disabled={running} onClick={() => grabView(i)}>
                     {f.pos ? 'Use Studio’s view now (replace)' : 'Use Studio’s view now'}
                   </button>
                   <small className="hint" style={{ margin: 0 }}>
-                    {f.pos ? 'View set — held for the whole video' : 'Not set yet — until then it uses the timeline’s camera'}
+                    {f.pos ? 'View set' : 'Not set yet'}
                   </small>
                 </div>
               )}

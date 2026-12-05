@@ -46,7 +46,7 @@ export function useCamLoader() {
 export async function keyCamera(cut: boolean, t = liveTime()) {
   const r = await call<{ created: number }>('camera.key', { t, cut });
   if (!r) return false;
-  toast(cut ? 'Camera cut keyed — the camera jumps here' : r.created ? 'Camera tracks created and keyed' : 'Camera keyed');
+  toast(cut ? 'Camera cut keyed' : r.created ? 'Camera tracks created and keyed' : 'Camera keyed');
   await refreshTimeline();
   reloadCam();
   return true;
@@ -82,10 +82,10 @@ export function CameraMenu() {
         <>
           <div className="cam-menu-h">Camera keys</div>
           <div style={{ display: 'flex', gap: 6 }}>
-            <button className="btn small primary" style={{ flex: 1 }} title="Key Studio's camera at the playhead (it glides from the previous key)" onClick={() => keyCamera(false)}>
+            <button className="btn small primary" style={{ flex: 1 }} title="Key Studio's camera at the playhead" onClick={() => keyCamera(false)}>
               Key camera
             </button>
-            <button className="btn small solid" style={{ flex: 1 }} title="Key it and make it jump there" onClick={() => keyCamera(true)}>
+            <button className="btn small solid" style={{ flex: 1 }} title="Key a cut at the playhead" onClick={() => keyCamera(true)}>
               ✂ Cut here
             </button>
           </div>
@@ -97,7 +97,7 @@ export function CameraMenu() {
       <>
         <div className="cam-menu-h">
           Scene cameras
-          <button className="btn small solid cam-add" onClick={() => void addSceneCamera().then(reloadCam)} title="One of Studio's cameras, where the view is now: look through it later, or animate it">
+          <button className="btn small solid cam-add" onClick={() => void addSceneCamera().then(reloadCam)} title="Add a scene camera at the current view">
             + Camera here
           </button>
         </div>
@@ -106,7 +106,7 @@ export function CameraMenu() {
             <div {...pressable} key={c.id} className={`model-row ${c.active ? 'selected' : ''}`} onClick={() => call<CamState>('camera.view', { id: c.active ? -1 : c.id }).then((r) => r && useCam.setState({ st: r }))}>
               <span className="plus">◉</span>
               <span className="name">{c.name}</span>
-              <span className="sub">{c.active ? 'viewing — click to exit' : 'view through'}</span>
+              <span className="sub">{c.active ? 'viewing' : 'view through'}</span>
             </div>
           ))}
       </>

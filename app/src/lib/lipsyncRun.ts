@@ -11,10 +11,10 @@ import { vowelKeys, vowelPatterns, vowelTrack, VOWELS, type Spectrum, type Vowel
 
 export type LipStyle = 'talking' | 'singing' | 'whisper' | 'shouting';
 export const STYLES: Record<LipStyle, { label: string; hint: string; opts: LipSyncOptions }> = {
-  talking: { label: 'Talking', hint: 'Everyday speech: quick, clear mouth movement', opts: { sensitivity: 1.4, threshold: 0.08, smoothing: 0.4, keysPerSecond: 15, maxOpen: 1 } },
-  singing: { label: 'Singing', hint: 'Held notes: smoother, the mouth stays open through long vowels', opts: { sensitivity: 1.2, threshold: 0.05, smoothing: 0.65, keysPerSecond: 12, maxOpen: 1 } },
-  whisper: { label: 'Whisper', hint: 'Quiet voice: small mouth, ignores breath noise', opts: { sensitivity: 2.4, threshold: 0.14, smoothing: 0.35, keysPerSecond: 15, maxOpen: 0.45 } },
-  shouting: { label: 'Shouting', hint: 'Loud and punchy: wide and snappy', opts: { sensitivity: 1, threshold: 0.1, smoothing: 0.2, keysPerSecond: 20, maxOpen: 1 } },
+  talking: { label: 'Talking', hint: 'Everyday speech', opts: { sensitivity: 1.4, threshold: 0.08, smoothing: 0.4, keysPerSecond: 15, maxOpen: 1 } },
+  singing: { label: 'Singing', hint: 'Smoother, for held notes', opts: { sensitivity: 1.2, threshold: 0.05, smoothing: 0.65, keysPerSecond: 12, maxOpen: 1 } },
+  whisper: { label: 'Whisper', hint: 'Small mouth, ignores breath', opts: { sensitivity: 2.4, threshold: 0.14, smoothing: 0.35, keysPerSecond: 15, maxOpen: 0.45 } },
+  shouting: { label: 'Shouting', hint: 'Wide and snappy', opts: { sensitivity: 1, threshold: 0.1, smoothing: 0.2, keysPerSecond: 20, maxOpen: 1 } },
 };
 
 /** The mouth shapes a vowel map can set: the five vowels and the closed (resting) mouth. */
@@ -71,7 +71,7 @@ export function rangeOf(setup: LipSetup, clip: AudioClipInfo, shots: Shot[], dur
     begin = Math.max(begin, s.start);
     end = Math.min(end, s.end);
   }
-  return end - begin > 0.05 ? [begin, end] : 'The voice doesn’t play in that part of the timeline';
+  return end - begin > 0.05 ? [begin, end] : 'No voice in that part of the timeline';
 }
 
 /** Find (or create) a character's Timeline track for a model; returns its id. */
@@ -90,7 +90,7 @@ export type MouthPattern = { ptn: number; open: string; close: string };
 export async function generateLipSync(charId: number, setup: LipSetup): Promise<{ mouth: number; shapes: number; note?: string } | string> {
   const st = useStore.getState();
   const voice = voiceOf(setup, st.audio);
-  if (!voice) return st.audio.length ? 'Its voice clip is gone — pick another' : 'Add the voice as a WAV first';
+  if (!voice) return st.audio.length ? 'Voice clip missing' : 'Add the voice as a WAV first';
   const range = rangeOf(setup, voice, st.shots, st.tl?.duration ?? 10);
   if (typeof range === 'string') return range;
   const [begin, end] = range;

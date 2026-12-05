@@ -63,10 +63,10 @@ export function AttachmentPanel({ id, focusSearch = false }: { id: number; focus
   }
 
   if (!available) {
-    let message = 'Start CharaStudio and wait for the editor to connect.';
-    if (connected && !hello) message = 'Waiting for CharaStudio to report its installed plugins.';
-    if (connected && hello && !feature) message = 'Update the Keyframe Studio bridge. Close CharaStudio, copy KKStudioEX.Bridge.dll from the release into BepInEx/plugins/KKStudioEX in your game folder, then start CharaStudio again.';
-    if (connected && feature) message = feature.reason ?? 'Check NodesConstraints in Settings › About & diagnostics.';
+    let message = 'Start CharaStudio';
+    if (connected && !hello) message = 'Waiting for CharaStudio…';
+    if (connected && hello && !feature) message = 'Update the bridge (KKStudioEX.Bridge.dll)';
+    if (connected && feature) message = feature.reason ?? 'Needs NodesConstraints';
     return <EmptyState title="Attachments aren't available">{message}</EmptyState>;
   }
   const candidates = Object.values(nodes).filter(n => n.id >= 0 && n.id !== id && targetTypes[n.type]);
@@ -99,8 +99,8 @@ export function AttachmentPanel({ id, focusSearch = false }: { id: number; focus
               <TypeIcon type={n.type} sex={n.sex} /><span>{displayName(n)}</span><small>{targetTypes[n.type]}</small>
             </label>)}
           </div> : <div className="attachment-empty">{candidates.length ? <>
-            No matching targets. <button className="btn small solid" onClick={() => { setQuery(''); setFilter(''); choose(''); }}>Clear filters</button>
-          </> : 'Add another scene object to use as a target.'}</div>}
+            No matches <button className="btn small solid" onClick={() => { setQuery(''); setFilter(''); choose(''); }}>Clear filters</button>
+          </> : 'No other objects'}</div>}
           {selected?.type === 'Char' && <div>
             <b>Joint</b>
             <div className="attachment-filters" role="group" aria-label="Character joint">
@@ -108,7 +108,7 @@ export function AttachmentPanel({ id, focusSearch = false }: { id: number; focus
                 <button key={joint} className={`btn small solid ${bone === joint ? 'on' : ''}`} aria-pressed={bone === joint} onClick={() => setBone(joint)}>{joint || 'Character root'}</button>)}
             </div>
           </div>}
-          <button className="btn primary" disabled={!selected} title="Keep the prop in its current position and rotation"
+          <button className="btn primary" disabled={!selected} title="Keeps its current position"
             onClick={() => selected && change('attachment.create', { parent: selected.id, bone })}>
             {selected ? `Attach to ${displayName(selected)}${bone ? ' / ' + bone : ''}` : 'Choose a target to attach'}
           </button>
@@ -120,7 +120,7 @@ export function AttachmentPanel({ id, focusSearch = false }: { id: number; focus
           <Grip link={link} apply={(action, value) => change('attachment.edit', { key: link.key, action, value })} />
           <button className="btn solid" onClick={() => change('attachment.edit', { key: link.key, action: 'enabled', value: !link.enabled })}>{link.enabled ? 'Pause link' : 'Resume link'}</button>
           <button className="btn solid" onClick={() => change('attachment.edit', { key: link.key, action: 'detach' })}>Detach</button>
-        </> : <p className="hint">Manage this link in NodesConstraints.</p>}
+        </> : <p className="hint">Managed in NodesConstraints</p>}
       </div>)}
     </fieldset>}
   </div>;

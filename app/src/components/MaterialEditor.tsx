@@ -201,7 +201,7 @@ export function MaterialEditorPage() {
     return () => window.removeEventListener('focus', loadTree);
   }, [err, loadTree]);
 
-  if (!target) return <Empty text="Select a character or an item in the scene to edit its materials." />;
+  if (!target) return <Empty text="Select a character or an item" />;
   if (err) return <Empty text={err} onRetry={loadTree} />;
   if (!tree) return <Empty text="Loading materials…" />;
 
@@ -214,8 +214,8 @@ export function MaterialEditorPage() {
       <aside className="me-tree">
         <div className="me-tree-head">
           <b title={tree.name}>{tree.name}</b>
-          {target.others > 0 && <span className="me-muted" title="Materials are edited one object at a time — the first one selected">+{target.others} more selected</span>}
-          <button className="btn icon" title="Read the materials again" onClick={loadTree}>
+          {target.others > 0 && <span className="me-muted" title="Editing the first one">+{target.others} more selected</span>}
+          <button className="btn icon" title="Refresh" onClick={loadTree}>
             <Icon name="redo" size={14} />
           </button>
         </div>
@@ -248,7 +248,7 @@ export function MaterialEditorPage() {
                         {r.group && r.group !== rs[i - 1]?.group && (
                           <div className="me-group">
                             {r.group}
-                            {r.group === 'Hidden' && <Help text="Parts the game normally doesn't show: the see-through silhouette used in H scenes and the invisible mesh that casts the body's shadow." />}
+                            {r.group === 'Hidden' && <Help text="Parts the game normally doesn't show." />}
                           </div>
                         )}
                         <div className={`me-renderer ${r.enabled ? '' : 'hidden'} ${single ? 'single' : ''}`}>
@@ -414,7 +414,7 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
     try {
       await bridge.request('me.animate', { ...target, kind, prop });
       await refreshTimeline();
-      toast(`Track added and keyed at the playhead: ${nice(prop || kind)} on ${sel.material}`);
+      toast(`Keyed ${nice(prop || kind)} on ${sel.material}`);
     } catch (e) {
       toast((e as Error).message, 'error');
     }
@@ -436,7 +436,7 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
     const name = await call<string>('me.copy', target);
     if (name) {
       setMat((m) => m && { ...m, clipboard: name });
-      toast(`Copied ${name}'s edits — paste them onto other materials`);
+      toast(`Copied ${name}'s edits`);
     }
   };
 
@@ -451,10 +451,10 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
           </span>
         </div>
         <div className="me-head-actions">
-          <button className="btn solid" onClick={copy} title="Copy this material's edits (MaterialEditor's clipboard)">
+          <button className="btn solid" onClick={copy}>
             Copy edits
           </button>
-          <button className="btn solid" disabled={!mat.clipboard} onClick={() => send('me.paste', {}, onTreeChange)} title={mat.clipboard ? `Paste the edits copied from ${mat.clipboard}` : 'Copy a material’s edits first'}>
+          <button className="btn solid" disabled={!mat.clipboard} onClick={() => send('me.paste', {}, onTreeChange)} title={mat.clipboard ? undefined : 'Copy a material’s edits first'}>
             Paste{mat.clipboard ? ` from ${mat.clipboard}` : ''}
           </button>
         </div>
@@ -474,7 +474,7 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
             <div>
               <b>
                 Shader
-                <Help text="Swapping the shader keeps the values both shaders share. Render queue decides drawing order: transparent things draw after opaque ones (2000 = opaque, 2450 = cut-out, 3000+ = transparent)." />
+                <Help text="Render queue: 2000 opaque, 2450 cut-out, 3000+ transparent." />
               </b>
             </div>
           </div>
@@ -497,7 +497,7 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
             <div>
               <b>
                 Renderer
-                <Help text={`Switches for the renderer “${sel.renderer}” — they apply to every material on it.`} />
+                <Help text="Applies to every material on this renderer." />
               </b>
             </div>
           </div>
@@ -542,7 +542,7 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
             </button>
           )}
         </div>
-        <button className={`btn chip ${changedOnly ? 'on' : ''}`} aria-pressed={changedOnly} onClick={() => setChangedOnly(!changedOnly)} title="Only values changed from the material's own">
+        <button className={`btn chip ${changedOnly ? 'on' : ''}`} aria-pressed={changedOnly} onClick={() => setChangedOnly(!changedOnly)}>
           Changed only
         </button>
       </div>
@@ -611,7 +611,6 @@ function MaterialView({ id, sel, onTreeChange }: { id: number; sel: Sel; onTreeC
             <small>{textures.length}</small>
             {textures.some((t) => t.edited || t.offsetEdited || t.scaleEdited) && <em className="me-badge">{textures.filter((t) => t.edited || t.offsetEdited || t.scaleEdited).length} changed</em>}
             <span className="me-sum">{textures.filter((t) => t.has).length} in use</span>
-            <Help text="Replace a texture with a PNG or JPG — it's stored in the scene. Export saves the current one as a PNG (MaterialEditor's export folder). Tiling repeats it; offset slides it." />
           </summary>
           <div className="me-textures">
             {textures.map((t) => (
@@ -676,11 +675,11 @@ function RowTools({ edited, onReset, onAnimate }: { edited: boolean; onReset: ()
   const hasTimeline = useStore((s) => !!s.tl);
   return (
     <span className="me-tools">
-      <button className={`btn icon ${edited ? '' : 'me-invisible'}`} title="Back to the original value" onClick={onReset} tabIndex={edited ? 0 : -1}>
+      <button className={`btn icon ${edited ? '' : 'me-invisible'}`} title="Reset" onClick={onReset} tabIndex={edited ? 0 : -1}>
         <Icon name="undo" size={13} />
       </button>
       {onAnimate && hasTimeline ? (
-        <button className="btn icon" title="Animate: add a Timeline track for this value, keyed at the playhead" onClick={onAnimate}>
+        <button className="btn icon" title="Animate" onClick={onAnimate}>
           <Icon name="key" size={13} />
         </button>
       ) : (
@@ -766,15 +765,15 @@ function TextureTile({
           <span className="me-muted">{t.has ? t.size : 'empty'}</span>
           <div className="me-tex-btns">
             {window.studioEx?.openImage && (
-              <button className="btn solid" onClick={onReplace} title="Use a PNG or JPG image instead">
+              <button className="btn solid" onClick={onReplace} title="Use a PNG or JPG">
                 Replace…
               </button>
             )}
-            <button className="btn solid" disabled={!t.has} onClick={onExport} title="Save this texture as a PNG">
+            <button className="btn solid" disabled={!t.has} onClick={onExport} title="Save as PNG">
               Export
             </button>
             {t.edited && (
-              <button className="btn icon" onClick={onReset} title="Back to the original texture">
+              <button className="btn icon" onClick={onReset} title="Reset">
                 <Icon name="undo" size={13} />
               </button>
             )}
@@ -789,11 +788,11 @@ function TextureTile({
             <label>{kind === 'scale' ? 'Tiling' : 'Offset'}</label>
             <NumberBox value={v[0]} step={0.01} onChange={(x) => onVec(kind, [x, v[1]])} />
             <NumberBox value={v[1]} step={0.01} onChange={(y) => onVec(kind, [v[0], y])} />
-            <button className={`btn icon ${edited ? '' : 'me-invisible'}`} title="Back to the original" onClick={() => onResetVec(kind)} tabIndex={edited ? 0 : -1}>
+            <button className={`btn icon ${edited ? '' : 'me-invisible'}`} title="Reset" onClick={() => onResetVec(kind)} tabIndex={edited ? 0 : -1}>
               <Icon name="undo" size={13} />
             </button>
             {hasTimeline ? (
-              <button className="btn icon" title="Animate: add a Timeline track, keyed at the playhead" onClick={() => onAnimate(kind)}>
+              <button className="btn icon" title="Animate" onClick={() => onAnimate(kind)}>
                 <Icon name="key" size={13} />
               </button>
             ) : (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, toast } from '../state/store';
 import { curveFn, formatCurve, IDENTITY, isIdentity, parseCurve, type Pt } from '../lib/toneCurve';
 import { ParamRow, type Param, type Value } from './EffectsPage';
+import { useRepeatsHead } from './EditorBits';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { Switch } from './LookPanel';
@@ -39,15 +40,15 @@ const TABS: { id: Tab; label: string }[] = [
 
 const f = (key: string, label: string, min: number, max: number, step: number, help?: string): Param => ({ key, label, kind: 'float', min, max, step, help });
 const SPLIT: Param[] = [
-  f('shadowHue', 'Shadows colour', 0, 360, 1, 'A hue in degrees: 0 red, 30 orange, 60 yellow, 120 green, 180 aqua, 220 blue, 280 purple'),
+  f('shadowHue', 'Shadows colour', 0, 360, 1, 'Hue in degrees'),
   f('shadowAmount', 'Shadows amount', 0, 1, 0.01),
   f('highlightHue', 'Highlights colour', 0, 360, 1),
   f('highlightAmount', 'Highlights amount', 0, 1, 0.01),
-  f('balance', 'Balance', -1, 1, 0.01, 'Where shadows end and highlights begin: below 0 more is highlight, above 0 more is shadow'),
+  f('balance', 'Balance', -1, 1, 0.01, 'Where shadows end and highlights begin'),
 ];
 const FILM: Param[] = [
-  f('bleach', 'Bleach bypass', 0, 1, 0.01, 'The look of skipping the bleach when developing film: less colour, more contrast, silvery'),
-  f('density', 'Density', 0, 1, 0.01, 'Rich colours get deeper and darker, like slide film'),
+  f('bleach', 'Bleach bypass', 0, 1, 0.01, 'Less colour, more contrast'),
+  f('density', 'Density', 0, 1, 0.01, 'Deeper colours, like slide film'),
 ];
 
 const remember = (k: string, d: string) => {
@@ -86,6 +87,7 @@ export function GradingCard() {
   const setTab = (t: Tab) => (setTabState(t), store('kf.grading.tab', t));
   const setBand = (b: string) => (setBandState(b), store('kf.grading.band', b));
   const setCh = (c: string) => (setChState(c), store('kf.grading.curve', c));
+  const repeats = useRepeatsHead('Grading');
 
   const load = useCallback(() => {
     call<{ effects: Record<string, Record<string, Value>> }>('fx.get').then((r) => r?.effects?.grading && setV(r.effects.grading));
@@ -131,13 +133,15 @@ export function GradingCard() {
     <div className={`look-card fx-card grading ${on ? '' : 'off'}`}>
       <div className="look-card-head">
         <div>
-          <b>
-            Grading
-            <Help text="Like a photo editor's colour panel: tone curves, each colour on its own, a colour for the shadows and one for the highlights, and film looks. Applied to the finished picture after Colour correction; saved with the scene, undoable, and the numbers can be keyed (◆)." />
-          </b>
+          {!repeats && (
+            <b>
+              Grading
+              <Help text="Curves, per-colour tweaks, split toning and film looks." />
+            </b>
+          )}
           <small className="src-tag">Keyframe Studio</small>
         </div>
-        <button className="btn icon" title="Back to no grading" onClick={reset}>
+        <button className="btn icon" title="Reset grading" onClick={reset}>
           <Icon name="undo" size={13} />
         </button>
         <Switch on={on} onChange={(x) => set({ on: x })} />
@@ -163,7 +167,7 @@ export function GradingCard() {
             </div>
             <ToneCurve value={(v[curve.id] as string) || IDENTITY} color={curve.color} onChange={(s) => set({ [curve.id]: s, on: true })} />
             <div className="grading-curve-foot">
-              <small>Drag a point · click the line to add one · double-click a point to remove it</small>
+              <small>Drag a point · click to add · double-click to remove</small>
               <button className="btn small solid" disabled={isIdentity(v[curve.id] as string)} onClick={() => set({ [curve.id]: IDENTITY })}>
                 Straighten
               </button>
@@ -194,7 +198,7 @@ export function GradingCard() {
                 Reset {bandDef.label.toLowerCase()}
               </button>
             </div>
-            {[f(bandDef.id + 'Hue', 'Hue', -1, 1, 0.01, 'Shifts this colour toward its neighbours (up to 30°)'), f(bandDef.id + 'Sat', 'Saturation', -1, 1, 0.01), f(bandDef.id + 'Lum', 'Lightness', -1, 1, 0.01, 'Lighter or darker, only where this colour is (greys stay put)')].map((p) => (
+            {[f(bandDef.id + 'Hue', 'Hue', -1, 1, 0.01, 'Shifts toward neighbouring hues'), f(bandDef.id + 'Sat', 'Saturation', -1, 1, 0.01), f(bandDef.id + 'Lum', 'Lightness', -1, 1, 0.01, 'Only where this colour is')].map((p) => (
               <ParamRow key={p.key} effect="grading" p={p} v={v[p.key] ?? 0} onSet={(x) => set({ ...x, on: true })} />
             ))}
           </>

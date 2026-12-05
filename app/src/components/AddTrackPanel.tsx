@@ -102,14 +102,14 @@ export function AddTrackPanel() {
             <span style={{ color: 'var(--text-3)', flex: 1 }}>No object selected</span>
           )}
           <div className="seg">
-            <button className={!global ? 'on' : ''} onClick={() => setGlobal(false)} title="Tracks for the object selected in Studio">
+            <button className={!global ? 'on' : ''} onClick={() => setGlobal(false)} title="Selected object's tracks">
               Object
             </button>
-            <button className={global ? 'on' : ''} onClick={() => setGlobal(true)} title="Scene-wide tracks (camera, lights, environment…)">
+            <button className={global ? 'on' : ''} onClick={() => setGlobal(true)} title="Scene-wide tracks">
               Scene
             </button>
           </div>
-          <button className="btn icon" title="Refresh list (e.g. after selecting a bone in Studio)" onClick={() => setNonce((n) => n + 1)}>
+          <button className="btn icon" title="Refresh" onClick={() => setNonce((n) => n + 1)}>
             ↻
           </button>
         </div>
@@ -119,7 +119,6 @@ export function AddTrackPanel() {
         {!global && target == null ? (
           <div className="empty">
             <strong>Select an object</strong>
-            Pick a character or item in the Scene tab (or in Studio) to see what can be animated.
           </div>
         ) : loading && !models.length ? (
           <div className="empty">Loading…</div>
@@ -129,7 +128,7 @@ export function AddTrackPanel() {
           {groups.length === 0 && !(node?.type === 'Char' && !global) ? (
           <div className="empty">
             <strong>Nothing found</strong>
-            {query ? 'Try another search.' : 'No animatable properties for this object.'}
+            {query ? '' : 'No animatable properties'}
           </div>
           ) : (
           groups.map(([kind, list]) => {
@@ -149,7 +148,7 @@ export function AddTrackPanel() {
                   <div {...pressable}
                     key={`${m.owner}/${m.id}/${mi}`}
                     className="model-row"
-                    title={`${m.name}${m.nameEn ? `\n${m.nameEn}` : ''}\n${m.owner} / ${m.id}\nClick: add track + key at playhead`}
+                    title={`${m.name}${m.nameEn ? `\n${m.nameEn}` : ''}\n${m.owner} / ${m.id}\nClick to add and key`}
                     onClick={() => addTrack(m, target)}
                   >
                     <span className="plus">

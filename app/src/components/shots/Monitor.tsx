@@ -152,7 +152,7 @@ export function Monitor() {
   return (
     <section className="mon" aria-label="Monitor">
       <header className="mon-head">
-        <b title="What the edit shows at the playhead: the shot's own camera (Studio's view is left alone), or Studio's camera for shots on camera keys, first person or follow. Live streams Studio's picture here and costs Studio a little speed; paused, it shows the shot's picture.">Monitor</b>
+        <b title="What the edit shows at the playhead">Monitor</b>
         <span className="mon-gap" />
         <button className={`mon-live ${live ? 'on' : ''}`} role="switch" aria-checked={live} onClick={() => {
           setLive(!live);
@@ -161,7 +161,7 @@ export function Monitor() {
           } catch {
             /* storage blocked */
           }
-        }} title={live ? 'Live — click to pause (shows the shot’s picture, costs Studio nothing)' : 'Paused — click for a live picture'}>
+        }} title={live ? 'Live (click to pause)' : 'Paused (click for live)'}>
           <span className="mon-live-dot" />
           {live ? 'Live' : 'Paused'}
         </button>
@@ -170,12 +170,12 @@ export function Monitor() {
           role="switch"
           aria-checked={guidesOn}
           onClick={() => toggleGuides()}
-          title="Frame guides on / off (G), here and in Studio's window, never in renders. Which ones: Frame guides on the right"
+          title="Frame guides (G)"
         >
           <Icon name="grid" size={12} /> Guides
         </button>
       </header>
-      <div className="mon-screen" style={{ aspectRatio: `${w} / ${h}` }} onDoubleClick={() => cur && lookThrough(cur.id)} title={cur ? 'Double-click to look through this shot in Studio' : undefined}>
+      <div className="mon-screen" style={{ aspectRatio: `${w} / ${h}` }} onDoubleClick={() => cur && lookThrough(cur.id)} title={cur ? 'Double-click to look through this shot' : undefined}>
         <canvas ref={canvas} className={showStill ? 'hidden' : ''} />
         {showStill && (still ? <img src={still} alt="" /> : <div className="mon-empty">{status !== 'open' ? 'Not connected' : live ? 'Starting…' : what}</div>)}
         <svg className="mon-over" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>

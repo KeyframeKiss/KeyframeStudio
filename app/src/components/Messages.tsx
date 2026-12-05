@@ -31,7 +31,7 @@ export function ToastItem({ t }: { t: Toast }) {
         </svg>
       )}
       <span className="toast-text">{t.text}</span>
-      <button className="toast-close" onClick={() => dismissToast(t.id)} title="Close (it stays in Messages, in the status bar)" aria-label="Close">
+      <button className="toast-close" onClick={() => dismissToast(t.id)} title="Close" aria-label="Close">
         <Icon name="close" size={11} />
       </button>
       <span className="toast-timer" aria-hidden />
@@ -63,7 +63,7 @@ export function MessagesButton() {
             if (!open) useStore.setState({ unreadMessages: 0 });
             toggle();
           }}
-          title="Messages: everything that popped up, to read again"
+          title="Past messages"
         >
           <Icon name="bell" size={12} />
           Messages
@@ -77,7 +77,7 @@ export function MessagesButton() {
 }
 
 function MessageList({ messages, close }: { messages: Message[]; close: () => void }) {
-  if (!messages.length) return <div className="msg-empty">No messages yet. What pops up while you work is kept here.</div>;
+  if (!messages.length) return <div className="msg-empty">No messages yet</div>;
   return (
     <div className="msg-list">
       <div className="msg-head">

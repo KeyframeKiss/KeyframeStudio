@@ -78,7 +78,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
         setJob(j.running ? j : null);
         if (!j.running) {
           load();
-          toast(j.done < j.total ? `Thumbnails stopped — ${j.done} of ${j.total} made` : `Made ${j.done} pose thumbnails`);
+          toast(j.done < j.total ? `Thumbnails stopped at ${j.done} of ${j.total}` : `Made ${j.done} pose thumbnails`);
         }
       }),
     [load],
@@ -174,7 +174,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
     if (
       files.length > 1 &&
       !(await ask(
-        `Make ${files.length} pose thumbnails?\n\n${who} will flick through the poses in Studio (about ${secs < 60 ? `${secs} s` : `${Math.ceil(secs / 60)} min`}) and is put back in their current pose afterwards. Auto-key is paused meanwhile. You can stop at any time.`,
+        `Make ${files.length} pose thumbnails on ${who}? About ${secs < 60 ? `${secs} s` : `${Math.ceil(secs / 60)} min`}.`,
       ))
     )
       return;
@@ -199,7 +199,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
           action: () =>
             setPrompt({
               title: `Tags for “${displayName(p)}”`,
-              hint: 'Separate tags with commas, e.g. sitting, couple, action',
+              hint: 'Separate with commas',
               value: (p.tags ?? []).join(', '),
               placeholder: 'sitting, couple, …',
               ok: (v) => setMeta(p, { tags: v.split(',').map((t) => t.trim()).filter(Boolean) }),
@@ -219,11 +219,11 @@ export function PosePanel({ wide }: { wide?: boolean }) {
           <span style={{ color: chars.length ? 'var(--text-1)' : 'var(--text-3)' }}>
             {chars.length ? `Target: ${chars.map((id) => displayName(nodes[id])).join(', ')}` : 'Select character(s) to pose'}
           </span>
-          <button className="btn solid" title="Mirror the pose left ↔ right (FK + IK) · hotkey M" onClick={() => need() && call('pose.mirror', { ids: chars }).then((n) => n && toast('Pose mirrored'))}>
+          <button className="btn solid" title="Mirror left ↔ right (M)" onClick={() => need() && call('pose.mirror', { ids: chars }).then((n) => n && toast('Pose mirrored'))}>
             ⇋ Mirror pose
           </button>
           <div style={{ display: 'flex', gap: 6, minWidth: 0 }}>
-            <select className="input" style={{ flex: 1, minWidth: 0 }} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value === '' ? '' : Number(e.target.value))} title="Copy the pose of another character onto the selected ones">
+            <select className="input" style={{ flex: 1, minWidth: 0 }} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value === '' ? '' : Number(e.target.value))}>
               <option value="">Copy pose from…</option>
               {allChars.map((n) => (
                 <option key={n.id} value={n.id}>
@@ -244,7 +244,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
               if (r) {
                 setPoses(r);
                 setName('');
-                toast('Pose saved — it also appears in Studio’s pose list');
+                toast('Pose saved');
               }
             }}
           >
@@ -266,7 +266,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
                 setSort(e.target.value as Sort);
                 lsSet('studioex.pose.sort', e.target.value);
               }}
-              title="Sort (favourites always first)"
+              title="Sort"
             >
               <option value="recent">Recently used</option>
               <option value="newest">Newest</option>
@@ -276,7 +276,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
           {wide && (
             <button
               className={`btn solid ${hoverPreview ? 'on' : ''}`}
-              title="Preview on hover: rest the pointer on a pose to see it on the selected character; click to keep it, move away to go back"
+              title="Preview poses on hover"
               onClick={() => {
                 lsSet('studioex.pose.hoverPreview', hoverPreview ? '0' : '1');
                 if (hoverPreview) endPreview();
@@ -289,7 +289,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
           <button className={`btn solid ${favOnly ? 'on' : ''}`} title="Favourites only" onClick={() => setFavOnly(!favOnly)}>
             <StarIcon filled={favOnly} size={13} />
           </button>
-          <button className={`btn solid ${sexFilter ? 'on' : ''}`} title="Only poses made for the selected character's body type" onClick={() => setSexFilter((s) => !s)}>
+          <button className={`btn solid ${sexFilter ? 'on' : ''}`} title="Only this body type's poses" onClick={() => setSexFilter((s) => !s)}>
             {sex === 0 ? '♂' : '♀'}
           </button>
           {folders.length > 1 && (
@@ -316,7 +316,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
               </span>
             ) : (
               missing.length > 0 && (
-                <button className="btn solid" onClick={() => makeThumbs(missing.map((p) => p.path))} title="Render a picture of each shown pose without one, on the selected character">
+                <button className="btn solid" onClick={() => makeThumbs(missing.map((p) => p.path))} title="Rendered on the selected character">
                   <Icon name="camera" size={13} /> Make thumbnails ({missing.length})
                 </button>
               )
@@ -343,7 +343,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
 
       {wide && compare.length === 1 && (
         <div className="pose-compare-bar">
-          Comparing “{displayName(poses.find((p) => p.path === compare[0]) ?? { name: '…' })}” — Ctrl+click a second pose.
+          Comparing “{displayName(poses.find((p) => p.path === compare[0]) ?? { name: '…' })}”. Ctrl+click a second pose.
           <button className="btn small" onClick={() => setCompare([])}>
             Cancel
           </button>
@@ -360,12 +360,12 @@ export function PosePanel({ wide }: { wide?: boolean }) {
               onPointerEnter={() => hoverIn(p)}
               onPointerLeave={hoverOut}
               onContextMenu={(e) => openMenu(e, p)}
-              title={`${p.name}${p.nameEn ? `\n${p.nameEn}` : ''}${p.tags?.length ? `\nTags: ${p.tags.join(', ')}` : ''}\n${new Date(p.modified).toLocaleString()}\nClick to apply · Ctrl+click to compare · right-click for more`}
+              title={`${p.name}${p.nameEn ? `\n${p.nameEn}` : ''}${p.tags?.length ? `\nTags: ${p.tags.join(', ')}` : ''}\n${new Date(p.modified).toLocaleString()}`}
             >
               {wide && (
                 <button
                   className={`face-star ${p.favorite ? 'on' : ''}`}
-                  title={p.favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
+                  title={p.favorite ? 'Remove from favourites' : 'Add to favourites'}
                   onClick={(e) => {
                     e.stopPropagation();
                     setMeta(p, { favorite: !p.favorite });
@@ -381,21 +381,33 @@ export function PosePanel({ wide }: { wide?: boolean }) {
                   <Icon name="play" size={10} />
                 </span>
               )}
-              <span className="name">
-                {displayName(p)}
-                {folder === null && p.folder ? <span className="sub"> · {p.folder}</span> : null}
-              </span>
-              <span className="sub">
-                {p.sex === 0 ? '♂' : p.sex === 1 ? '♀' : ''}
-                {wide && p.tags?.length ? ` ${p.tags.join(' · ')}` : ''}
-              </span>
+              {wide ? (
+                <>
+                  {/* a card: the name with the sex glyph right after it; a second line only for tags */}
+                  <span className="name">
+                    <span className="name-text">
+                      {displayName(p)}
+                      {folder === null && p.folder ? <span className="sub"> · {p.folder}</span> : null}
+                    </span>
+                    {p.sex === 0 || p.sex === 1 ? <span className="sex">{p.sex === 0 ? '♂' : '♀'}</span> : null}
+                  </span>
+                  {p.tags?.length ? <span className="sub">{p.tags.join(' · ')}</span> : null}
+                </>
+              ) : (
+                <>
+                  <span className="name">
+                    {displayName(p)}
+                    {folder === null && p.folder ? <span className="sub"> · {p.folder}</span> : null}
+                  </span>
+                  <span className="sub">{p.sex === 0 ? '♂' : p.sex === 1 ? '♀' : ''}</span>
+                </>
+              )}
             </div>
           );
         })}
         {!list.length && (
           <div className="empty">
             <strong>{poses.length ? 'No matching poses' : 'No saved poses yet'}</strong>
-            Save the current pose above. Poses are stored in UserData/studio/pose and shared with Studio.
           </div>
         )}
       </div>
@@ -446,7 +458,7 @@ function ComparePoses({ poses, onApply, onSwap, onClose }: { poses: PoseFile[]; 
             return (
               <div key={p.path} className="pose-compare-col">
                 <div className="pose-compare-img">
-                  {img ? <img src={`sximg://thumb/?p=${encodeURIComponent(img)}`} alt="" /> : <span>No thumbnail yet — right-click the pose › Make thumbnail</span>}
+                  {img ? <img src={`sximg://thumb/?p=${encodeURIComponent(img)}`} alt="" /> : <span>No thumbnail yet</span>}
                 </div>
                 <strong>{displayName(p)}</strong>
                 <small>

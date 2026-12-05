@@ -111,7 +111,7 @@ export function ExpressionControls({ ids, onChanged, watch, badge }: { ids: numb
           </select>
         </Row>
         <Row label="Blink">
-          <Toggle on={st.blink} onChange={(v) => set({ blink: v })} hint="Turn off to hold the eyes still while you work" />
+          <Toggle on={st.blink} onChange={(v) => set({ blink: v })} />
         </Row>
       </div>
 
@@ -126,7 +126,7 @@ export function ExpressionControls({ ids, onChanged, watch, badge }: { ids: numb
           <Range value={st.mouthOpen} onChange={(v) => set({ mouthOpen: v })} />
         </Row>
         <Row label="Lip sync">
-          <Toggle on={st.lipSync} onChange={(v) => set({ lipSync: v })} hint="Mouth moves with the character's voice" />
+          <Toggle on={st.lipSync} onChange={(v) => set({ lipSync: v })} hint="Mouth follows the voice" />
         </Row>
       </div>
 
@@ -162,7 +162,7 @@ export function ExpressionControls({ ids, onChanged, watch, badge }: { ids: numb
           </select>
         </Row>
       </div>
-      {ids.length > 1 && <div className="face-hint">Changes apply to all {ids.length} selected characters.</div>}
+      {ids.length > 1 && <div className="face-hint">Editing {ids.length} characters</div>}
     </div>
   );
 }

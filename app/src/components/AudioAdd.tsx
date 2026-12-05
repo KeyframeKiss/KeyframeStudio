@@ -18,7 +18,7 @@ export function AddFile({ onAdded }: { onAdded: (id: number) => void }) {
   };
   return (
     <>
-      <EditorHead title="Add an audio file" sub="WAV, MP3, OGG, FLAC, M4A… It starts at the playhead." help="Studio plays WAV: other kinds are turned into a WAV as they're added (up to an hour long). The file is copied into UserData/audio, so the scene finds it on any PC with the same file. You can also drop a file onto Animate › Timeline where it should start." />
+      <EditorHead title="Add an audio file" />
       <div className="pic-editor-cards">
         <div className="look-card fx-card atm-card audio-card">
           <div className="look-card-body">
@@ -45,11 +45,11 @@ export function AddFile({ onAdded }: { onAdded: (id: number) => void }) {
               </div>
               </Group>
             )}
-            <Group title="Added before" help="Files added before, by any scene: they're kept in UserData/audio. Click one to add it at the playhead.">
+            <Group title="Added before" help="Files in UserData/audio.">
               {files.length === 0 && <div className="lt-empty">None yet</div>}
               <div className="audio-file-list">
                 {files.map((f) => (
-                  <button key={f.file} className="audio-file-row" onClick={() => add(f.file)} title="Add it at the playhead">
+                  <button key={f.file} className="audio-file-row" onClick={() => add(f.file)} title="Add at the playhead">
                     <span>{f.file.replace(/\.wav$/i, '')}</span>
                     <small>{(f.size / 1048576).toFixed(1)} MB</small>
                   </button>
@@ -138,11 +138,11 @@ export function RecordVoice({ onAdded }: { onAdded: (id: number) => void }) {
     } catch (e) {
       r.cancel(); // the microphone may have opened before something else failed: it goes off
       setState('idle');
-      return toast(`The microphone couldn't start: ${(e as Error).message}`, 'error');
+      return toast(`Couldn't start the microphone: ${(e as Error).message}`, 'error');
     }
     if (r.fellBack) {
       pickDevice('');
-      toast('The chosen microphone isn’t there: recording from the PC’s default', 'info');
+      toast('Microphone not found, using the default', 'info');
     }
     void listDevices(); // names show once the microphone has been allowed
     // wait until samples arrive, so the take has a clock to line up with
@@ -174,7 +174,7 @@ export function RecordVoice({ onAdded }: { onAdded: (id: number) => void }) {
     const samples = await c.r.stop(skip);
     if (samples.length < c.r.rate * 0.25) {
       setState('idle');
-      return toast('That take was too short to keep', 'error');
+      return toast('Take too short', 'error');
     }
     try {
       const name = `Voice-over ${takes.current++}`;
@@ -182,7 +182,7 @@ export function RecordVoice({ onAdded }: { onAdded: (id: number) => void }) {
       const id = await addAudio(path, c.startTl, { group: 'voice', name });
       if (id != null) onAdded(id);
     } catch (e) {
-      toast(`The take couldn't be saved: ${(e as Error).message}`, 'error');
+      toast(`Couldn't save the take: ${(e as Error).message}`, 'error');
     } finally {
       setState('idle');
     }
@@ -191,11 +191,11 @@ export function RecordVoice({ onAdded }: { onAdded: (id: number) => void }) {
   const can = !!window.studioEx?.saveWav && !!navigator.mediaDevices;
   return (
     <>
-      <EditorHead title="Record a voice-over" sub="Speak while the animation plays" help="Recording starts at the playhead and plays the timeline (with its other audio) so you can speak in time. Stop when done: the take is a new Voice clip, ready for lip-sync. Use headphones so the mic doesn't hear the other audio. If you use Bluetooth headphones, set the Headphone delay first (Audio page) so what you hear is in time." />
+      <EditorHead title="Record a voice-over" help="Use headphones." />
       <div className="pic-editor-cards">
         <div className="look-card fx-card atm-card audio-card">
           <div className="look-card-body">
-            {!can && <div className="fx-warn">Recording needs the Keyframe Studio app (not a browser tab).</div>}
+            {!can && <div className="fx-warn">Recording needs the Keyframe Studio app</div>}
             <Group title="Set up">
             <div className="fx-row">
               <label>Microphone</label>
@@ -216,9 +216,9 @@ export function RecordVoice({ onAdded }: { onAdded: (id: number) => void }) {
               </select>
               <span className="fx-tools" />
             </div>
-            <SwitchCard on={playAlong} disabled={state !== 'idle'} label="Play the animation while recording" help="Off: just record (the take still starts at the playhead)." onChange={setPlayAlong} />
+            <SwitchCard on={playAlong} disabled={state !== 'idle'} label="Play the animation while recording" onChange={setPlayAlong} />
             </Group>
-            <Group title="Record" help="The take lands on the timeline where it was said. The level should move with your voice and stay out of the red. Each take is its own clip; Ctrl+Z removes the last.">
+            <Group title="Record">
             <div className="audio-rec">
               {state === 'recording' ? (
                 <button className="btn danger-solid audio-rec-btn" onClick={stop}>
@@ -300,15 +300,15 @@ export function StudioSounds({ onAdded }: { onAdded: (id: number) => void }) {
     const r = await call<{ added?: number }>('audio.addStudio', { key, offset: at(), follow: voice ? chara ?? -1 : -1 });
     if (r?.added == null) return;
     await refreshAudio();
-    toast('Added to the timeline at the playhead. Ctrl+Z to undo');
+    toast('Added at the playhead');
     onAdded(r.added);
   };
   const bringIn = async () => {
     const r = await call<{ count: number; notes: string[] }>('audio.fromStudio', { offset: 0 });
     if (!r) return;
     await refreshAudio();
-    if (r.count) toast(`${r.count} of Studio's sound${r.count === 1 ? '' : 's'} moved onto the timeline (Studio's own players stopped). Ctrl+Z to undo`, 'done');
-    else toast(r.notes.length ? r.notes.join('; ') : 'Studio isn’t playing anything: no music, ambient sound or voices set', 'info');
+    if (r.count) toast(`${r.count} sound${r.count === 1 ? '' : 's'} moved onto the timeline`, 'done');
+    else toast(r.notes.length ? r.notes.join('; ') : 'Studio isn’t playing anything', 'info');
   };
 
   const row = (it: Item, voice: boolean) => (
@@ -317,7 +317,7 @@ export function StudioSounds({ onAdded }: { onAdded: (id: number) => void }) {
         {playing === it.key ? '■' : '▶'}
       </button>
       <span>{it.name}</span>
-      <button className="btn small solid" onClick={() => add(it.key, voice)} title={voice ? 'Add at the playhead, from the character’s mouth' : 'Add at the playhead'}>
+      <button className="btn small solid" onClick={() => add(it.key, voice)} title="Add at the playhead">
         Add
       </button>
     </div>
@@ -327,10 +327,8 @@ export function StudioSounds({ onAdded }: { onAdded: (id: number) => void }) {
     <>
       <EditorHead
         title="Studio's sounds"
-        sub="Its music and character voices, as clips"
-        help="Studio's own players can't follow the timeline or go into a video. As clips they do: they keep time when you scrub, start where you put them, can be trimmed, faded and mixed like any other, are in renders, and a voice can come from a character's mouth. Koikatsu's Studio has no ambient-sound list of its own; mods that add one show up in Bring in. Ambient sounds from the atmosphere (rain, wind, fire, steam) are made by Air sounds instead."
       >
-        <button className="btn small solid" onClick={bringIn} title="What Studio's own players hold now (its music, ambient sound and outside sound, and each character's voices) becomes timeline clips from 0 s, and Studio's players stop so nothing plays twice">
+        <button className="btn small solid" onClick={bringIn} title="Move what Studio plays now onto the timeline">
           Bring in what Studio plays
         </button>
       </EditorHead>
@@ -340,11 +338,11 @@ export function StudioSounds({ onAdded }: { onAdded: (id: number) => void }) {
             <Group title="Music">
               <div className="audio-file-list">{music.map((m) => row(m, false))}</div>
             </Group>
-            <Group title="Voices" help="Studio's voice lines, grouped as in Studio. Added at the playhead, from the chosen character's mouth (louder near the camera) at their voice's pitch.">
+            <Group title="Voices" help="Studio's voice lines, from the chosen character.">
               <div className="fx-row">
                 <label>From</label>
                 <select className="input" value={chara ?? -1} onChange={(e) => setChara(Number(e.target.value))}>
-                  <option value={-1}>No one (heard everywhere)</option>
+                  <option value={-1}>No one</option>
                   {charas.map((c) => (
                     <option key={c.id} value={c.id}>
                       {displayName(c)}

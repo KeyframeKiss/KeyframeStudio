@@ -3,7 +3,7 @@ import { bridge } from '../bridge/client';
 import { call, displayName, liveTime, refreshTimeline, studioSelect, toast, useStore } from '../state/store';
 import { DragNumber } from './DragNumber';
 import { EffectsPage, type Value } from './EffectsPage';
-import { EditorHead, NumRow } from './EditorBits';
+import { EditorHead, EditorTitle, NumRow } from './EditorBits';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { ColorInput, Switch } from './LookPanel';
@@ -48,19 +48,19 @@ interface AtmosItem {
 type Fx = Record<string, Record<string, Value>>;
 
 const VOLUMES: { kind: string; label: string; hint: string }[] = [
-  { kind: 'fog', label: 'Fog bank', hint: 'A mist pocket, low fog in a corner, haze filling a room' },
-  { kind: 'cloud', label: 'Cloud', hint: 'A billowing cloud to stand in or around' },
-  { kind: 'steam', label: 'Steam cloud', hint: 'Rising steam over a bath, a hot spring, a vent' },
+  { kind: 'fog', label: 'Fog bank', hint: 'A pocket of mist' },
+  { kind: 'cloud', label: 'Cloud', hint: 'A billowing cloud' },
+  { kind: 'steam', label: 'Steam cloud', hint: 'Rising steam' },
 ];
 const SMOKES: { kind: string; label: string; hint: string }[] = [
-  { kind: 'cigarette', label: 'Cigarette', hint: 'A thin curling wisp, for a fingertip or the mouth' },
-  { kind: 'incense', label: 'Incense', hint: 'A fine thread rising straight, then breaking up' },
-  { kind: 'steam', label: 'Cup of tea', hint: 'Steam off a hot drink or a bowl' },
-  { kind: 'breath', label: 'Breath', hint: 'Breath on a cold day, from the mouth' },
-  { kind: 'chimney', label: 'Chimney', hint: 'Thick smoke from a chimney or a stack' },
-  { kind: 'campfire', label: 'Campfire', hint: 'Smoke, flickering warm light and embers' },
-  { kind: 'fogMachine', label: 'Fog machine', hint: 'Low fog pouring along the floor' },
-  { kind: 'bubbles', label: 'Bubbles', hint: 'Under water: bubbles rising in bursts, from the mouth or anything' },
+  { kind: 'cigarette', label: 'Cigarette', hint: 'A thin curling wisp' },
+  { kind: 'incense', label: 'Incense', hint: 'A fine rising thread' },
+  { kind: 'steam', label: 'Cup of tea', hint: 'Steam off a hot drink' },
+  { kind: 'breath', label: 'Breath', hint: 'Breath on a cold day' },
+  { kind: 'chimney', label: 'Chimney', hint: 'Thick chimney smoke' },
+  { kind: 'campfire', label: 'Campfire', hint: 'Smoke, firelight and embers' },
+  { kind: 'fogMachine', label: 'Fog machine', hint: 'Low fog along the floor' },
+  { kind: 'bubbles', label: 'Bubbles', hint: 'Bubbles rising under water' },
 ];
 const BONES: { v: string; label: string }[] = [
   { v: 'mouth', label: 'Mouth' },
@@ -80,13 +80,13 @@ const AIR: { id: string; title: string; sub: string; sum: (v: Record<string, Val
   {
     id: 'mist',
     title: 'Ground fog',
-    sub: 'Fog from the floor up that characters wade through',
+    sub: 'Fog from the floor up',
     sum: (v) => `Density ${n2(v.density)} · ${n2(v.thickness)} m deep`,
   },
   {
     id: 'wind',
     title: 'Wind',
-    sub: 'Moves the fog, clouds, smoke and weather together',
+    sub: 'Moves fog, clouds, smoke and weather',
     sum: (v) => `${n2(v.speed)} m/s from ${Math.round(Number(v.direction))}°`,
   },
   {
@@ -110,7 +110,7 @@ const AIR: { id: string; title: string; sub: string; sum: (v: Record<string, Val
   {
     id: 'underwater',
     title: 'Underwater',
-    sub: 'Seen through water: its colour, light shafts, a gentle wobble',
+    sub: 'The look of being under water',
     sum: (v) => `Clear to ${n2(v.clearness)} m · surface at ${n2(v.surface)} m`,
   },
 ];
@@ -201,7 +201,7 @@ export function AtmospherePage() {
     loadItems();
     studioSelect([id]);
     setPick(`obj:${id}`);
-    toast(`Added ${(type === 'volume' ? VOLUMES : SMOKES).find((x) => x.kind === kind)?.label ?? 'it'}: move it with Studio’s handles`);
+    toast(`Added ${(type === 'volume' ? VOLUMES : SMOKES).find((x) => x.kind === kind)?.label ?? 'it'}`);
   };
 
   // the ground fog's ground: where this character's feet are (maps put their floors at different heights)
@@ -220,18 +220,18 @@ export function AtmospherePage() {
     const cam = await call<{ target: number[] }>('camera.get');
     if (cam) await call('object.set', { ids: [id], pos: [cam.target[0], cam.target[1] + 4, cam.target[2]], rot: [90, 0, 0] });
     window.dispatchEvent(new Event('kf:lighting-changed'));
-    toast('Caustics added 4 m above, pointing down: its settings are in Look › Lighting. Ctrl+Z to undo', 'done');
+    toast('Caustics added', 'done');
   };
   const addBubbles = async (charaId: number) => {
     const id = await call<number>('atmos.add', { type: 'smoke', kind: 'bubbles', values: { attachTo: charaId, bone: 'mouth' } });
     if (id == null) return;
     loadItems();
     setPick(`obj:${id}`);
-    toast('Bubbles added. Ctrl+Z to undo', 'done');
+    toast('Bubbles added', 'done');
   };
   const soak = async () => {
     const n = await call<number>('atmos.soak', {});
-    if (n) toast(`Soaked in rain: ${n} character${n === 1 ? '' : 's'}. Ctrl+Z to undo`, 'done');
+    if (n) toast(`Soaked ${n} character${n === 1 ? '' : 's'}`, 'done');
   };
 
   const followSum = (v: AtmosValues) => {
@@ -255,12 +255,12 @@ export function AtmospherePage() {
   const [ck, cid] = cur.split(':');
   const air = ck === 'air' ? AIR.find((a) => a.id === cid)! : null;
 
-  const row = (p: { id: string; name: string; sum: string; on: boolean; toggle?: (v: boolean) => void; swatch?: number[] }) => (
+  const row = (p: { id: string; name: string; sum?: string; on: boolean; toggle?: (v: boolean) => void; swatch?: number[] }) => (
     <div key={p.id} className={`pic-item ${cur === p.id ? 'on' : ''} ${p.on ? 'active' : ''}`}>
       <button className="pic-item-btn" aria-pressed={cur === p.id} onClick={() => (setPick(p.id), p.id.startsWith('obj:') && studioSelect([Number(p.id.slice(4))]))}>
         <span className={`pic-dot ${p.on ? 'on' : ''}`} />
         <span className="pic-item-name">{p.name}</span>
-        <small className="pic-item-sum">{p.sum}</small>
+        {p.sum && <small className="pic-item-sum">{p.sum}</small>}
       </button>
       {p.swatch && <span className="pj-swatch" style={{ background: `rgb(${p.swatch.slice(0, 3).map((c) => Math.round(Math.min(1, c) * 255)).join(',')})` }} />}
       {p.toggle && <Switch on={p.on} onChange={p.toggle} label={p.name} />}
@@ -273,10 +273,7 @@ export function AtmospherePage() {
       <div className="pic2">
         <nav className="pic-list" aria-label="Atmosphere">
           <section>
-            <h3 className="pic-list-group">
-              The air{' '}
-              <Help text="Everything here shows in Studio right away, can be undone (Ctrl+Z), is saved with the scene, and its values can be keyed on the Timeline (◆). Fog banks and smoke are folders in the scene: selecting one in Studio picks it here. Stills and videos use the best quality by themselves." />
-            </h3>
+            <h3 className="pic-list-group">The air</h3>
             {AIR.map((a) => {
               const v = fx?.[a.id];
               const on = v?.on === true;
@@ -292,41 +289,43 @@ export function AtmospherePage() {
           </section>
           <section>
             <h3 className="pic-list-group">Add</h3>
-            {row({ id: 'add:volume', name: 'Fog bank or cloud', sum: 'Fog you place and size', on: false })}
-            {row({ id: 'add:smoke', name: 'Smoke or steam', sum: 'Cigarette, breath, tea, campfire…', on: false })}
+            {row({ id: 'add:volume', name: 'Fog bank or cloud', on: false })}
+            {row({ id: 'add:smoke', name: 'Smoke or steam', on: false })}
           </section>
         </nav>
 
         <section className="pic-editor" aria-label="Settings">
           {air && (
             <>
-              <EditorHead title={air.title} sub={air.sub}>
+              <EditorHead title={air.title} help={air.sub}>
                 {air.id === 'mist' && chara && (
-                  <button className="btn small solid" onClick={groundAtFeet} title="Set the fog's Ground height to where this character's feet are (maps put their floors at different heights)">
+                  <button className="btn small solid" onClick={groundAtFeet} title="Match the fog to this character's feet">
                     Ground at {displayName(chara)}'s feet
                   </button>
                 )}
                 {air.id === 'weather' && chara && (
-                  <button className="btn small solid" onClick={soak} title="Give every character the Rain liquid (Wet page): with rain and Rain soaks on, they get wetter the longer it rains on the timeline">
+                  <button className="btn small solid" onClick={soak} title="Give every character the Rain liquid">
                     <Icon name="drop" size={11} /> Soak the characters
                   </button>
                 )}
                 {air.id === 'underwater' && (
                   <>
-                    <button className="btn small solid" onClick={addCaustics} title="Caustics: rippling light, as under water. A Caustics projector above what the view looks at, pointing down, ripples light over everything below it (Look › Lighting)">
+                    <button className="btn small solid" onClick={addCaustics} title="Rippling light from above">
                       Caustics above
                     </button>
                     {chara && (
-                      <button className="btn small solid" onClick={() => addBubbles(chara.id)} title="Bubbles rising from this character's mouth, in bursts">
+                      <button className="btn small solid" onClick={() => addBubbles(chara.id)} title="Bubbles from this character's mouth">
                         Bubbles from {displayName(chara)}
                       </button>
                     )}
                   </>
                 )}
               </EditorHead>
-              <div className="pic-editor-cards">
-                <EffectsPage key={air.id} only={[air.id]} />
-              </div>
+              <EditorTitle.Provider value={air.title}>
+                <div className="pic-editor-cards">
+                  <EffectsPage key={air.id} only={[air.id]} />
+                </div>
+              </EditorTitle.Provider>
             </>
           )}
           {ck === 'obj' && picked && (
@@ -334,11 +333,6 @@ export function AtmospherePage() {
               <EditorHead
                 title={picked.name.replace(/^Smoke · /, '')}
                 sub={picked.values.type === 'volume' ? 'A volume of fog placed in the scene' : 'A plume of smoke or steam'}
-                help={
-                  picked.values.type === 'volume'
-                    ? 'A folder in the scene: move, turn and resize it with Studio’s handles or the size here. Lit by the lights like the ground fog, drifting with the wind; it can move with a character or an object. Outlined in Studio’s view while selected. Up to 8 show at once.'
-                    : 'Smoke or steam that curls, rises and drifts with the wind, lit by the scene, swirling round characters who move through it. It can come from a character’s mouth or fingertip, or any item, and follow it. The timeline shows the same plume at any moment.'
-                }
               />
               <AtmosEditor key={picked.id} item={picked} onChanged={loadItems} onRemoved={() => (loadItems(), setPick(`add:${picked.values.type}`))} />
             </>
@@ -347,8 +341,6 @@ export function AtmospherePage() {
             <>
               <EditorHead
                 title={cid === 'volume' ? 'Add a fog bank or cloud' : 'Add smoke or steam'}
-                sub="It appears where the view is looking; point at a kind for what it's like"
-                help={cid === 'volume' ? 'Fog you place and size: a pocket of mist, haze filling a room, a cloud, rising steam. Saved with the scene.' : 'A plume from a preset. Attach it to a character’s mouth or fingertip, or to an item, and it follows. Saved with the scene.'}
               />
               <div className="pj-shape-grid lt-shapes">
                 {(cid === 'volume' ? VOLUMES : SMOKES).map((x) => (
@@ -373,12 +365,12 @@ function Key({ id, models, what }: { id: number; models: string[]; what: string 
     <span className="fx-tools">
       <button
         className="btn icon"
-        title={`Animate ${what}: add a Timeline track, keyed at the playhead`}
+        title={`Animate ${what}`}
         onClick={async () => {
           try {
             for (const m of models) await bridge.request('timeline.addTrack', { owner: 'Keyframe Studio', model: `atmos.${m}`, oci: id, keyAt: liveTime() });
             await refreshTimeline();
-            toast(`Track${models.length > 1 ? 's' : ''} added and keyed at the playhead: ${what}`);
+            toast(`Track${models.length > 1 ? 's' : ''} added: ${what}`);
           } catch (e) {
             toast((e as Error).message, 'error');
           }
@@ -441,7 +433,7 @@ function AtmosEditor({ item, onChanged, onRemoved }: { item: AtmosItem; onChange
   );
   const remove = async () => {
     if (await call('atmos.remove', { id: item.id })) {
-      toast(`Removed ${item.name.replace(/^Smoke · /, '')}, Ctrl+Z to undo`);
+      toast(`Removed ${item.name.replace(/^Smoke · /, '')}`);
       onRemoved();
     }
   };
@@ -481,7 +473,7 @@ function AtmosEditor({ item, onChanged, onRemoved }: { item: AtmosItem; onChange
   );
 
   const follow = (
-    <Group title={smoke ? 'Comes from' : 'Moves with'} help={smoke ? 'What it comes from and follows as it moves: a part of a character (the mouth for breath, a fingertip for a cigarette) or an item (a cup, a chimney). Nothing: it stays where its folder is.' : 'A character (a part of them) or an object it moves with. Nothing: it stays where its folder is (move it with Studio’s handles).'}>
+    <Group title={smoke ? 'Comes from' : 'Moves with'}>
       <div className="fx-row">
         <label>Follows</label>
         <span className="atm-follow">
@@ -514,7 +506,7 @@ function AtmosEditor({ item, onChanged, onRemoved }: { item: AtmosItem; onChange
         </span>
         <span className="fx-tools" />
       </div>
-      {v.attachTo >= 0 && xyz('Nudge', 'Move it a little from what it follows: across, up and forward, in metres, in that thing’s own directions', v.offset, ['↔', '↕', '⤢'], 0.002, -2, 2, (offset) => set({ offset }))}
+      {v.attachTo >= 0 && xyz('Nudge', 'Offset from what it follows (metres)',v.offset, ['↔', '↕', '⤢'], 0.002, -2, 2, (offset) => set({ offset }))}
     </Group>
   );
 
@@ -524,18 +516,18 @@ function AtmosEditor({ item, onChanged, onRemoved }: { item: AtmosItem; onChange
         <div>
           <b>{kindLabel(v)}</b>
         </div>
-        <button className="btn icon" title="Select it in Studio to move or turn it with the handles" onClick={() => studioSelect([item.id])}>
+        <button className="btn icon" title="Select in Studio" onClick={() => studioSelect([item.id])}>
           <Icon name="target" size={13} />
         </button>
         <Switch on={v.on} onChange={(on) => set({ on })} label="On" />
         <Key id={id} models={['on']} what="on / off" />
-        <button className="btn small solid danger" onClick={remove} title="Remove it (Ctrl+Z brings it back)">
+        <button className="btn small solid danger" onClick={remove}>
           <Icon name="trash" size={12} />
           Remove
         </button>
       </div>
       <div className="look-card-body">
-        {!item.visible && <div className="fx-warn">Hidden in the scene list: it shows again when its folder does.</div>}
+        {!item.visible && <div className="fx-warn">Hidden in the scene list</div>}
         {!smoke && (
           <>
             <Group title="Shape">
@@ -552,7 +544,7 @@ function AtmosEditor({ item, onChanged, onRemoved }: { item: AtmosItem; onChange
                   <span />
                 </div>
               )}
-              {xyz('Size', 'Width, height and depth in metres (Studio’s handles scale it too)', v.size, ['W', 'H', 'D'], 0.05, 0.1, 60, (size) => set({ size }), <Key id={id} models={['width', 'height', 'depth']} what="the size" />)}
+              {xyz('Size', 'Width, height and depth (metres)', v.size, ['W', 'H', 'D'], 0.05, 0.1, 60, (size) => set({ size }), <Key id={id} models={['width', 'height', 'depth']} what="the size" />)}
             </Group>
             <Group title="Look">
               <div className="fx-row">
@@ -563,14 +555,14 @@ function AtmosEditor({ item, onChanged, onRemoved }: { item: AtmosItem; onChange
                 {k('color', 'the colour')}
               </div>
               <NumRow label="Density" value={v.density} min={0} max={8} step={0.01} tools={k('density', 'density')} onChange={(density) => set({ density })} />
-              <NumRow label="Soft edge" help="How gradually it fades out towards its edge" value={v.softness} min={0.02} max={1} step={0.01} tools={k('softness', 'the soft edge')} onChange={(softness) => set({ softness })} />
+              <NumRow label="Soft edge" help="How gradually it fades at the edge" value={v.softness} min={0.02} max={1} step={0.01} tools={k('softness', 'the soft edge')} onChange={(softness) => set({ softness })} />
               <button className="fx-more" onClick={() => setMore((m) => !m)}>
                 <Icon name={more ? 'chevronDown' : 'chevronRight'} size={12} /> More
               </button>
               {more && (
                 <>
                   <NumRow label="Wisps" help="0 = even; 1 = tufts and gaps" value={v.wisps} min={0} max={1} step={0.01} tools={k('wisps', 'wisps')} onChange={(wisps) => set({ wisps })} />
-                  <NumRow label="Rise" help="How fast its wisps drift up (m/s; below 0 they sink)" value={v.rise} min={-1} max={3} step={0.01} tools={k('rise', 'rise')} onChange={(rise) => set({ rise })} />
+                  <NumRow label="Rise" help="How fast wisps drift up (m/s)" value={v.rise} min={-1} max={3} step={0.01} tools={k('rise', 'rise')} onChange={(rise) => set({ rise })} />
                 </>
               )}
             </Group>
@@ -592,7 +584,7 @@ function AtmosEditor({ item, onChanged, onRemoved }: { item: AtmosItem; onChange
               <NumRow label="Opacity" value={v.opacity} min={0} max={3} step={0.01} tools={k('opacity', 'opacity')} onChange={(opacity) => set({ opacity })} />
               <NumRow label="Puff size" value={v.puffSize} min={0.1} max={5} step={0.01} tools={k('puffSize', 'puff size')} onChange={(puffSize) => set({ puffSize })} />
               {(v.kind === 'campfire' || v.light > 0) && (
-                <NumRow label="Firelight" help="A warm, flickering light from the fire, with embers rising (0 = smoke only). It lights characters too with Lights on characters on (Look › Lighting)" value={v.light} min={0} max={5} step={0.01} tools={k('light', 'the firelight')} onChange={(light) => set({ light })} />
+                <NumRow label="Firelight" help="Warm flickering light and embers" value={v.light} min={0} max={5} step={0.01} tools={k('light', 'the firelight')} onChange={(light) => set({ light })} />
               )}
               <button className="fx-more" onClick={() => setMore((m) => !m)}>
                 <Icon name={more ? 'chevronDown' : 'chevronRight'} size={12} /> More
@@ -600,7 +592,7 @@ function AtmosEditor({ item, onChanged, onRemoved }: { item: AtmosItem; onChange
               {more && (
                 <>
                   <NumRow label="Speed" help="How fast it leaves and rises" value={v.speed} min={0} max={5} step={0.01} tools={k('speed', 'speed')} onChange={(speed) => set({ speed })} />
-                  <NumRow label="Lasts" help="How long each puff lasts, as a share of the preset's own" value={v.life} min={0.2} max={4} step={0.01} onChange={(life) => set({ life })} />
+                  <NumRow label="Lasts" help="How long each puff lasts" value={v.life} min={0.2} max={4} step={0.01} onChange={(life) => set({ life })} />
                   <NumRow label="Curl" help="How much it curls and breaks up" value={v.turbulence} min={0} max={5} step={0.01} tools={k('turbulence', 'curl')} onChange={(turbulence) => set({ turbulence })} />
                   <NumRow label="Wind" help="How much the wind pushes it" value={v.wind} min={0} max={5} step={0.01} tools={k('wind', 'wind')} onChange={(wind) => set({ wind })} />
                 </>

@@ -41,12 +41,12 @@ export function AudioPage() {
   const ci = ck === 'clip' ? clips.findIndex((c) => c.id === Number(cid)) : -1;
   const added = (id: number) => setPick(`clip:${id}`);
 
-  const row = (p: { id: string; name: string; sum: string; on: boolean; lane?: number; toggle?: (v: boolean) => void; label?: string }) => (
+  const row = (p: { id: string; name: string; sum?: string; on: boolean; lane?: number; toggle?: (v: boolean) => void; label?: string }) => (
     <div key={p.id} className={`pic-item ${cur === p.id ? 'on' : ''} ${p.on ? 'active' : ''}`}>
       <button className="pic-item-btn" aria-pressed={cur === p.id} onClick={() => setPick(p.id)}>
         {p.lane != null ? <span className="pic-dot on audio-lane-dot" style={{ background: `rgb(${laneRgb(p.lane)})`, borderColor: `rgb(${laneRgb(p.lane)})` }} /> : <span className={`pic-dot ${p.on ? 'on' : ''}`} />}
         <span className="pic-item-name">{p.name}</span>
-        <small className="pic-item-sum">{p.sum}</small>
+        {p.sum && <small className="pic-item-sum">{p.sum}</small>}
       </button>
       {p.toggle && <Switch on={p.on} onChange={p.toggle} label={p.label ?? p.name} />}
     </div>
@@ -57,22 +57,22 @@ export function AudioPage() {
     <Page max={1400}>
       <Section
         title="Audio"
-        help="Voices, music and effects that play with the timeline (Space), are mixed into renders and are saved with the scene. They're also lanes at the top of Animate › Timeline, where you can drag them, and you can drop an audio file straight onto the timeline."
+        help="Sound that plays with the timeline."
         actions={
           <>
-            <label className="audio-beats-toggle" title="Beat marks on the audio lanes; keys and clips dragged on the Timeline snap to them">
+            <label className="audio-beats-toggle" title="Beat marks to snap to">
               <Switch on={showBeats} onChange={setShowBeats} label="Show beats" />
               Beats
             </label>
             {clips.length > 0 && (
-              <button className="btn solid" onClick={playWithAnimation} title="Move the playhead to where the first clip starts and play the timeline">
+              <button className="btn solid" onClick={playWithAnimation} title="Play from the first clip">
                 ▶ Play with the animation
               </button>
             )}
           </>
         }
       >
-        {clips.length ? <Overview /> : <div className="audio-empty">No audio yet: add a file, record a voice-over or use Studio's own sounds below, or drop a file onto Animate › Timeline where it should start.</div>}
+        {clips.length ? <Overview /> : <div className="audio-empty">No audio yet</div>}
         {clips.length > 0 && <DelayRow />}
       </Section>
 
@@ -86,16 +86,16 @@ export function AudioPage() {
           </section>
           <section>
             <h3 className="pic-list-group">
-              Clips <Help text="In the order they were added; each is a lane at the top of Animate › Timeline in the same colour. The switch: off mutes it while you work (renders still include it)." />
+              Clips
             </h3>
             {clips.length === 0 && <div className="lt-empty">None yet</div>}
             {clips.map((c, i) => row({ id: `clip:${c.id}`, name: audioName(c), sum: clipSummary(c), on: !c.muted, lane: i, toggle: (on) => setAudio(c.id, { muted: !on }), label: 'Plays while animating' }))}
           </section>
           <section>
             <h3 className="pic-list-group">Add</h3>
-            {row({ id: 'add:file', name: 'Audio file', sum: 'WAV, MP3, OGG, FLAC, M4A…', on: false })}
-            {row({ id: 'add:rec', name: 'Record a voice-over', sum: 'Speak while the animation plays', on: false })}
-            {row({ id: 'add:studio', name: "Studio's sounds", sum: 'Its music and character voices', on: false })}
+            {row({ id: 'add:file', name: 'Audio file', on: false })}
+            {row({ id: 'add:rec', name: 'Record a voice-over', on: false })}
+            {row({ id: 'add:studio', name: "Studio's sounds", on: false })}
           </section>
         </nav>
 
@@ -128,14 +128,14 @@ function DelayRow() {
     <div className="audio-delay">
       <span className="audio-delay-label">
         Headphone delay
-        <Help text={`If the sound comes late while the timeline plays (lips and audio out of step), set how late. Bluetooth headphones and speakers are typically 150–500 ms; wired ones need 0. Studio then plays the audio that much early, so what you hear matches the picture. Only for playing in Studio on this PC: renders always have the audio exactly in place.${d.mixer ? ` (Studio's own audio buffer adds about ${d.mixer} ms on any output.)` : ''}`} />
+        <Help text="How late the sound arrives, so Studio can play it early." />
       </span>
       <RangeNumber value={ms} min={0} max={800} step={10} digits={0} unit=" ms" limit={[0, 2000]} label="Headphone delay" onChange={(v) => change(Math.round(v))} />
       <div className="seg">
-        <button className={ms === 0 ? 'on' : ''} onClick={() => change(0)} title="Wired headphones or speakers">
+        <button className={ms === 0 ? 'on' : ''} onClick={() => change(0)}>
           Wired
         </button>
-        <button className={ms === 250 ? 'on' : ''} onClick={() => change(250)} title="A typical Bluetooth delay; fine-tune with the slider">
+        <button className={ms === 250 ? 'on' : ''} onClick={() => change(250)}>
           Bluetooth
         </button>
       </div>
@@ -213,7 +213,7 @@ function Overview() {
         seekAt(e);
       }}
       onPointerMove={(e) => e.buttons & 1 && seekAt(e)}
-      title="Click or drag to move the playhead"
+      title="Drag to move the playhead"
     >
       <canvas ref={ref} />
       <span className="waveform-playhead" style={{ left: `${(time / duration) * 100}%` }} />

@@ -35,23 +35,22 @@ export function BridgeSetupCard() {
       () => api.install(st!.gameDir!),
       () => {
         setDone(true);
-        toast(status === 'open' ? 'Bridge updated — it loads the next time CharaStudio starts' : 'Bridge installed — start CharaStudio and Keyframe Studio connects', 'done');
+        toast(status === 'open' ? 'Bridge updated' : 'Bridge installed', 'done');
       },
     );
 
-  const plugin = !st ? '…' : !st.found ? '—' : !st.installed ? 'Not installed' : st.upToDate ? 'Installed — the same as this app' : 'Installed — a different version';
+  const plugin = !st ? '…' : !st.found ? '—' : !st.installed ? 'Not installed' : st.upToDate ? 'Installed, up to date' : 'Installed, different version';
   const needs = !!st && st.found && st.bepinex && st.bundled && (!st.installed || !st.upToDate);
 
   return (
     <section className="diag-card bridge-setup">
       <div className="bridge-setup-head">
         <b>Studio bridge</b>
-        <small>The small plugin inside CharaStudio that Keyframe Studio talks to.</small>
       </div>
       <div className="diag-row">
         <span>Koikatsu folder</span>
         <b className="bridge-path" title={st?.gameDir ?? ''}>
-          {st ? st.gameDir ?? 'Not found — choose it' : 'Looking…'}
+          {st ? st.gameDir ?? 'Not found' : 'Looking…'}
         </b>
         <button className="btn small solid" disabled={busy} onClick={() => run(() => api.pick())}>
           Choose…
@@ -60,7 +59,7 @@ export function BridgeSetupCard() {
       {st?.found && (
         <div className="diag-row">
           <span>BepInEx</span>
-          <b className={st.bepinex ? '' : 'bridge-warn'}>{st.bepinex ? 'Installed' : 'Missing — install BepInEx (HF Patch or BetterRepack) first'}</b>
+          <b className={st.bepinex ? '' : 'bridge-warn'}>{st.bepinex ? 'Installed' : 'Missing (install HF Patch or BetterRepack)'}</b>
         </div>
       )}
       {st?.found && (
@@ -74,8 +73,8 @@ export function BridgeSetupCard() {
           {busy ? 'Working…' : st!.installed ? 'Update the bridge' : 'Install the bridge'}
         </button>
       )}
-      {done && <small className="pn-note">{status === 'open' ? 'Restart CharaStudio to load the new bridge.' : 'Start CharaStudio — Keyframe Studio connects by itself.'}</small>}
-      {st && !st.bundled && <small className="pn-note">This development build doesn’t carry a bridge plugin to install.</small>}
+      {done && <small className="pn-note">{status === 'open' ? 'Restart CharaStudio to load it' : 'Start CharaStudio to connect'}</small>}
+      {st && !st.bundled && <small className="pn-note">No bridge plugin in this build</small>}
     </section>
   );
 }

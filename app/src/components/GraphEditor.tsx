@@ -716,7 +716,7 @@ export function GraphEditor() {
         <div className="sheet-names-header" style={{ height: RULER_H, position: 'sticky', top: 0 }}>
           Channels
           <span className="spacer" style={{ flex: 1 }} />
-          <button className={`btn small solid ${normalize ? 'on' : ''}`} title="Scale every channel to 0–1 so different units overlay" onClick={() => setNormalize((n) => !n)}>
+          <button className={`btn small solid ${normalize ? 'on' : ''}`} title="Scale every channel to 0–1" onClick={() => setNormalize((n) => !n)}>
             Normalise
           </button>
         </div>
@@ -731,7 +731,7 @@ export function GraphEditor() {
                 className="tree-row"
                 style={{ paddingLeft: 14, height: 22, opacity: hidden.has(c.id) ? 0.4 : 1 }}
                 onClick={(e) => toggle(c.id, e.altKey)}
-                title="Click to show/hide · Alt+click to solo"
+                title="Show or hide (Alt+click to solo)"
               >
                 <span style={{ width: 10, height: 10, borderRadius: 3, background: hidden.has(c.id) ? 'transparent' : col(c.color), border: `1.5px solid ${col(c.color)}` }} />
                 <span className="name">{c.label}</span>
@@ -745,7 +745,7 @@ export function GraphEditor() {
         {!channels.length && (
           <div className="empty">
             <strong>Nothing to graph</strong>
-            Select tracks or keys in the dope sheet. Tracks without numeric values (e.g. on/off switches) can't be graphed.
+            Select tracks or keys in the dope sheet
           </div>
         )}
       </div>

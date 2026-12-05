@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { parseTags, useLibMeta } from '../lib/libmeta';
 import { pressable } from '../lib/pressable';
-import { saveSceneFile, call, setWorkspace, toast, useStore } from '../state/store';
+import { saveSceneFile, call, loadSceneFile, setWorkspace, toast, useStore } from '../state/store';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { PromptDialog, type PromptState } from './PromptDialog';
 import { StarIcon } from './StarIcon';
-import { SwitchCard } from './EditorBits';
+import { Switch } from './LookPanel';
 import { Popover } from './Shell';
 import { Icon } from './Icon';
 import { canPackage, exportLibrary, exportScenePackage, importPackage } from '../lib/packages';
@@ -98,9 +98,8 @@ export function SceneBrowser() {
 
   const loadScene = (s: SceneFile) =>
     ask(`Load “${s.rel}”?`, 'Load scene', async () => {
-      if ((await call('scene.load', { path: s.path })) !== undefined) {
+      if (await loadSceneFile(s.path)) {
         lib.markUsed(s.rel);
-        toast('Loading scene…');
         close();
       }
     });
@@ -112,7 +111,7 @@ export function SceneBrowser() {
           <h2 className="page-title">Scenes</h2>
           <input className="input" autoFocus placeholder="Search scenes…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 260 }} />
           {folders.length > 1 && (
-            <select className="input" value={folder ?? '*'} onChange={(e) => setFolder(e.target.value === '*' ? null : e.target.value)}>
+            <select className="input" style={{ width: 'auto', maxWidth: 220 }} value={folder ?? '*'} onChange={(e) => setFolder(e.target.value === '*' ? null : e.target.value)}>
               <option value="*">All folders</option>
               {folders.map((f) => (
                 <option key={f} value={f}>
@@ -125,29 +124,34 @@ export function SceneBrowser() {
             <button className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>
               All
             </button>
-            <button className={show === 'fav' ? 'on' : ''} onClick={() => setShow('fav')} title="Favourite scenes">
+            <button className={show === 'fav' ? 'on' : ''} onClick={() => setShow('fav')}>
               <StarIcon filled={show === 'fav'} size={12} /> Favourites
             </button>
-            <button className={show === 'recent' ? 'on' : ''} onClick={() => setShow('recent')} title="Scenes you opened from Keyframe Studio, latest first">
+            <button className={show === 'recent' ? 'on' : ''} onClick={() => setShow('recent')} title="Recently opened">
               Recent
             </button>
           </div>
           {show !== 'recent' && (
-            <select className="input" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value as Sort)} title="Sort (favourites first)">
+            <select className="input" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value as Sort)} title="Sort">
               <option value="modified">Last saved</option>
               <option value="opened">Last opened</option>
               <option value="name">Name</option>
             </select>
           )}
-          {canThumb && <SwitchCard on={blur} label="Blur pictures" help="Blurs the scene pictures, for example while sharing your screen. Names and the rest stay readable." onChange={setBlur} />}
-          <span className="spacer" style={{ flex: 1 }} />
+          {canThumb && (
+            <label className="tb-toggle" title="Blur scene pictures, e.g. while screen sharing">
+              <Switch on={blur} onChange={setBlur} label="Blur pictures" />
+              Blur pictures
+            </label>
+          )}
+          <div className="page-toolbar-actions">
           {canPackage() && (
             <Popover
               align="right"
               placement="down"
               width={290}
               trigger={(open, toggle) => (
-                <button className={`btn solid ${open ? 'on' : ''}`} onClick={toggle} title="Take scenes and your library to another PC, or share a scene">
+                <button className={`btn solid ${open ? 'on' : ''}`} onClick={toggle} title="Export, import or back up">
                   <Icon name="download" size={13} /> Move or share
                 </button>
               )}
@@ -166,10 +170,7 @@ export function SceneBrowser() {
                       if (scene) {
                         const name = scene.split(/[\\/]/).pop() ?? scene;
                         ask(`Load the imported scene “${name.replace(/\.png$/i, '')}”?`, 'Load scene', async () => {
-                          if ((await call('scene.load', { path: scene })) !== undefined) {
-                            toast('Loading scene…');
-                            close();
-                          }
+                          if (await loadSceneFile(scene)) close();
                         });
                       }
                     }}
@@ -196,7 +197,7 @@ export function SceneBrowser() {
           </button>
           <button
             className="btn primary"
-            title="Save the current scene as a new file (same as Studio's Save; Ctrl+Shift+S)"
+            title="Save as a new file (Ctrl+Shift+S)"
             onClick={async () => {
               if ((await saveSceneFile('new')) !== undefined) {
                 window.setTimeout(load, 1500);
@@ -205,6 +206,7 @@ export function SceneBrowser() {
           >
             Save current
           </button>
+          </div>
         </div>
         {lib.allTags.length > 0 && (
           <div className="face-tagbar" style={{ padding: '8px 16px 0' }}>
@@ -249,7 +251,7 @@ export function SceneBrowser() {
                         action: () =>
                           setPrompt({
                             title: 'Tags for this scene',
-                            hint: 'Separate tags with commas, e.g. beach, wip, client',
+                            hint: 'Separate with commas',
                             value: (m.tags ?? []).join(', '),
                             placeholder: 'beach, wip, …',
                             ok: (v) => lib.setTags(s.rel, parseTags(v)),
@@ -266,12 +268,12 @@ export function SceneBrowser() {
                   background: 'var(--bg-2)',
                   border: `2px solid ${sel === s.path ? 'var(--accent)' : 'transparent'}`,
                 }}
-                title={`${s.rel}\n${(s.size / 1024 / 1024).toFixed(1)} MB · ${new Date(s.modified).toLocaleString()}${m.tags?.length ? `\nTags: ${m.tags.join(', ')}` : ''}${m.lastUsed ? `\nOpened ${new Date(m.lastUsed).toLocaleString()}` : ''}\nDouble-click to load · right-click for more`}
+                title={`${s.rel}\n${(s.size / 1024 / 1024).toFixed(1)} MB · ${new Date(s.modified).toLocaleString()}${m.tags?.length ? `\nTags: ${m.tags.join(', ')}` : ''}${m.lastUsed ? `\nOpened ${new Date(m.lastUsed).toLocaleString()}` : ''}`}
               >
                 <button
                   className={`face-star ${m.favorite ? 'on' : ''}`}
                   tabIndex={-1}
-                  title={m.favorite ? 'Favourite (click to remove)' : 'Add to favourites'}
+                  title={m.favorite ? 'Remove from favourites' : 'Add to favourites'}
                   onClick={(e) => {
                     e.stopPropagation();
                     lib.toggleFavorite(s.rel);
@@ -296,21 +298,29 @@ export function SceneBrowser() {
           {!list.length && (
             <div className="empty">
               {!scenes.length
-                ? 'No scenes found in UserData/studio/scene.'
+                ? 'No scenes in UserData/studio/scene'
                 : show === 'fav'
-                  ? 'No favourite scenes yet — click the ★ on a scene.'
+                  ? 'No favourite scenes yet'
                   : show === 'recent'
-                    ? 'Scenes you open from Keyframe Studio show up here.'
-                    : 'No scenes match.'}
+                    ? 'No recent scenes'
+                    : 'No scenes match'}
             </div>
           )}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '10px 16px', borderTop: '1px solid var(--line)' }}>
-          <span style={{ color: 'var(--text-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selected ? selected.rel : `${list.length} scenes`}</span>
+          <span style={{ color: 'var(--text-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {selected ? (
+              selected.rel
+            ) : (
+              <>
+                <b style={{ color: 'var(--text-0)' }}>{list.length.toLocaleString()}</b> <span className="pn-note">scenes</span>
+              </>
+            )}
+          </span>
           <button
             className="btn solid"
             disabled={!selected}
-            title="Add this scene's objects to the current scene"
+            title="Add its objects to the current scene"
             onClick={async () => {
               if (selected && (await call('scene.import', { path: selected.path })) !== undefined) {
                 lib.markUsed(selected.rel);
@@ -332,7 +342,7 @@ export function SceneBrowser() {
         <div className="overlay" onClick={(e) => { e.stopPropagation(); setConfirm(null); }}>
           <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="scene-confirm-title" onKeyDown={(e) => { if (e.key === 'Escape') setConfirm(null); }} style={{ width: 420 }} onClick={(e) => e.stopPropagation()}>
             <h2 id="scene-confirm-title">{confirm.title}</h2>
-            <p style={{ color: 'var(--text-1)', lineHeight: 1.6 }}>You will lose unsaved changes in the current scene.</p>
+            <p style={{ color: 'var(--text-1)', lineHeight: 1.6 }}>Unsaved changes will be lost.</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button className="btn" autoFocus onClick={() => setConfirm(null)}>
                 Cancel

@@ -78,11 +78,11 @@ export function CharacterLibrary() {
     const id = await call<number>('cards.add', { path: c.path });
     if (id == null) return;
     lib.markUsed(keyOf(c));
-    toast(`${label(c)} added to the scene — Ctrl+Z to remove`);
+    toast(`${label(c)} added`);
   };
   const swap = async (c: Card) => {
     if (chars.length !== 1) return toast('Select one character to swap');
-    if (!(await ask(`Swap the selected character for ${label(c)}? The pose and animation stay; this can't be undone.`))) return;
+    if (!(await ask(`Swap the selected character for ${label(c)}? This can't be undone.`))) return;
     if (await call('cards.swap', { id: chars[0], path: c.path })) {
       lib.markUsed(keyOf(c));
       toast(`Now ${label(c)}`);
@@ -104,7 +104,7 @@ export function CharacterLibrary() {
           action: () =>
             setPrompt({
               title: `Tags for ${label(c)}`,
-              hint: 'Separate tags with commas, e.g. main cast, school, extra',
+              hint: 'Separate with commas',
               value: (m.tags ?? []).join(', '),
               placeholder: 'main cast, …',
               ok: (v) => lib.setTags(keyOf(c), parseTags(v)),
@@ -129,7 +129,7 @@ export function CharacterLibrary() {
                 [0, '♂'],
               ] as const
             ).map(([v, l]) => (
-              <button key={v} className={sex === v ? 'on' : ''} onClick={() => setSex(v)} title={v < 0 ? 'Every character' : `Characters on the game's ${v === 1 ? 'female' : 'male'} body type`} aria-label={v < 0 ? 'All' : `${v === 1 ? 'Female' : 'Male'} body type`}>
+              <button key={v} className={sex === v ? 'on' : ''} onClick={() => setSex(v)} title={v < 0 ? 'All' : `${v === 1 ? 'Female' : 'Male'} body type`} aria-label={v < 0 ? 'All' : `${v === 1 ? 'Female' : 'Male'} body type`}>
                 {l}
               </button>
             ))}
@@ -146,7 +146,7 @@ export function CharacterLibrary() {
             </button>
           </div>
           {folders.length > 1 && (
-            <select className="input" style={{ width: 'auto' }} value={folder ?? '*'} onChange={(e) => setFolder(e.target.value === '*' ? null : e.target.value)}>
+            <select className="input" style={{ width: 'auto', maxWidth: 220 }} value={folder ?? '*'} onChange={(e) => setFolder(e.target.value === '*' ? null : e.target.value)}>
               <option value="*">All folders</option>
               {folders.map((f) => (
                 <option key={f} value={f}>
@@ -156,9 +156,12 @@ export function CharacterLibrary() {
             </select>
           )}
           <span style={{ flex: 1 }} />
-          <span className="hint" style={{ margin: 0 }}>
-            {list.length} of {cards.length}
-            {reading ? ` · reading names… ${cards.length - reading}/${cards.length}` : ''}
+          <span>
+            <b>{list.length.toLocaleString()}</b>{' '}
+            <span className="pn-note">
+              of {cards.length.toLocaleString()} characters
+              {reading ? ` · reading names… ${cards.length - reading}/${cards.length}` : ''}
+            </span>
           </span>
         </div>
         {lib.allTags.length > 0 && (
@@ -175,7 +178,7 @@ export function CharacterLibrary() {
             {list.map((c) => {
               const m = lib.get(keyOf(c));
               return (
-                <div {...pressable} key={c.path} className="char-card star-host" onDoubleClick={() => add(c)} onClick={() => undefined} onContextMenu={(e) => openMenu(e, c)} title={`${label(c)}\n${c.rel}${m.tags?.length ? `\nTags: ${m.tags.join(', ')}` : ''}\nDouble-click to add · right-click for more`}>
+                <div {...pressable} key={c.path} className="char-card star-host" onDoubleClick={() => add(c)} onClick={() => undefined} onContextMenu={(e) => openMenu(e, c)} title={`${label(c)}\n${c.rel}${m.tags?.length ? `\nTags: ${m.tags.join(', ')}` : ''}`}>
                   <button className={`face-star ${m.favorite ? 'on' : ''}`} tabIndex={-1} onClick={(e) => { e.stopPropagation(); lib.toggleFavorite(keyOf(c)); }} title={m.favorite ? 'Favourite' : 'Add to favourites'}>
                     <StarIcon filled={!!m.favorite} />
                   </button>
@@ -191,7 +194,7 @@ export function CharacterLibrary() {
                       Add
                     </button>
                     {chars.length === 1 && (
-                      <button className="btn small" onClick={(e) => { e.stopPropagation(); swap(c); }} title="Swap the selected character for this card">
+                      <button className="btn small" onClick={(e) => { e.stopPropagation(); swap(c); }} title="Swap the selected character for this one">
                         Swap
                       </button>
                     )}
@@ -200,7 +203,7 @@ export function CharacterLibrary() {
               );
             })}
           </div>
-          {!list.length && <div className="empty">{cards.length ? 'No characters match.' : 'No character cards in UserData/chara.'}</div>}
+          {!list.length && <div className="empty">{cards.length ? 'No matches' : 'No character cards in UserData/chara'}</div>}
         </div>
       </div>
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

@@ -188,7 +188,7 @@ export function JointLane({ track, label, onKey }: { track: WireTrack | undefine
           className={`pe-lane-over ${zoomed ? 'zoomed' : ''}`}
           onPointerDown={overview}
           onDoubleClick={() => setSpan(Infinity)}
-          title={zoomed ? 'The whole timeline: press to jump, double-click to see all of it' : 'The whole timeline (the wheel over the lane below zooms in)'}
+          title={zoomed ? 'Whole timeline (double-click to show all)' : 'Whole timeline'}
         >
           {whole.map((m, i) => (
             <span key={i} className="pe-lane-over-mark" style={{ left: m.x0 - 1, width: Math.max(2, m.x1 - m.x0 + 2) }} />
@@ -200,7 +200,7 @@ export function JointLane({ track, label, onKey }: { track: WireTrack | undefine
           className={`pe-lane-keys ${track ? '' : 'empty'}`}
           ref={lane}
           onPointerDown={scrub}
-          title={`${label}: ${track ? `${keys.length} key${keys.length === 1 ? '' : 's'}` : 'no keys yet (the key button makes the first)'} · ${zoomLabel}\nDrag to move the playhead (it snaps to keys; Shift moves freely) · wheel to zoom, Shift+wheel to pan`}
+          title={`${label}: ${track ? `${keys.length} key${keys.length === 1 ? '' : 's'}` : 'no keys yet'} · ${zoomLabel}\nDrag to scrub · Wheel to zoom · Shift+wheel to pan`}
         >
           {inView.map((m, i) =>
             m.n === 1 ? (
@@ -216,7 +216,7 @@ export function JointLane({ track, label, onKey }: { track: WireTrack | undefine
         <Icon name="nextKey" size={12} />
       </button>
       <span className="pe-lane-time">{time.toFixed(2)} s</span>
-      <button className="btn icon solid" title="Key this joint at the playhead" aria-label="Key at the playhead" onClick={onKey}>
+      <button className="btn icon solid" title="Key this joint" aria-label="Key at the playhead" onClick={onKey}>
         <Icon name="key" size={12} />
       </button>
       <button
@@ -228,7 +228,7 @@ export function JointLane({ track, label, onKey }: { track: WireTrack | undefine
       >
         <Icon name="trash" size={12} />
       </button>
-      <Help text="The picked joint's keys. Press or drag anywhere on the lane to move the playhead (the pose follows); it snaps to keys as it passes; hold Shift to move freely. The mouse wheel zooms in around the pointer and Shift+wheel pans; keys too close together show as a band until you zoom in. The thin strip above is the whole timeline with the part in view marked: press it to jump, double-click it to see everything. The arrows step between keys. The Timeline tab has every track and the curves." />
+      <Help text="The picked joint's keys." />
     </div>
   );
 }

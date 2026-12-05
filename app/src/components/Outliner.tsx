@@ -59,7 +59,7 @@ export function Outliner() {
     const n = name.trim();
     if (!n) return;
     const r = await call<{ persists: boolean }>('scene.rename', { ids, name: n });
-    if (r && !r.persists) toast('Renamed. Saving keeps it only with KK_TreeNodeNaming', 'info');
+    if (r && !r.persists) toast('Renamed. Needs KK_TreeNodeNaming to save', 'info');
     refreshScene();
   };
   const anchor = useRef<number | null>(null);
@@ -195,7 +195,7 @@ export function Outliner() {
     const top = real.filter((id) => !within.has(id));
     const inside = within.size;
     const what = top.length === 1 ? `“${displayName(nodes[top[0]])}”` : `${top.length} objects`;
-    const ok = await ask(`${what}${inside ? ` and the ${inside} object${inside === 1 ? '' : 's'} inside` : ''} will be removed from the scene. Like Studio's own Delete, this can't be undone (projectors can).`, {
+    const ok = await ask(`${what}${inside ? ` and the ${inside} object${inside === 1 ? '' : 's'} inside` : ''} will be removed. This can't be undone (projectors can).`, {
       title: `Delete ${what}?`,
       ok: 'Delete',
       danger: true,
@@ -203,7 +203,7 @@ export function Outliner() {
     if (!ok) return;
     const r = await call<{ deleted: number; undoable: boolean }>('object.delete', { ids: real });
     if (r) {
-      toast(`Deleted ${r.deleted === 1 ? what : `${r.deleted} objects`}${r.undoable ? ' (Ctrl+Z brings it back)' : ''}`, 'done');
+      toast(`Deleted ${r.deleted === 1 ? what : `${r.deleted} objects`}`, 'done');
       refreshScene();
     }
   };
@@ -225,7 +225,7 @@ export function Outliner() {
   const nudgeIds = (ids: number[], dir: -1 | 1) => {
     if (!ids.length) return;
     const p = parentOf.get(ids[0]);
-    if (ids.some((x) => parentOf.get(x) !== p)) return toast('Pick objects side by side to move them up or down', 'info');
+    if (ids.some((x) => parentOf.get(x) !== p)) return toast('Pick objects in the same folder', 'info');
     const sibs = (p != null ? nodes[p]?.children : roots) ?? [];
     const idx = ids.map((x) => sibs.indexOf(x)).filter((i) => i >= 0).sort((a, b) => a - b);
     if (!idx.length) return;
@@ -484,7 +484,7 @@ export function Outliner() {
             placement="down"
             width={240}
             trigger={(open, toggle) => (
-              <button className={`btn icon filter-btn ${open || activeFilters > 0 ? 'on' : ''}`} onClick={toggle} title="Filter by type, animated only, view options">
+              <button className={`btn icon filter-btn ${open || activeFilters > 0 ? 'on' : ''}`} onClick={toggle} title="Filter">
                 <Icon name="funnel" size={13} />
                 {activeFilters > 0 && <span className="filter-badge">{activeFilters}</span>}
               </button>
@@ -512,7 +512,7 @@ export function Outliner() {
                 <input type="checkbox" checked={hideHidden} onChange={(e) => flip('studioex.outliner.hideHidden', e.target.checked, setHideHidden)} />
                 <span>Hide objects hidden in Studio</span>
               </label>
-              <label className="filter-row" title="Character attach points (Group/Part nodes) with nothing attached">
+              <label className="filter-row">
                 <input type="checkbox" checked={showAttach} onChange={(e) => flip('studioex.outliner.attach', e.target.checked, setShowAttach)} />
                 <span>Show empty attach points</span>
               </label>
@@ -536,7 +536,7 @@ export function Outliner() {
             placement="down"
             width={220}
             trigger={(open, toggle) => (
-              <button className={`btn icon ${open ? 'on' : ''}`} onClick={toggle} title="Add a light, a camera, a folder or a route" aria-label="Add">
+              <button className={`btn icon ${open ? 'on' : ''}`} onClick={toggle} title="Add" aria-label="Add">
                 <Icon name="plus" size={13} />
               </button>
             )}
@@ -544,22 +544,22 @@ export function Outliner() {
             {(close) => (
               <div className="filter-menu">
                 <div className="menu-label">Add to the scene</div>
-                <button className="menu-item" onClick={() => (close(), void addSceneLight('spot'))} title="Where the camera is, shining where it looks">
+                <button className="menu-item" onClick={() => (close(), void addSceneLight('spot'))}>
                   Spot light
                 </button>
-                <button className="menu-item" onClick={() => (close(), void addSceneLight('point'))} title="A little above what the camera looks at">
+                <button className="menu-item" onClick={() => (close(), void addSceneLight('point'))}>
                   Point light
                 </button>
-                <button className="menu-item" onClick={() => (close(), void addSceneLight('sun'))} title="Light from one direction over everything, from where the camera looks">
+                <button className="menu-item" onClick={() => (close(), void addSceneLight('sun'))}>
                   Sun light
                 </button>
-                <button className="menu-item" onClick={() => (close(), void addSceneCamera())} title="One of Studio's cameras, where the view is now">
+                <button className="menu-item" onClick={() => (close(), void addSceneCamera())}>
                   Camera
                 </button>
-                <button className="menu-item" onClick={() => (close(), void groupObjects([]))} title="An empty folder (Ctrl+G puts the selected objects in a new one)">
+                <button className="menu-item" onClick={() => (close(), void groupObjects([]))} title="Empty folder (Ctrl+G)">
                   Folder
                 </button>
-                <button className="menu-item" onClick={() => (close(), void addRoute())} title="A path that what you put in it travels along">
+                <button className="menu-item" onClick={() => (close(), void addRoute())}>
                   Route
                 </button>
               </div>
@@ -567,7 +567,7 @@ export function Outliner() {
           </Popover>
           <button
             className={`btn icon ${follow ? 'on' : ''}`}
-            title={follow ? 'Following the selection made in Studio (click to stop)' : 'Follow the selection made in Studio: expand and scroll to it'}
+            title={follow ? 'Following Studio’s selection' : 'Follow Studio’s selection'}
             onClick={() => {
               flip('studioex.outliner.follow', !follow, setFollow);
               if (!follow && selection.length) reveal(selection);
@@ -607,7 +607,6 @@ export function Outliner() {
         {rows.length === 0 ? (
           <div className="empty">
             <strong>{roots.length ? 'No matches' : 'Empty scene'}</strong>
-            {roots.length ? 'Try a different filter.' : 'Add characters or items in Studio — they show up here.'}
           </div>
         ) : (
           <div className="tree">
@@ -638,7 +637,7 @@ export function Outliner() {
                       if (e.shiftKey || e.altKey) setOpen([node.id, ...descendants(node.id)], !open);
                       else toggle(node.id);
                     }}
-                    title="Shift/Alt+click: expand or collapse the whole branch"
+                    title="Shift+click: whole branch"
                   >
                     {hasKids && <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />}
                   </span>
@@ -681,7 +680,7 @@ export function Outliner() {
                   {hasKids && !open && <span className="sub">{node.children.length}</span>}
                   {count ? <span className="sub" title={`${count} animated track(s)`}>◆{count}</span> : null}
                   {node.id >= 0 && node.type !== 'RoutePoint' && (
-                    <span className="grip" title="Drag to move: between rows, or onto a folder or item to put it inside" onPointerDown={(e) => startMoveDrag(e, node.id)} onClick={(e) => e.stopPropagation()}>
+                    <span className="grip" title="Drag to move"onPointerDown={(e) => startMoveDrag(e, node.id)} onClick={(e) => e.stopPropagation()}>
                       <Icon name="grip" size={12} />
                     </span>
                   )}
@@ -689,7 +688,6 @@ export function Outliner() {
                     {...pressable}
                     aria-label={node.visible ? 'Hide' : 'Show'}
                     className={`toggle eye ${node.visible ? '' : 'off'}`}
-                    title={node.visible ? 'Hide (the selection too, when this one is in it)' : 'Show (the selection too, when this one is in it)'}
                     onClick={(e) => {
                       e.stopPropagation();
                       const ids = targetsFor(node.id);
@@ -711,7 +709,7 @@ export function Outliner() {
           {rows.length} shown / {total} objects
         </span>
         <span className="spacer" style={{ flex: 1 }} />
-        <span title="Drag across rows to select · drag a row's grip to move it (onto a folder or item: inside) · Keyboard: ↑↓ select · Alt+↑↓ move up / down · ←→ collapse/expand · Shift+→ expand branch · H hide · Ctrl+D duplicate · Ctrl+G group into a folder · Esc deselect">⌨ ↑↓←→</span>
+        <span title="↑↓ select, Alt+↑↓ move, ←→ collapse or expand, H hide, Ctrl+D duplicate, Ctrl+G folder">⌨ ↑↓←→</span>
       </div>
       {attachmentId !== null && nodes[attachmentId]?.type === 'Item' && (
         <AttachmentDialog key={attachmentId} id={attachmentId} name={displayName(nodes[attachmentId])} close={() => {

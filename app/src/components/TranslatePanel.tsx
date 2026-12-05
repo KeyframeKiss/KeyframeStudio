@@ -18,9 +18,9 @@ import {
 type Filter = 'review' | 'all' | 'missing' | 'machine' | 'game' | 'mine';
 
 const ENGINE_HELP: Record<Engine, string> = {
-  google: 'Free, no setup. Good for sentences, weak on short names (えびぞり → “Shrimp sledding”).',
-  deepl: 'Free API key: 500,000 characters a month (plenty). Better wording than Google.',
-  llm: 'Free and offline with Ollama or LM Studio. Understands it is naming poses and items, so short names come out best.',
+  google: 'Free, no setup. Weak on short names.',
+  deepl: 'Free API key. Better wording than Google.',
+  llm: 'Free and offline with Ollama or LM Studio. Best for short names.',
 };
 
 /**
@@ -121,7 +121,7 @@ export function TranslatePanel() {
       delete n[e.text];
       return n;
     });
-    toast(value ? 'Saved as your translation — applied in-game too' : 'Your override removed');
+    toast(value ? 'Translation saved' : 'Override removed');
     load();
     refreshScene();
     refreshTimeline();
@@ -149,7 +149,7 @@ export function TranslatePanel() {
             ))}
           </div>
           <span className="spacer" style={{ flex: 1 }} />
-          <label className="tr-auto" title="Translate new Japanese names automatically (every 15 s) with the selected engine">
+          <label className="tr-auto" title="Every 15 s, with the selected engine">
             <button className={`switch ${settings.auto ? 'on' : ''}`} onClick={() => update({ auto: !settings.auto })}>
               <span />
             </button>
@@ -169,7 +169,7 @@ export function TranslatePanel() {
               value={settings.deeplKey}
               onChange={(e) => update({ deeplKey: e.target.value })}
             />
-            <a className="btn solid" href="https://www.deepl.com/pro-api" target="_blank" rel="noreferrer" title="Sign up for DeepL API Free, then copy the key from your account page">
+            <a className="btn solid" href="https://www.deepl.com/pro-api" target="_blank" rel="noreferrer">
               Get a free key
             </a>
           </div>
@@ -217,7 +217,7 @@ export function TranslatePanel() {
             </div>
             {modelErr && (
               <div className="tr-help warn">
-                {modelErr} Install <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a>, then run <code>ollama pull qwen2.5:7b</code> (≈4.7 GB; fits next to the game on an 8 GB card — use <code>qwen2.5:3b</code> if it stutters).
+                {modelErr} Install <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a>, then run <code>ollama pull qwen2.5:7b</code>.
               </div>
             )}
           </>
@@ -241,7 +241,7 @@ export function TranslatePanel() {
               <button
                 className="btn primary"
                 disabled={!canEngine || !counts.missing}
-                title={canEngine ? 'Translate everything that has no translation yet' : 'Only available in the Keyframe Studio window'}
+                title={canEngine ? undefined : 'Only in the Keyframe Studio window'}
                 onClick={() => run(() => translateMissing(settings.engine))}
               >
                 Translate missing ({counts.missing})
@@ -249,9 +249,9 @@ export function TranslatePanel() {
               <button
                 className="btn solid"
                 disabled={!canEngine || !improvable.length}
-                title={`Re-translate every Game and Machine row with ${ENGINE_LABEL[settings.engine]}. Your own edits are never touched.`}
+                title="Re-translate Game and Machine rows"
                 onClick={async () => {
-                  if (!(await ask(`Re-translate ${improvable.length} names with ${ENGINE_LABEL[settings.engine]}? Your own edits stay as they are.`))) return;
+                  if (!(await ask(`Re-translate ${improvable.length} names with ${ENGINE_LABEL[settings.engine]}?`))) return;
                   run(() => translateEntries(improvable, settings.engine));
                 }}
               >
@@ -266,7 +266,7 @@ export function TranslatePanel() {
         <input className="input search" style={{ flex: 1 }} placeholder="Search Japanese or English…" value={query} onChange={(e) => useStore.setState({ translateQuery: e.target.value })} />
         <div className="seg">
           {(['review', 'all', 'missing', 'machine', 'game', 'mine'] as Filter[]).map((f) => (
-            <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)} title={f === 'review' ? 'Missing and machine-made: the ones worth a look' : undefined}>
+            <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)} title={f === 'review' ? 'Missing and machine-made' : undefined}>
               {f === 'review' ? 'Needs review' : f[0].toUpperCase() + f.slice(1)} {counts[f]}
             </button>
           ))}
@@ -324,7 +324,7 @@ export function TranslatePanel() {
               </span>
               <span className="tr-actions">
                 {draft !== undefined ? (
-                  <button className="btn primary" onClick={() => save(e, value.trim())} title="Save as your translation (Enter)">
+                  <button className="btn primary" onClick={() => save(e, value.trim())} title="Save (Enter)">
                     Save
                   </button>
                 ) : (
@@ -335,7 +335,7 @@ export function TranslatePanel() {
                       </button>
                     )}
                     {src === 'machine' && (
-                      <button className="btn icon" title="Accept: keep this as your translation" onClick={() => save(e, value.trim())}>
+                      <button className="btn icon" title="Accept" onClick={() => save(e, value.trim())}>
                         ✓
                       </button>
                     )}
@@ -345,7 +345,7 @@ export function TranslatePanel() {
                       </button>
                     )}
                     {src === 'machine' && (
-                      <button className="btn icon" title="Discard this machine translation" onClick={() => clearMachine(e)}>
+                      <button className="btn icon" title="Discard" onClick={() => clearMachine(e)}>
                         ✕
                       </button>
                     )}
@@ -361,7 +361,6 @@ export function TranslatePanel() {
         {!list.length && (
           <div className="empty">
             <strong>{entries.length ? 'Nothing matches' : 'Nothing collected yet'}</strong>
-            Japanese names shown anywhere in Keyframe Studio appear here so you can translate or correct them.
           </div>
         )}
       </div>

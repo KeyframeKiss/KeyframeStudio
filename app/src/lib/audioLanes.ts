@@ -77,7 +77,7 @@ export function fadeAt(c: ClipTiming & { fadeIn: number; fadeOut: number }, t: n
 }
 
 export const GROUPS = [
-  { id: 'voice', label: 'Voice', hint: 'Dialogue and voices: music ducks under them' },
+  { id: 'voice', label: 'Voice', hint: 'Dialogue; music ducks under it' },
   { id: 'music', label: 'Music', hint: 'Songs and backing tracks' },
-  { id: 'effects', label: 'Effects', hint: 'Sound effects and background sounds' },
+  { id: 'effects', label: 'Effects', hint: 'Sound effects and ambience' },
 ] as const;

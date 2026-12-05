@@ -103,7 +103,7 @@ namespace StudioEX.Bridge.Api
 
         private IEnumerator LoadBackup(string path, string scenePath)
         {
-            yield return StartCoroutine(SceneApi.Studio.LoadSceneCoroutine(path));
+            yield return StartCoroutine(SceneApi.LoadAndTidy(path));
             // the recovered scene saves over the scene it was backed up from, as that scene would have
             if (!string.IsNullOrEmpty(scenePath) && File.Exists(scenePath))
             {

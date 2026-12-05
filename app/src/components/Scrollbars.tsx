@@ -93,7 +93,7 @@ export function TimeScrollbar({
   };
 
   return (
-    <div className="hscroll" ref={trackRef} onPointerDown={jump} title="Drag to scroll · drag the ends to zoom · double-click to fit">
+    <div className="hscroll" ref={trackRef} onPointerDown={jump} title="Drag the ends to zoom · double-click to fit">
       <div
         className="hscroll-thumb"
         ref={thumbRef}

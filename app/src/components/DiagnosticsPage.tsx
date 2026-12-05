@@ -4,6 +4,7 @@ import type { Feature } from '../bridge/types';
 import { buildReport, type DiagInfo } from '../lib/diagnostics';
 import { toast, useStore } from '../state/store';
 import { BridgeSetupCard } from './BridgeSetup';
+import { Page, Section } from './Page';
 import { UpdatesCard } from './Updates';
 
 const STATUS: Record<Feature['status'], { label: string; cls: string }> = {
@@ -41,7 +42,7 @@ export function DiagnosticsPage() {
     try {
       const text = await buildReport(status);
       await navigator.clipboard.writeText(text);
-      toast('Diagnostics copied — paste them into your bug report');
+      toast('Diagnostics copied');
     } catch (e) {
       toast(`Couldn’t copy diagnostics: ${(e as Error).message}`, 'error');
     } finally {
@@ -51,15 +52,18 @@ export function DiagnosticsPage() {
 
   const features = diag?.features ?? hello?.features ?? [];
   return (
-    <div className="page">
-      <div className="page-inner narrow" style={{ padding: 20, overflow: 'auto' }}>
-        <img className="about-logo" src="brand/logo-large.png" alt="Keyframe Studio" draggable={false} />
-        <h2 className="page-title">About &amp; diagnostics</h2>
+    <Page max={900}>
+      <img className="about-logo" src="brand/logo-large.png" alt="Keyframe Studio" draggable={false} />
+      <h2 className="page-title">About &amp; diagnostics</h2>
 
+      <div className="diag-cards">
         <BridgeSetupCard />
         <UpdatesCard />
 
         <section className="diag-card">
+          <div className="bridge-setup-head">
+            <b>Versions</b>
+          </div>
           <div className="diag-row">
             <span>Keyframe Studio</span>
             <b>{app ? `${app.version} · Electron ${app.electron} · ${app.os}` : 'browser dev mode'}</b>
@@ -77,7 +81,7 @@ export function DiagnosticsPage() {
             </div>
           )}
           <div className="diag-actions">
-            <button className="btn primary" disabled={busy} onClick={copy} title="Versions, mods, feature status and recent logs as text (your Windows user name is hidden)">
+            <button className="btn primary" disabled={busy} onClick={copy} title="Versions, mods and recent logs (user name hidden)">
               {busy ? 'Collecting…' : 'Copy diagnostics'}
             </button>
             {window.studioEx?.log && (
@@ -92,9 +96,10 @@ export function DiagnosticsPage() {
             )}
           </div>
         </section>
+      </div>
 
-        <h3 className="diag-h">Features and the mods they use</h3>
-        {!features.length && <div className="empty">Start CharaStudio to see which features work with your mods.</div>}
+      <Section title="Features and the mods they use">
+        {!features.length && <div className="empty">Start CharaStudio to check features</div>}
         <div className="diag-features">
           {features.map((f) => {
             const st = STATUS[f.status];
@@ -114,7 +119,7 @@ export function DiagnosticsPage() {
             );
           })}
         </div>
-      </div>
-    </div>
+      </Section>
+    </Page>
   );
 }

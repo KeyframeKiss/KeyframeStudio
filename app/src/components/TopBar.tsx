@@ -18,7 +18,7 @@ export function TimeField() {
     <input
       className="input time"
       value={editing ?? display}
-      title="Current time — type 1.5, 0:01.5 or f90 and press Enter"
+      title="Current time (1.5, 0:01.5 or f90)"
       disabled={tl == null}
       onFocus={(e) => {
         setEditing(liveTime().toFixed(3));

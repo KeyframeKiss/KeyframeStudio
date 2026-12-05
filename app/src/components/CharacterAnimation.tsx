@@ -46,19 +46,19 @@ export function CharacterAnimationPanel({ id }: { id: number }) {
             {built
               ? `Motion builder, ${seqEnd(seq!).toFixed(2)} s`
               : off
-                ? 'Studio clip, playing · its Motion builder motion is off'
+                ? 'Studio clip, playing, motion off'
                 : anime && anime.speed > 0.001
                   ? 'Studio clip, playing'
                   : 'Studio clip'}
           </span>
         </div>
         {off ? (
-          <button className="btn small solid" disabled={status !== 'open'} onClick={() => void motionBackOn([id])} title="Switch the Motion builder's motion back on (Ctrl+Z switches it off again)">
+          <button className="btn small solid" disabled={status !== 'open'} onClick={() => void motionBackOn([id])} title="Turn the Motion builder motion back on">
             Use the motion
           </button>
         ) : (
           !built && (
-            <button className="btn small solid" disabled={status !== 'open'} onClick={() => openAnimations([id])} title="Pick another Studio animation for this character">
+            <button className="btn small solid" disabled={status !== 'open'} onClick={() => openAnimations([id])} title="Pick another Studio animation">
               Change…
             </button>
           )

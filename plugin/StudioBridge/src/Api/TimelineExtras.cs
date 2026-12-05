@@ -611,6 +611,7 @@ namespace StudioEX.Bridge.Api
             }
             GoBase.Clear();
             GoSeenAt.Clear();
+            if (!SceneBusy.Busy) // a scene still opening: its objects are picked up once it has settled
             try
             {
                 foreach (var kv in GuideTargets())
@@ -633,6 +634,8 @@ namespace StudioEX.Bridge.Api
         /// </summary>
         private static void AddUnseenGuides()
         {
+            // a scene still opening: its objects get their final pose over its last frames, so no baseline until it settles
+            if (SceneBusy.Busy) return;
             if (Time.unscaledTime < _nextGuideScan) return;
             _nextGuideScan = Time.unscaledTime + 1.5f;
             try
@@ -653,7 +656,7 @@ namespace StudioEX.Bridge.Api
         private static List<Change> Changes(bool includeNew, bool settledOnly = false)
         {
             var list = new List<Change>();
-            if (!IsReady || TL.isPlaying) return list;
+            if (!IsReady || TL.isPlaying || SceneBusy.Busy) return list;
             var all = Interpolables;
 
             // Guide objects already covered by a GO track: (guide, modelId)

@@ -32,7 +32,7 @@ export async function offerRecovery() {
   const when = new Date(offer.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   const what = offer.scene ? `“${offer.scene.replace(/\.png$/i, '')}”` : 'the unsaved scene';
   const yes = await ask(
-    `Studio closed before ${what} was saved. Open its backup from ${when}?\n\nIt opens in place of the scene now open in Studio. Saving it then saves over ${offer.scene ? 'that scene' : 'a new file'}, as usual. Not now: the backup stays in UserData/StudioEX/recovery.`,
+    `Studio closed before ${what} was saved. Open its backup from ${when}?\n\nIt replaces the scene open in Studio.`,
     { title: 'Recover the scene', ok: 'Open the backup', cancel: 'Not now' },
   );
   try {

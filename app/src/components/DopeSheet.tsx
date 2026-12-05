@@ -1408,7 +1408,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       action: () =>
         setPrompt({
           title: 'Rename this audio',
-          hint: `The file stays ${au.file}. Leave it empty to show the file's name.`,
+          hint: `File: ${au.file}`,
           value: au.name ?? '',
           placeholder: au.file.replace(/\.wav$/i, ''),
           ok: (v) => void setAudio(id, { name: v.trim() }),
@@ -1439,7 +1439,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     setDropping(false);
     const f = e.dataTransfer.files[0];
     if (!f) return;
-    if (!AUDIO_EXT.test(f.name)) return toast('Drop an audio file (WAV, MP3, OGG, FLAC, M4A…)', 'error');
+    if (!AUDIO_EXT.test(f.name)) return toast('Not an audio file', 'error');
     const path = window.studioEx?.pathForFile?.(f);
     const c = canvasRef.current!.getBoundingClientRect();
     const t = e.clientX >= c.left ? Math.max(0, snapT(tOf(e.clientX - c.left), e)) : 0;
@@ -1553,7 +1553,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     const onGroup = () => {
       const ids = [...useStore.getState().selTracks];
       if (ids.length) newFolderFrom(ids);
-      else toast('Select tracks first (click names, Ctrl/Shift for several)');
+      else toast('Select tracks first');
     };
     window.addEventListener('studioex:group', onGroup);
     return () => window.removeEventListener('studioex:group', onGroup);
@@ -1634,7 +1634,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
         onDrop={onDrop}
       >
         <div className="sheet-names" style={{ width: nameW }} onWheel={onNameWheel}>
-          <div className={`sheet-names-header ${dropOn === -1 ? 'drop-on' : ''}`} style={{ height: RULER_H }} {...(groupMode === 'folders' ? dropZone(-1) : {})} title={groupMode === 'folders' ? 'Drop tracks here to take them out of their folder' : undefined}>
+          <div className={`sheet-names-header ${dropOn === -1 ? 'drop-on' : ''}`} style={{ height: RULER_H }} {...(groupMode === 'folders' ? dropZone(-1) : {})} title={groupMode === 'folders' ? 'Drop here to take tracks out of folders' : undefined}>
             <span style={{ flex: 1 }}>{dropOn === -1 ? 'Out of folders' : 'Tracks'}</span>
             {rows.some((r) => r.kind !== 'track') && (
               <button
@@ -1666,7 +1666,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                 className="sheet-head-btn"
                 aria-pressed={!folded}
                 onClick={() => setAudioFolded(!folded)}
-                title={folded ? 'Show the audio lanes' : 'Fold the audio lanes into one row'}
+                title={folded ? 'Show the audio lanes' : 'Fold the audio lanes'}
                 aria-label={folded ? 'Show the audio lanes' : 'Fold the audio lanes'}
               >
                 <span className="sheet-audio-fold">
@@ -1675,7 +1675,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
               </button>
             )}
             {window.studioEx?.openAudio && (
-              <button className="sheet-add-audio" onClick={() => pickAudio(Math.round(liveTime() * 1000) / 1000)} title="Add an audio file at the playhead (or drop one onto the timeline where it should start)">
+              <button className="sheet-add-audio" onClick={() => pickAudio(Math.round(liveTime() * 1000) / 1000)} title="Add audio at the playhead">
                 + Audio
               </button>
             )}
@@ -1686,7 +1686,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
               className="sheet-audio-row folded"
               style={{ top: RULER_H, height: AUDIO_FOLD_H }}
               onClick={() => setAudioFolded(false)}
-              title={`${audioInfo.length} audio clip${audioInfo.length > 1 ? 's' : ''}: ${audioInfo.map((au) => audioName(au)).join(', ')}\nClick to show their lanes`}
+              title={`${audioInfo.length} audio clip${audioInfo.length > 1 ? 's' : ''}: ${audioInfo.map((au) => audioName(au)).join(', ')}`}
             >
               <Icon name="chevronRight" size={11} />
               <span className="name">Audio</span>
@@ -1704,13 +1704,13 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                   e.preventDefault();
                   setMenu({ x: e.clientX, y: e.clientY, items: audioMenu(au.id, null) });
                 }}
-                title={`${audioName(au)}${au.name ? ` (${au.file})` : ''}\n${clipSpan(au).toFixed(2)} s, starts at ${au.offset.toFixed(2)} s\nDrag the clip to move it \u00b7 double-click it to listen from there \u00b7 right-click for more`}
+                title={`${audioName(au)}${au.name ? ` (${au.file})` : ''}\n${clipSpan(au).toFixed(2)} s, starts at ${au.offset.toFixed(2)} s`}
               >
-                <button className={`sheet-audio-btn ${listening ? 'on' : ''}`} onClick={() => listenAudio(listening ? null : au.id, au.trimIn)} title={listening ? 'Stop' : 'Listen \u2014 Studio plays this clip by itself'}>
+                <button className={`sheet-audio-btn ${listening ? 'on' : ''}`} onClick={() => listenAudio(listening ? null : au.id, au.trimIn)} title={listening ? 'Stop' : 'Listen'}>
                   {listening ? '\u25a0' : '\u25b6'}
                 </button>
                 <span className="name">{audioName(au)}</span>
-                <button className={`sheet-audio-btn ${au.muted ? 'off' : ''}`} onClick={() => setAudio(au.id, { muted: !au.muted })} title={au.muted ? 'Unmute' : 'Mute while animating'}>
+                <button className={`sheet-audio-btn ${au.muted ? 'off' : ''}`} onClick={() => setAudio(au.id, { muted: !au.muted })} title={au.muted ? 'Unmute' : 'Mute'}>
                   <Icon name={au.muted ? 'eyeOff' : 'eye'} size={13} />
                 </button>
               </div>
@@ -1758,7 +1758,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                     style={{ top, height: ROW_H, paddingLeft: 18 }}
                     onClick={(e) => selectTracks(row.tracks.map((t) => t.id), e.ctrlKey ? 'add' : 'replace')}
                     onDoubleClick={() => togglePart(pk)}
-                    title={`${row.part}: ${row.tracks.length} track${row.tracks.length > 1 ? 's' : ''} · click selects them · double-click or the arrow opens it`}
+                    title={`${row.part}: ${row.tracks.length} track${row.tracks.length > 1 ? 's' : ''}`}
                   >
                     <span
                       {...pressable}
@@ -1788,7 +1788,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                     onDoubleClick={() => setRenamingGroup(row.gid)}
                     onContextMenu={(e) => folderMenu(e, row)}
                     {...dropZone(row.gid)}
-                    title="Timeline folder · click selects its tracks · double-click renames · drop tracks here to move them in"
+                    title="Folder"
                   >
                     <span
                       {...pressable}
@@ -1945,12 +1945,12 @@ function EmptySheet({ hasTracks }: { hasTracks: boolean }) {
       {hasTracks ? (
         <>
           <strong>No tracks for this selection</strong>
-          {filter === 'selected' ? 'Select an animated object, or switch the filter to “All”.' : 'Nothing matches the search.'}
+          {filter === 'selected' ? 'Select an animated object' : 'Nothing matches the search'}
         </>
       ) : (
         <>
           <strong>No animation yet</strong>
-          Select an object in the Scene list, then click <b>+ Track</b> above and pick a property to animate.
+          Add a track to start
         </>
       )}
     </div>
@@ -1961,17 +1961,17 @@ function EmptySheet({ hasTracks }: { hasTracks: boolean }) {
 function ZoomGroup() {
   const send = (detail?: string) => window.dispatchEvent(detail ? new CustomEvent('studioex:zoom', { detail }) : new CustomEvent('studioex:frame'));
   return (
-    <div className="zoom-group" title="Zoom (Ctrl+wheel, or + / −)">
+    <div className="zoom-group" title="Zoom (Ctrl+wheel)">
       <button className="btn" onClick={() => send('out')} title="Zoom out (−)">
         −
       </button>
       <button className="btn" onClick={() => send('in')} title="Zoom in (+)">
         +
       </button>
-      <button className="btn" onClick={() => send()} title="Frame all keys, or the selected keys (F)">
+      <button className="btn" onClick={() => send()} title="Frame keys (F)">
         <Icon name="fit" size={13} />
       </button>
-      <button className="btn" onClick={() => send('duration')} title="Show the whole timeline length (Shift+F)">
+      <button className="btn" onClick={() => send('duration')} title="Show the whole timeline (Shift+F)">
         <Icon name="follow" size={13} />
       </button>
     </div>
@@ -2012,7 +2012,7 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
         width={320}
         openEvent="kf:add-track"
         trigger={(open, toggle) => (
-          <button className={`btn ${open ? 'on' : 'solid'}`} onClick={toggle} title="Add an animation track for the selected object (or scene-wide)">
+          <button className={`btn ${open ? 'on' : 'solid'}`} onClick={toggle} title="Add a track">
             <Icon name="plus" size={13} /> Track
           </button>
         )}
@@ -2034,8 +2034,8 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
         <input
           id="track-search"
           className="input"
-          placeholder="Search tracks…"
-          title="Search track names, objects, folders and types (Ctrl+F) — several words narrow it down · Esc clears"
+          placeholder="Search"
+          title="Search tracks (Ctrl+F)"
           value={search}
           onChange={(e) => useStore.setState({ search: e.target.value })}
           onKeyDown={(e) => {
@@ -2046,13 +2046,13 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
           }}
         />
         {search && (
-          <button className="track-search-clear" onClick={() => useStore.setState({ search: '' })} title="Clear the search">
+          <button className="track-search-clear" onClick={() => useStore.setState({ search: '' })} title="Clear search">
             ×
           </button>
         )}
       </div>
       <KindFilter />
-      <div className="seg" title="Group the track list by object, or by your own folders (saved in the scene with Timeline)">
+      <div className="seg" title="Group tracks">
         <button className={groupMode === 'objects' ? 'on' : ''} onClick={() => setGroup('objects')}>
           Objects
         </button>
@@ -2060,15 +2060,15 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
           Folders
         </button>
       </div>
-      <button className="btn solid" onClick={newFolder} title="New folder from the selected tracks (Ctrl+G) — then drag more tracks onto it">
-        <Icon name="folderPlus" size={14} /> Folder
+      <button className="btn solid icon" onClick={newFolder} title="New folder from selected tracks (Ctrl+G)" aria-label="New folder">
+        <Icon name="folderPlus" size={14} />
       </button>
       {filter === 'selected' && (
-        <button className="filter-chip" onClick={() => setFilter('all')} title="Showing only the tracks of objects selected in Studio — click to show all">
-          Selected objects <span>×</span>
+        <button className="filter-chip" onClick={() => setFilter('all')} title="Show all">
+          Selected <span>×</span>
         </button>
       )}
-      <span style={{ color: 'var(--text-3)' }}>
+      <span className="sheet-count">
         {shown}/{total} tracks{selCount ? ` · ${selCount} key${selCount > 1 ? 's' : ''} selected` : ''}
       </span>
       <div className="spacer" />
@@ -2088,10 +2088,10 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
             Tracks of
           </div>
           <div className="seg">
-            <button className={filter === 'selected' ? 'on' : ''} style={{ flex: 1 }} onClick={() => setFilter('selected')} title="Only show tracks of objects selected in Studio">
+            <button className={filter === 'selected' ? 'on' : ''} style={{ flex: 1 }} onClick={() => setFilter('selected')}>
               Selected
             </button>
-            <button className={filter === 'all' ? 'on' : ''} style={{ flex: 1 }} onClick={() => setFilter('all')} title="Show every animated object">
+            <button className={filter === 'all' ? 'on' : ''} style={{ flex: 1 }} onClick={() => setFilter('all')}>
               All objects
             </button>
           </div>
@@ -2138,18 +2138,18 @@ function SelectionBar() {
         <button
           className={`btn small ${own ? '' : 'primary'}`}
           onClick={() => keyWholePose()}
-          title="Key the whole pose exactly as it is, at the playhead: place, every joint and target (tracks made where missing), and the face if set on Character › Posing. The way to set a character's first key. One undo step."
+          title="Key the full pose at the playhead"
         >
           <Icon name="key" size={11} /> Key the whole pose
         </button>
       )}
       {node && own > 0 && (
-        <button className="btn small" onClick={keyAllOfSelectedObjects} title="Key every track of the selected object at the playhead (Shift+K)">
+        <button className="btn small" onClick={keyAllOfSelectedObjects} title="Key all its tracks (Shift+K)">
           <Icon name="key" size={11} /> Key {sel.length > 1 ? 'objects' : 'object'}
         </button>
       )}
       {node && !own && node.type !== 'Char' && (
-        <button className="btn small" onClick={() => window.dispatchEvent(new CustomEvent('kf:add-track'))} title="Pick a property of this object to animate">
+        <button className="btn small" onClick={() => window.dispatchEvent(new CustomEvent('kf:add-track'))}>
           <Icon name="plus" size={11} /> Add a track
         </button>
       )}
@@ -2170,7 +2170,7 @@ function KindFilter() {
       placement="down"
       width={220}
       trigger={(open, toggleOpen) => (
-        <button className={`btn solid ${open || kinds.length ? 'on' : ''}`} onClick={toggleOpen} title="Show only some kinds of track: bones, face, camera, lights…">
+        <button className={`btn solid ${open || kinds.length ? 'on' : ''}`} onClick={toggleOpen} title="Filter by kind">
           <Icon name="funnel" size={13} />
           {kinds.length ? <span className="badge">{kinds.length}</span> : null}
         </button>
@@ -2194,7 +2194,6 @@ function KindFilter() {
             </label>
           );
         })}
-        <small className="hint" style={{ margin: '4px 0 0' }}>Nothing ticked shows every kind. Tick one or more to narrow the list.</small>
       </div>
     </Popover>
   );
@@ -2206,7 +2205,7 @@ function GroupEye({ tracks }: { tracks: WireTrack[] }) {
   if (!tracks.length) return null;
   const all = on === tracks.length;
   const none = on === 0;
-  const title = all ? `Mute all ${tracks.length} tracks` : none ? `Unmute all ${tracks.length} tracks` : `${tracks.length - on} of ${tracks.length} muted — click to unmute all`;
+  const title = all ? `Mute all ${tracks.length} tracks` : none ? `Unmute all ${tracks.length} tracks` : `${tracks.length - on} of ${tracks.length} muted`;
   return (
     <span
       {...pressable}

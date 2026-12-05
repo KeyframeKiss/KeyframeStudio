@@ -110,7 +110,7 @@ function PaletteInner() {
       { id: 'look.settings', group: 'Look', title: 'Picture (colour, lens, atmosphere, toon)', keywords: 'look settings effects bloom lut grade toon fog vignette dof grain sharpen aberration', run: () => showTab('look', 'picture') },
       { id: 'look.materials', group: 'Look', title: 'Materials', keywords: 'material editor shader texture', run: () => showTab('look', 'materials') },
       { id: 'look.lighting', group: 'Look', title: 'Lighting', keywords: 'lights rig three point rembrandt studio light map light projector', run: () => showTab('look', 'lighting') },
-      { id: 'view.mini', group: 'View', title: 'Mini mode — just the timeline, kept on top', kbd: 'Ctrl Shift M', keywords: 'small window compact always on top float', run: () => setMiniMode(!useStore.getState().miniMode) },
+      { id: 'view.mini', group: 'View', title: 'Mini mode', kbd: 'Ctrl Shift M', keywords: 'small window compact always on top float', run: () => setMiniMode(!useStore.getState().miniMode) },
       { id: 'view.preview', group: 'View', title: 'Live preview (experimental)', keywords: 'stream viewport camera render', run: () => useStore.setState((s) => ({ previewOpen: !s.previewOpen })) },
       { id: 'view.frame', group: 'View', title: 'Frame all keys', kbd: 'F', run: () => window.dispatchEvent(new CustomEvent('studioex:frame')) },
       { id: 'view.length', group: 'View', title: 'Show whole timeline length', kbd: 'Shift F', run: () => window.dispatchEvent(new CustomEvent('studioex:zoom', { detail: 'duration' })) },
@@ -208,7 +208,7 @@ function PaletteInner() {
               </div>
             );
           })}
-          {!results.length && <div className="empty">Nothing matches “{query}”.</div>}
+          {!results.length && <div className="empty">Nothing matches “{query}”</div>}
         </div>
       </div>
     </div>

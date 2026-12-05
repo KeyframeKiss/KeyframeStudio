@@ -18,7 +18,7 @@ export interface SavedLayout {
   bounds?: { x: number; y: number; width: number; height: number };
 }
 
-const DEFAULTS: Record<string, PanelSizes> = { animate: { left: 264, right: 330 }, pose: { left: 264, right: 340 }, look: { left: 264, right: 330 }, shoot: { left: 240, right: 330 } };
+const DEFAULTS: Record<string, PanelSizes> = { animate: { left: 264, right: 330 }, pose: { left: 264, right: 340 }, look: { left: 264, right: 330 }, shoot: { left: 264, right: 330 } };
 const read = <T,>(k: string, d: T): T => {
   try {
     const v = localStorage.getItem(k);

@@ -42,10 +42,10 @@ export function MClipPicker({ title, onPick, onClose }: { title: string; onPick:
         <div className="mo-pose-grid">
           {!clips && <div className="empty">Loading motion clips…</div>}
           {clips && !list.length && (
-            <div className="empty">{clips.length ? `No character clips match “${q}”.` : 'No motion clips saved yet — open Clips beside the lanes, select keys in the timeline and save them as a clip.'}</div>
+            <div className="empty">{clips.length ? `No character clips match “${q}”.` : 'No motion clips saved yet'}</div>
           )}
           {list.map((c) => (
-            <div {...pressable} key={c.file} className="mo-pose" onClick={() => onPick(c)} title={`${c.name}\n${c.length.toFixed(2)} s · from ${c.source ?? '?'}\nClick to add`}>
+            <div {...pressable} key={c.file} className="mo-pose" onClick={() => onPick(c)} title={`${c.name}\n${c.length.toFixed(2)} s · from ${c.source ?? '?'}`}>
               {c.thumb ? <img src={c.thumb} alt="" /> : <span className="mo-pose-ph" />}
               <span className="name">{c.name}</span>
               <span className="sub">{c.length.toFixed(2)} s</span>

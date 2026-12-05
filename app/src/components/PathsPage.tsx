@@ -3,7 +3,7 @@ import { bridge } from '../bridge/client';
 import { displayName, liveTime, showTab, studioSelect, toast, useStore } from '../state/store';
 import { ask } from './Dialogs';
 import { DragNumber } from './DragNumber';
-import { Chips, EditorHead, Group, NumRow, SwitchCard } from './EditorBits';
+import { Chips, EditorHead, EmptyState, Group, NumRow, SwitchCard } from './EditorBits';
 import { Help } from './Help';
 import { ColorInput } from './LookPanel';
 import { PathMap, smoothLine, type MapContext, type V3 } from './PathMap';
@@ -117,7 +117,7 @@ export function PathsPage() {
       <nav className="pic-list" aria-label="Paths">
         <section>
           <h3 className="pic-list-group">
-            Paths <Help text="Smooth curves through a few points. What you put on a path follows it on the timeline — from a start time, for as long as you set — so scrubbing, playing and renders always match. A character can walk one with the Motion builder." />
+            Paths <Help text="Curves that objects follow on the timeline." />
           </h3>
           {paths.length === 0 && <div className="lt-empty">None yet</div>}
           {paths.map((p) => (
@@ -135,7 +135,7 @@ export function PathsPage() {
         <section>
           <h3 className="pic-list-group">Add</h3>
           <div className="pic-item">
-            <button className="pic-item-btn" onClick={addPath} title="From the selected character (ahead of them), else where the camera looks">
+            <button className="pic-item-btn" onClick={addPath}>
               <span className="pic-dot" />
               <span className="pic-item-name">A path</span>
               <small className="pic-item-sum">From the selected character, or the view</small>
@@ -145,7 +145,7 @@ export function PathsPage() {
         {routes.length > 0 && (
           <section>
             <h3 className="pic-list-group">
-              Studio's routes <Help text="Studio's own routes, in older scenes: they run on their own clock, not the timeline. Make a path from one to put it on the timeline." />
+              Studio's routes <Help text="Studio's own routes, not on the timeline." />
             </h3>
             {routes.map((r) => (
               <div key={r.id} className={`pic-item ${pick === `route:${r.id}` ? 'on' : ''} ${r.play ? 'active' : ''}`}>
@@ -166,7 +166,7 @@ export function PathsPage() {
         {route && map ? (
           <>
             <div className="route-legacy">
-              <span>Studio's route: it runs on its own clock, not the timeline.</span>
+              <span>Studio's route, not on the timeline</span>
               <button
                 className="btn small solid"
                 onClick={async () => {
@@ -197,7 +197,14 @@ export function PathsPage() {
         ) : path ? (
           <PathEditor key={path.id} path={path} others={paths.filter((p) => p.id !== path.id).map((p) => p.curve)} ctx={ctx} point={point} setPoint={setPoint} send={send} took={took} selection={selected} onRemoved={() => (setPick(''), load())} />
         ) : (
-          <EditorHead title="Paths" sub="Add a path, drag its points on the map, then put something on it" help="A path is a smooth curve in the scene. What you put on it follows it on the timeline." />
+          <EmptyState
+            title="No path selected"
+            action={
+              <button className="btn solid" onClick={addPath}>
+                New path
+              </button>
+            }
+          />
         )}
       </section>
     </div>
@@ -252,12 +259,11 @@ function PathEditor(p: {
       <EditorHead
         title={x.name}
         sub={`${x.length.toFixed(1)} m, ${pts.length} points${x.closed ? ', a loop' : ''}`}
-        help="Drag the points on the map (from above; height is under Picked point). The curve goes smoothly through every point, so a few are enough. Whatever is on the path follows it on the timeline."
       >
         <button
           className="btn small solid"
           onClick={async () => {
-            if (!(await ask(`Remove the path “${x.name}”? What's on it stops following it (its path keys go). Ctrl+Z brings it back.`, { title: 'Remove a path', ok: 'Remove' }))) return;
+            if (!(await ask(`Remove the path “${x.name}”?`, { title: 'Remove a path', ok: 'Remove' }))) return;
             const r = await send('path.remove', { id: x.id });
             if (r) p.onRemoved();
           }}
@@ -268,7 +274,7 @@ function PathEditor(p: {
       <div className="pic-editor-cards">
         <div className="look-card fx-card atm-card">
           <div className="look-card-body">
-            <Group title="Map" help="From above, north up. Drag a point to move it; double-click empty ground to add one after the picked point; Delete removes the picked one. Scroll to zoom, drag the ground to pan. Characters are the round marks, the camera the triangle; other paths are dashed.">
+            <Group title="Map" help="Drag a point to move it, double-click to add one.">
               <PathMap
                 fitKey={x.id}
                 points={pts.map((q, i) => ({ id: String(i), pos: q, label: String(i + 1) }))}
@@ -290,10 +296,10 @@ function PathEditor(p: {
                 <span className="route-points-label">Points</span>
                 <Chips list={pts.map((_, i) => ({ id: String(i), label: String(i + 1) }))} value={picked == null ? '' : String(picked)} onPick={(id) => p.setPoint(Number(id))} />
                 <span className="route-points-tools">
-                  <button className="btn small solid" onClick={addNext} title={picked != null ? 'After the picked point, halfway to the next (or a metre on past the last)' : 'A metre on past the last'}>
+                  <button className="btn small solid" onClick={addNext}>
                     + Add a point
                   </button>
-                  <button className="btn small solid" disabled={picked == null || pts.length <= 2} onClick={() => picked != null && remove(picked)} title={pts.length <= 2 ? 'A path needs two points' : 'Remove the picked point'}>
+                  <button className="btn small solid" disabled={picked == null || pts.length <= 2} onClick={() => picked != null && remove(picked)} title={pts.length <= 2 ? 'A path needs two points' : undefined}>
                     Remove point
                   </button>
                 </span>
@@ -304,7 +310,6 @@ function PathEditor(p: {
                 <div className="fx-row">
                   <label>
                     Where
-                    <Help text="Across (X) and along (Z) the ground, in metres." />
                   </label>
                   <span className="ed-pair route-xyz">
                     <DragNumber value={pts[picked][0]} step={0.01} digits={2} unit=" m" label="X" onCommit={(v) => void setPoints(pts.map((q, k) => (k === picked ? [v, q[1], q[2]] : q)))} />
@@ -315,7 +320,6 @@ function PathEditor(p: {
                 <div className="fx-row">
                   <label>
                     Height
-                    <Help text="For a character walking it, the ground's height there." />
                   </label>
                   <span className="ed-pair">
                     <DragNumber value={pts[picked][1]} step={0.01} digits={2} unit=" m" onCommit={(v) => void setPoints(pts.map((q, k) => (k === picked ? [q[0], v, q[2]] : q)))} />
@@ -323,9 +327,7 @@ function PathEditor(p: {
                   <span className="fx-tools" />
                 </div>
               </Group>
-            ) : (
-              <p className="hint">Click a point on the map to move it by numbers or set its height.</p>
-            )}
+            ) : null}
             <Group title="Path">
               <div className="fx-row">
                 <label>Name</label>
@@ -338,8 +340,8 @@ function PathEditor(p: {
                 />
                 <span className="fx-tools" />
               </div>
-              <SwitchCard on={x.closed} label="Loops round" help="The path closes, from the last point back to the first (three points at least)." onChange={(closed) => void send('path.set', { id: x.id, closed })} />
-              <SwitchCard on={x.shown} label="Line in Studio's view" help="Drawn over Studio's picture while you work; never in renders." onChange={(shown) => void send('path.set', { id: x.id, shown })} />
+              <SwitchCard on={x.closed} label="Loops round" help="Join the last point to the first."onChange={(closed) => void send('path.set', { id: x.id, closed })} />
+              <SwitchCard on={x.shown} label="Line in Studio's view" help="Not shown in renders."onChange={(shown) => void send('path.set', { id: x.id, shown })} />
               <div className="fx-row">
                 <label>Colour</label>
                 <span className="ed-pair">
@@ -348,8 +350,8 @@ function PathEditor(p: {
                 <span className="fx-tools" />
               </div>
             </Group>
-            <Group title="On this path" help="What follows the path. An object glides along it on the timeline from a start time, for as long as you set. A character can glide too, or walk it: their Motion builder walk carries them along it, feet planted. What's on a path keeps its keys in a “Path:” folder (a walk in its Motion folder).">
-              {x.riders.length === 0 && <p className="hint">Nothing yet: select something in the scene list or in Studio, then put it on.</p>}
+            <Group title="On this path">
+              {x.riders.length === 0 && <p className="hint">Nothing yet</p>}
               {x.riders.map((r) => (
                 <div className="path-rider" key={r.obj}>
                   <div className="path-rider-head">
@@ -357,8 +359,8 @@ function PathEditor(p: {
                     {isChar(r.obj) && (
                       <Chips
                         list={[
-                          { id: 'glide', label: 'Glides', help: 'Moved along the path on the timeline, as it is' },
-                          { id: 'walk', label: 'Walks', help: 'Their Motion builder walk carries them along the path, feet planted' },
+                          { id: 'glide', label: 'Glides', help: 'Moves along as it is' },
+                          { id: 'walk', label: 'Walks', help: 'Walks with the Motion builder walk' },
                         ]}
                         value={r.mode}
                         onPick={(mode) => ride(r, { mode: mode as Rider['mode'] })}
@@ -368,7 +370,7 @@ function PathEditor(p: {
                       <button className="btn small solid" onClick={() => studioSelect([r.obj])}>
                         Select
                       </button>
-                      <button className="btn small solid" onClick={() => void send('path.unride', { id: x.id, obj: r.obj })} title="Take it off the path (its path keys go)">
+                      <button className="btn small solid" onClick={() => void send('path.unride', { id: x.id, obj: r.obj })}>
                         Take off
                       </button>
                     </span>
@@ -378,11 +380,11 @@ function PathEditor(p: {
                       <div className="fx-row">
                         <label>When</label>
                         <span className="ed-pair route-xyz">
-                          <DragNumber value={r.start} step={0.01} digits={2} min={0} format={secs} label="From" title="When it sets off (timeline seconds)" onCommit={(start) => ride(r, { start })} />
-                          <DragNumber value={r.duration} step={0.01} digits={2} min={0.05} format={secs} label="Takes" title="How long it takes to get to the end" onCommit={(duration) => ride(r, { duration })} />
+                          <DragNumber value={r.start} step={0.01} digits={2} min={0} format={secs} label="From" title="Start time" onCommit={(start) => ride(r, { start })} />
+                          <DragNumber value={r.duration} step={0.01} digits={2} min={0.05} format={secs} label="Takes" title="Duration" onCommit={(duration) => ride(r, { duration })} />
                         </span>
                         <span className="fx-tools">
-                          <button className="btn small solid" onClick={() => ride(r, { start: Math.round(liveTime() * 100) / 100 })} title="Set off at the playhead">
+                          <button className="btn small solid" onClick={() => ride(r, { start: Math.round(liveTime() * 100) / 100 })} title="Start at the playhead">
                             Playhead
                           </button>
                         </span>
@@ -396,18 +398,18 @@ function PathEditor(p: {
                   ) : (
                     <>
                       <p className="hint path-walk-hint">
-                        The walk's own pace sets how far along they get.{' '}
+                        Pace set by the walk{' '}
                         <button className="btn small solid" onClick={() => showTab('animate', 'motion')}>
                           Motion builder
                         </button>
                       </p>
-                      <NumRow label="Starts" help="Metres along the path where the walk begins." value={r.from} min={0} max={Math.max(1, x.length)} step={0.05} digits={2} unit=" m" onChange={(from) => ride(r, { from })} />
+                      <NumRow label="Starts" help="Where along the path the walk begins."value={r.from} min={0} max={Math.max(1, x.length)} step={0.05} digits={2} unit=" m" onChange={(from) => ride(r, { from })} />
                     </>
                   )}
-                  {(r.mode === 'walk' || r.face) && <NumRow label="Turns over" help="How long a turn takes to settle: longer is lazier, 0 snaps to the way the path goes." value={r.turn} min={0} max={2} step={0.05} digits={2} unit=" s" onChange={(turn) => ride(r, { turn })} />}
-                  {r.mode === 'glide' && <SwitchCard on={r.face} label="Faces the way it goes" help="Off: it keeps the way it faces now." onChange={(face) => ride(r, { face })} />}
-                  {r.mode === 'glide' && r.face && !isChar(r.obj) && <NumRow label="Its front" help="Turn it if what should lead isn't its front (an item modelled facing sideways)." value={r.yaw} min={-180} max={180} step={1} digits={0} unit="°" onChange={(yaw) => ride(r, { yaw })} />}
-                  <SwitchCard on={r.reverse} label="Backwards along it" help="From the last point to the first." onChange={(reverse) => ride(r, { reverse })} />
+                  {(r.mode === 'walk' || r.face) && <NumRow label="Turns over" help="How long a turn takes."value={r.turn} min={0} max={2} step={0.05} digits={2} unit=" s" onChange={(turn) => ride(r, { turn })} />}
+                  {r.mode === 'glide' && <SwitchCard on={r.face} label="Faces the way it goes"onChange={(face) => ride(r, { face })} />}
+                  {r.mode === 'glide' && r.face && !isChar(r.obj) && <NumRow label="Its front" help="Which way counts as forward."value={r.yaw} min={-180} max={180} step={1} digits={0} unit="°" onChange={(yaw) => ride(r, { yaw })} />}
+                  <SwitchCard on={r.reverse} label="Backwards along it"onChange={(reverse) => ride(r, { reverse })} />
                 </div>
               ))}
               <div className="fx-row">
@@ -419,7 +421,7 @@ function PathEditor(p: {
                     onClick={async () => {
                       for (const obj of p.selection) await send('path.ride', { id: x.id, obj });
                     }}
-                    title="Select objects or characters in the scene list or in Studio first"
+                    title={p.selection.length === 0 ? 'Select something first' : undefined}
                   >
                     {p.selection.length > 1 ? `Put the ${p.selection.length} selected on it` : 'Put the selected on it'}
                   </button>

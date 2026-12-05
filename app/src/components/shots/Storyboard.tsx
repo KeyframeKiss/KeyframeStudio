@@ -30,10 +30,10 @@ export function Storyboard() {
     if (order.join() === sorted.map((s) => s.id).join()) return;
     const start = sorted[0]?.start ?? 0;
     if (await saveShots(reorder(shots, order, duration), 'Reorder shots'))
-      toast(`Shots reordered, back to back from ${start.toFixed(2)} s. The animation didn't move`);
+      toast(`Shots reordered from ${start.toFixed(2)} s`);
   };
 
-  if (!sorted.length) return <div className="sq-board-empty">No shots yet. Add one with + Shot at playhead, then they show here as a storyboard.</div>;
+  if (!sorted.length) return <div className="sq-board-empty">No shots yet</div>;
 
   return (
     <div className="sq-board">
@@ -70,7 +70,7 @@ export function Storyboard() {
               selectShot(s.id);
               setMenu({ x: e.clientX, y: e.clientY, id: s.id });
             }}
-            title="Click to pick · double-click to look through · drag to reorder · right-click for more"
+            title="Double-click to look through · Drag to reorder"
           >
             <div className="sq-card-img">
               {s.thumb && effMode(s) === 'still' ? <img src={s.thumb} alt="" draggable={false} /> : <span>{camLabel(s) || 'No camera yet'}</span>}
