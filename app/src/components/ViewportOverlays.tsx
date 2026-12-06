@@ -4,6 +4,7 @@ import { bridge } from '../bridge/client';
 import { toast, useStore } from '../state/store';
 import { Help } from './Help';
 import { Icon } from './Icon';
+import { CheckRow } from './MenuBits';
 import { NumberField } from './TopBar';
 import { toggleGuides, useGuidesShowing } from './CameraToolsCards';
 
@@ -92,66 +93,80 @@ export function OverlaySync() {
   return null;
 }
 
-/** The Overlays and Handles toggles (icons; the names are in the tooltips). */
-export function OverlayToggles() {
+/** The Overlays toggle (an icon; the name is in the tooltip). */
+export function OverlaysToggle() {
   const st = useGz((s) => s.st);
   if (!st) return null;
   const o = st.overlays;
-  const g = st.gizmo;
-  const t = st.target;
   return (
-    <>
-      <button
-        className={`btn icon ${o.on ? 'on' : ''}`}
-        aria-pressed={o.on}
-        title="Overlays"
-        onClick={() => setGz({ overlays: { on: !o.on } })}
-      >
-        <Icon name="skeleton" size={15} />
-      </button>
-      <button
-        className={`btn icon ${g.on ? 'on' : ''}`}
-        aria-pressed={g.on}
-        title={`Handles${t ? ` (${t.label})` : ''}`}
-        onClick={() => setGz({ gizmo: { on: !g.on } })}
-      >
-        <Icon name="gizmo" size={15} />
-        {g.on && t && <span className="vc-dot" />}
-      </button>
-    </>
+    <button className={`btn icon ${o.on ? 'on' : ''}`} aria-pressed={o.on} title="Overlays" onClick={() => setGz({ overlays: { on: !o.on } })}>
+      <Icon name="skeleton" size={15} />
+    </button>
   );
 }
 
-/** Overlay & handle settings, with the handles' target to type values into (in the view options popover). */
-export function OverlayOptions() {
-  const guidesOn = useGuidesShowing();
+/** The Handles toggle (an icon; the name is in the tooltip). */
+export function HandlesToggle() {
+  const st = useGz((s) => s.st);
+  if (!st) return null;
+  const g = st.gizmo;
+  const t = st.target;
+  return (
+    <button className={`btn icon ${g.on ? 'on' : ''}`} aria-pressed={g.on} title={`Handles${t ? ` (${t.label})` : ''}`} onClick={() => setGz({ gizmo: { on: !g.on } })}>
+      <Icon name="gizmo" size={15} />
+      {g.on && t && <span className="vc-dot" />}
+    </button>
+  );
+}
+
+const MODES = [
+  ['move', 'Move'],
+  ['rotate', 'Rotate'],
+  ['scale', 'Scale'],
+] as const;
+
+/** Move / Rotate / Scale on the bar; picking one turns the handles on. */
+export function HandleModes() {
+  const st = useGz((s) => s.st);
+  if (!st) return null;
+  const g = st.gizmo;
+  return (
+    <div className={`vc-modes ${g.on ? '' : 'off'}`} role="radiogroup" aria-label="Handles">
+      {MODES.map(([icon, label], i) => (
+        <button
+          key={icon}
+          role="radio"
+          aria-checked={g.on && g.mode === i}
+          className={`btn icon ${g.on && g.mode === i ? 'on' : ''}`}
+          title={label}
+          onClick={() => setGz({ gizmo: { mode: i, on: true } })}
+        >
+          <Icon name={icon} size={14} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Handle settings, with the handles' target to type values into (the handles button's menu). */
+export function HandlesOptions() {
   const st = useGz((s) => s.st);
   if (!st) return <div className="hint">Not connected to Studio</div>;
   const set = setGz;
-  const o = st.overlays;
   const g = st.gizmo;
   const t = st.target;
-  const setSt = (next: GizmoState) => useGz.setState({ st: next });
-
-  const check = (label: string, on: boolean, change: (v: boolean) => void, hint?: string) => (
-    <label className="vo-check" title={hint}>
-      <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} />
-      {label}
-    </label>
-  );
-
   return (
     <div className="vo-pop">
-      {t && <TargetCard t={t} onChange={(next) => setSt({ ...st, target: next })} />}
-
+      {t && <TargetCard t={t} onChange={(next) => useGz.setState({ st: { ...st, target: next } })} />}
       <div className="menu-label">
         Handles
         <Help text="Ctrl snaps, Shift for fine control." />
       </div>
-      <div className="seg">
-        {(['Move', 'Rotate', 'Scale'] as const).map((m, i) => (
-          <button key={m} className={g.mode === i ? 'on' : ''} onClick={() => set({ gizmo: { mode: i, on: true } })}>
-            {m}
+      <CheckRow on={g.on} label="Show handles" onChange={(v) => set({ gizmo: { on: v } })} />
+      <div className="seg" role="radiogroup" aria-label="Handle mode">
+        {MODES.map(([icon, label], i) => (
+          <button key={icon} role="radio" aria-checked={g.on && g.mode === i} className={g.on && g.mode === i ? 'on' : ''} onClick={() => set({ gizmo: { mode: i, on: true } })}>
+            {label}
           </button>
         ))}
       </div>
@@ -169,33 +184,38 @@ export function OverlayOptions() {
         <NumberField value={g.snapRot} width={54} format={(v) => `${+v.toFixed(1)}°`} parse={num} onCommit={(v) => set({ gizmo: { snapRot: v } })} />
         <NumberField value={g.snapScale} width={54} format={(v) => `×${+v.toFixed(2)}`} parse={num} onCommit={(v) => set({ gizmo: { snapScale: v } })} />
       </div>
-      {g.reachFk !== undefined &&
-        check(
-          'Drag a hand or foot to pose the limb',
-          g.reachFk,
-          (v) => set({ gizmo: { reachFk: v } }),
-          'The limb bends to reach and stays in FK',
-        )}
+      {g.reachFk !== undefined && <CheckRow on={g.reachFk} label="Drag a hand or foot to pose the limb" hint="The limb bends to reach and stays in FK" onChange={(v) => set({ gizmo: { reachFk: v } })} />}
+    </div>
+  );
+}
 
-      <div className="menu-sep" />
+/** Overlay settings and what a click can select (the overlays button's menu). */
+export function OverlaysOptions() {
+  const guidesOn = useGuidesShowing();
+  const st = useGz((s) => s.st);
+  if (!st) return <div className="hint">Not connected to Studio</div>;
+  const set = setGz;
+  const o = st.overlays;
+  const row = (label: string, on: boolean, change: (v: boolean) => void, hint?: string) => <CheckRow on={on} label={label} hint={hint} onChange={change} />;
+  return (
+    <div className="vo-pop">
       <div className="menu-label">
         Overlays
         <Help text="Drawn in Studio's view, never in renders." />
       </div>
       <div className="vo-grid">
-        {check('Skeleton', o.skeleton, (v) => set({ overlays: { skeleton: v, on: true } }))}
-        {check('IK targets', o.ik, (v) => set({ overlays: { ik: v, on: true } }))}
-        {check('Selection outline', o.highlight, (v) => set({ overlays: { highlight: v, on: true } }))}
-        {check('Lights', o.lights, (v) => set({ overlays: { lights: v, on: true } }))}
-        {check('Cameras', o.cameras, (v) => set({ overlays: { cameras: v, on: true } }))}
-        {check('Accessories', o.accessories, (v) => set({ overlays: { accessories: v, on: true } }))}
-        {check('Focus point', o.focus, (v) => set({ overlays: { focus: v, on: true } }), 'Where depth of field focuses')}
-        {o.cameraRoute !== undefined && check('Camera route', o.cameraRoute, (v) => set({ overlays: { cameraRoute: v, on: true } }), 'The camera\'s path over its keys')}
-        {check('Names on hover', o.labels, (v) => set({ overlays: { labels: v } }))}
+        {row('Skeleton', o.skeleton, (v) => set({ overlays: { skeleton: v, on: true } }))}
+        {row('IK targets', o.ik, (v) => set({ overlays: { ik: v, on: true } }))}
+        {row('Selection outline', o.highlight, (v) => set({ overlays: { highlight: v, on: true } }))}
+        {row('Lights', o.lights, (v) => set({ overlays: { lights: v, on: true } }))}
+        {row('Cameras', o.cameras, (v) => set({ overlays: { cameras: v, on: true } }))}
+        {row('Accessories', o.accessories, (v) => set({ overlays: { accessories: v, on: true } }))}
+        {row('Focus point', o.focus, (v) => set({ overlays: { focus: v, on: true } }), 'Where depth of field focuses')}
+        {o.cameraRoute !== undefined && row('Camera route', o.cameraRoute, (v) => set({ overlays: { cameraRoute: v, on: true } }), "The camera's path over its keys")}
+        {row('Names on hover', o.labels, (v) => set({ overlays: { labels: v } }))}
+        {row('Frame guides (G)', guidesOn, () => toggleGuides(), 'Thirds, centre, safe areas')}
       </div>
-      {check('Every character, not just the selected', o.allCharacters, (v) => set({ overlays: { allCharacters: v } }))}
-      {check('Frame guides (G)', guidesOn, () => toggleGuides(), 'Thirds, centre, safe areas')}
-
+      {row('Every character, not just the selected', o.allCharacters, (v) => set({ overlays: { allCharacters: v } }))}
       <div className="menu-sep" />
       <div className="menu-label">
         Click to select

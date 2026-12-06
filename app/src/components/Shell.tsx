@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { pressable } from '../lib/pressable';
 import { Help } from './Help';
 import { Icon } from './Icon';
+import { CheckRow } from './MenuBits';
+import { ACCENTS, setAppearance, useAppearance } from '../lib/theme';
 import { NumberField, TimeField } from './TopBar';
 import { ViewCluster } from './ViewCluster';
 import { PathsGhostsSync } from './ViewportControls';
@@ -10,7 +11,7 @@ import { OverlaySync } from './ViewportOverlays';
 import { call, saveOverOn, saveSceneFile, setSaveOver, toast, jumpKey, keyChanged, lsSet, openLibrary, redo, seek, setAutoKey, setSettings, setTimelineUiVisible, setWorkspace, stepFrames, togglePlay, undo, useStore, useTlInfo, type Workspace, setMiniMode } from '../state/store';
 import { parseTime } from '../lib/time';
 
-import { applyLayout, deleteLayout, resetLayout, saveLayout, savedLayouts, setCompact, setPanelSizes, useCompact, usePanelSizes } from '../lib/layout';
+import { applyLayout, DENSITIES, deleteLayout, resetLayout, saveLayout, savedLayouts, setDensity, setPanelSizes, useDensity, usePanelSizes } from '../lib/layout';
 import { toggleCleanStudio, useStudioUi } from '../state/studioUi';
 import { UpdateNotices } from './Updates';
 const WORKSPACES: { id: Workspace; label: string; icon: string; hint: string }[] = [
@@ -200,7 +201,9 @@ export function TransportBar() {
 
   const bar = useRef<HTMLDivElement>(null);
   const [barWidth, setBarWidth] = useState(0);
-  const compact = barWidth < 1150; // below this the length chip and the View group fold into ···
+  const compact = barWidth < 1150; // below this the length chip folds into ··· and View loses its label
+  const modesInline = barWidth >= 1060; // below this Move / Rotate / Scale leave the bar (they're in the handles' menu too)
+  const viewInline = barWidth >= 965; // below this the View group folds into ···
   const narrow = barWidth < 660;
   useLayoutEffect(() => {
     const el = bar.current!;
@@ -257,7 +260,7 @@ export function TransportBar() {
       </div>
     </Popover>
   );
-  const viewOptions = <ViewCluster />;
+  const viewOptions = <ViewCluster label={!compact} modes={modesInline || !viewInline} />;
   const snapKeys = useStore((s) => s.snapKeys);
   const setSnapKeys = (v: 'track' | 'all' | 'none') => {
     useStore.setState({ snapKeys: v, snap: true });
@@ -286,9 +289,7 @@ export function TransportBar() {
             ['none', 'No keys', 'Playhead, ticks and frames only'],
           ] as const
         ).map(([v, label, hint]) => (
-          <label key={v} title={hint}>
-            <input type="radio" name="snapKeys" checked={snapKeys === v} onChange={() => setSnapKeys(v)} /> {label}
-          </label>
+          <CheckRow key={v} on={snapKeys === v} label={label} hint={hint} onChange={() => setSnapKeys(v)} />
         ))}
       </div>
     </Popover>
@@ -311,8 +312,8 @@ export function TransportBar() {
       <TimeField />
       {!compact && settings}
       <div className="spacer" />
-      {!compact && viewOptions}
-      {!compact && <span className="sep" />}
+      {viewInline && viewOptions}
+      {viewInline && <span className="sep" />}
       {!narrow && snapButton}
       {!narrow && changed}
       <div className="split-btn">
@@ -333,12 +334,8 @@ export function TransportBar() {
               Auto-key
               <Help text="Key changes at the playhead as you make them." />
             </div>
-            <label>
-              <input type="checkbox" checked={autoKey} onChange={(e) => setAutoKey(e.target.checked)} /> On (R)
-            </label>
-            <label title="Creates tracks as needed">
-              <input type="checkbox" checked={autoKeyNew} onChange={(e) => setAutoKey(autoKey, e.target.checked)} /> Also animate things that aren't animated yet
-            </label>
+            <CheckRow on={autoKey} label={<>On <span className="kbd">R</span></>} onChange={(v) => setAutoKey(v)} />
+            <CheckRow on={autoKeyNew} label="Also animate things that aren't animated yet" hint="Creates tracks as needed" onChange={(v) => setAutoKey(autoKey, v)} />
           </div>
         </Popover>
       </div>
@@ -356,7 +353,8 @@ export function TransportBar() {
       >
         <div className="transport-menu">
           {narrow && navigation}
-          {compact && <>{settings}{viewOptions}</>}
+          {compact && settings}
+          {!viewInline && viewOptions}
           {narrow && <>{snapButton}{changed}</>}
           <TimelineMoreMenu />
         </div>
@@ -394,10 +392,7 @@ function SaveItems({ close }: { close: () => void }) {
       </button>
       {canOver && (
         <>
-          <div {...pressable} role="menuitemcheckbox" aria-checked={over} className="menu-item" onClick={() => setSaveOver(!over)} title="Old versions go to scene-backups">
-            <span style={{ width: 14, display: 'inline-flex' }}>{over ? <Icon name="check" size={13} /> : null}</span>
-            Ctrl+S saves over the open scene
-          </div>
+          <CheckRow on={over} label="Ctrl+S saves over the open scene" hint="Old versions go to scene-backups" onChange={setSaveOver} />
           <button className="menu-item" onClick={() => { close(); void openBackups(); }}>Open scene backups</button>
         </>
       )}
@@ -408,16 +403,10 @@ function SaveItems({ close }: { close: () => void }) {
 function TimelineMoreMenu() {
   const showEnglish = useStore((s) => s.showEnglish);
   const tl = useTlInfo();
-  const Row = ({ on, label, hint, onClick }: { on: boolean; label: string; hint?: string; onClick: () => void }) => (
-    <div {...pressable} role="menuitemcheckbox" aria-checked={on} className="menu-item" onClick={onClick} title={hint}>
-      <span style={{ width: 14, display: 'inline-flex' }}>{on ? <Icon name="check" size={13} /> : null}</span>
-      {label}
-    </div>
-  );
   return (
     <div>
-      <Row on={showEnglish} label="English names" hint="Show AutoTranslator translations" onClick={() => { useStore.setState({ showEnglish: !showEnglish }); lsSet('studioex.english', showEnglish ? '0' : '1'); }} />
-      <Row on={!!tl?.uiVisible} label="Show Timeline's own window" hint="Timeline's UI inside Studio" onClick={() => tl.has && setTimelineUiVisible(!tl.uiVisible)} />
+      <CheckRow on={showEnglish} label="English names" hint="Show AutoTranslator translations" onChange={(v) => { useStore.setState({ showEnglish: v }); lsSet('studioex.english', v ? '1' : '0'); }} />
+      <CheckRow on={!!tl?.uiVisible} label="Show Timeline's own window" hint="Timeline's UI inside Studio" disabled={!tl.has} onChange={(v) => setTimelineUiVisible(v)} />
     </div>
   );
 }
@@ -436,16 +425,17 @@ function CleanStudioButton() {
 
 function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolean) => void }) {
   const ws = useStore((s) => s.workspace);
-  const compact = useCompact();
+  const density = useDensity();
   const sz = usePanelSizes(ws);
   const [list, setList] = useState(savedLayouts);
   const [name, setName] = useState('');
   const hasSides = ws !== 'library' && ws !== 'settings';
+  const look = useAppearance();
   return (
     <Popover
       align="right"
       placement="down"
-      width={260}
+      width={290}
       trigger={(open, toggle) => (
         <button
           className={`btn icon ${open || ws === 'settings' ? 'on' : ''}`}
@@ -460,9 +450,12 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
       )}
     >
       {(close) => (
-        <div className="layout-menu">
+        <div className="layout-menu app-menu">
           <button className="menu-item" onClick={() => (close(), openLibrary('settings'))}>
             <Icon name="settings" size={13} /> Settings <span className="kbd">Ctrl ,</span>
+          </button>
+          <button className="menu-item" onClick={() => (close(), openLibrary('appearance'))}>
+            <Icon name="sparkle" size={13} /> Appearance
           </button>
           <button className="menu-item" onClick={() => (close(), openLibrary('help'))}>
             <Icon name="book" size={13} /> Help &amp; guide <span className="kbd">F1</span>
@@ -474,65 +467,98 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
             <Icon name="pulse" size={13} /> About &amp; diagnostics
           </button>
           <div className="menu-sep" />
+          <div className="layout-menu-h">Theme</div>
+          <div className="am-theme">
+            <div className="seg" role="radiogroup" aria-label="Theme">
+              {(
+                [
+                  ['dark', 'Dark'],
+                  ['light', 'Light'],
+                  ['system', 'Auto'],
+                ] as const
+              ).map(([id, label]) => (
+                <button key={id} role="radio" aria-checked={look.theme === id} className={look.theme === id ? 'on' : ''} onClick={() => setAppearance({ theme: id })} title={id === 'system' ? "Follow Windows' setting" : undefined}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="am-accents" role="radiogroup" aria-label="Accent colour">
+              {ACCENTS.map((a) => (
+                <button
+                  key={a.id}
+                  role="radio"
+                  aria-checked={look.accent === a.id}
+                  aria-label={a.label}
+                  title={a.label}
+                  className={`am-accent ${look.accent === a.id ? 'on' : ''}`}
+                  style={{ background: a[look.resolved] }}
+                  onClick={() => setAppearance({ accent: a.id })}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="menu-sep" />
           <div className="layout-menu-h">Window</div>
           <button className="menu-item" onClick={() => (close(), setMiniMode(true))}>
             <Icon name="tracks" size={13} /> Mini mode <span className="kbd">Ctrl Shift M</span>
           </button>
-          {window.studioEx?.isElectron && (
-            <label>
-              <input type="checkbox" checked={pinned} onChange={(e) => window.studioEx!.setAlwaysOnTop(e.target.checked).then(setPinned)} /> Keep on top of Studio
-            </label>
-          )}
-          <label>
-            <input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Compact (smaller text and spacing)
-          </label>
+          {window.studioEx?.isElectron && <CheckRow on={pinned} label="Keep on top of Studio" onChange={(v) => void window.studioEx!.setAlwaysOnTop(v).then(setPinned)} />}
+          <div className="am-theme">
+            <span className="am-label">Size</span>
+            <div className="seg" role="radiogroup" aria-label="Interface size">
+              {DENSITIES.map((d) => (
+                <button key={d.id} role="radio" aria-checked={density === d.id} className={density === d.id ? 'on' : ''} onClick={() => setDensity(d.id)}>
+                  {d.label}
+                </button>
+              ))}
+            </div>
+          </div>
           {hasSides && (
             <>
-              <label>
-                <input type="checkbox" checked={!sz.leftHidden} onChange={(e) => setPanelSizes(ws, { leftHidden: !e.target.checked })} /> Left panel
-              </label>
-              <label>
-                <input type="checkbox" checked={!sz.rightHidden} onChange={(e) => setPanelSizes(ws, { rightHidden: !e.target.checked })} /> Right panel
-              </label>
+              <CheckRow on={!sz.leftHidden} label="Left panel" onChange={(v) => setPanelSizes(ws, { leftHidden: !v })} />
+              <CheckRow on={!sz.rightHidden} label="Right panel" onChange={(v) => setPanelSizes(ws, { rightHidden: !v })} />
             </>
           )}
+          <div className="menu-sep" />
           <div className="layout-menu-h">
             Saved layouts
             <Help text="Panel sizes, compact mode and window position." />
           </div>
           {list.map((l) => (
-            <div key={l.name} className="layout-item">
-              <button className="btn small solid" style={{ flex: 1, justifyContent: 'flex-start' }} onClick={() => applyLayout(l)} title={l.bounds ? 'Panels, compact mode and window' : 'Panels and compact mode'}>
-                {l.name}
+            <div key={l.name} className="am-layout">
+              <button className="menu-item" onClick={() => applyLayout(l)} title={l.bounds ? 'Panels, compact mode and window' : 'Panels and compact mode'}>
+                <Icon name="grid" size={13} /> {l.name}
               </button>
               <button
-                className="btn small"
-                title="Delete"
+                className="btn icon small am-layout-del"
+                title={`Delete ${l.name}`}
+                aria-label={`Delete ${l.name}`}
                 onClick={() => {
                   deleteLayout(l.name);
                   setList(savedLayouts());
                 }}
               >
-                ✕
+                <Icon name="close" size={11} />
               </button>
             </div>
           ))}
-          <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
-            <input className="input" style={{ flex: 1, minWidth: 0, height: 24 }} placeholder="Save current as…" value={name} onChange={(e) => setName(e.target.value)} />
-            <button
-              className="btn small primary"
-              disabled={!name.trim()}
-              onClick={async () => {
-                await saveLayout(name.trim());
-                setName('');
-                setList(savedLayouts());
-              }}
-            >
+          <form
+            className="am-save"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              await saveLayout(name.trim());
+              setName('');
+              setList(savedLayouts());
+            }}
+          >
+            <input className="input" placeholder="Save current as…" value={name} onChange={(e) => setName(e.target.value)} />
+            <button type="submit" className="btn small primary" disabled={!name.trim()}>
               Save
             </button>
-          </div>
-          <button className="btn small" style={{ marginTop: 6 }} onClick={resetLayout}>
-            Reset layout to default
+          </form>
+          <button className="menu-item" onClick={resetLayout}>
+            <Icon name="undo" size={13} /> Reset layout to default
           </button>
         </div>
       )}

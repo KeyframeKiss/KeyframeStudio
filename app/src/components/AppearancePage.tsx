@@ -1,3 +1,4 @@
+import { DENSITIES, setDensity, useDensity } from '../lib/layout';
 import { ACCENTS, setAppearance, useAppearance, type ThemeChoice } from '../lib/theme';
 import { Page, Section } from './Page';
 
@@ -41,6 +42,7 @@ const THEMES: { id: ThemeChoice; label: string }[] = [
 
 export function AppearancePage() {
   const { theme, accent, resolved } = useAppearance();
+  const density = useDensity();
   const accentHex = (look: 'dark' | 'light') => ACCENTS.find((a) => a.id === accent)![look];
   return (
     <Page max={900} title="Appearance">
@@ -70,6 +72,15 @@ export function AppearancePage() {
             <button key={a.id} type="button" role="radio" aria-checked={accent === a.id} className={`ap-accent ${accent === a.id ? 'on' : ''}`} onClick={() => setAppearance({ accent: a.id })}>
               <i style={{ background: a[resolved] }} />
               {a.label}
+            </button>
+          ))}
+        </div>
+      </Section>
+      <Section title="Size" help="Text, buttons and spacing, all together.">
+        <div className="seg ap-size" role="radiogroup" aria-label="Interface size">
+          {DENSITIES.map((d) => (
+            <button key={d.id} type="button" role="radio" aria-checked={density === d.id} className={density === d.id ? 'on' : ''} onClick={() => setDensity(d.id)}>
+              {d.label}
             </button>
           ))}
         </div>

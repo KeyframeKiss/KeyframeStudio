@@ -144,6 +144,25 @@ namespace StudioEX.Bridge.Api
         /// <summary>How long the last item-list build took, by part (diagnostics).</summary>
         internal static string LastLoadTimes = "";
 
+        /// <summary>A group or category name with a mod's broken characters tidied; "Group 0083" when only a number is left.</summary>
+        /// <summary>An item's name: a broken one takes its saved correction (Translations), else what's readable, else "Item N".</summary>
+        private static string ItemName(string name, int id)
+        {
+            if (string.IsNullOrEmpty(name) || name.IndexOf(Translation.Broken) < 0) return name ?? "";
+            var r = Translation.Peek(name);
+            return string.IsNullOrEmpty(r) ? "Item " + id : r;
+        }
+
+        private static string ReadableName(string name, string kind, int id)
+        {
+            if (string.IsNullOrEmpty(name) || name.IndexOf(Translation.Broken) < 0) return name ?? "";
+            var r = Translation.Repair(name);
+            if (r == null) return kind + " " + id;
+            foreach (char ch in r)
+                if (char.IsLetter(ch)) return r;
+            return kind + " " + r;
+        }
+
         private static void Load()
         {
             if (_catalog != null) return;
@@ -157,9 +176,10 @@ namespace StudioEX.Bridge.Api
                 foreach (var g in info.dicItemLoadInfo)
                 {
                     info.dicItemGroupCategory.TryGetValue(g.Key, out var gi);
+                    string groupName = ReadableName(gi?.name, "Group", g.Key);
                     foreach (var c in g.Value)
                     {
-                        string cat = gi != null && gi.dicCategory.TryGetValue(c.Key, out var cn) ? cn : "";
+                        string cat = gi != null && gi.dicCategory.TryGetValue(c.Key, out var cn) ? ReadableName(cn, "Category", c.Key) : "";
                         foreach (var it in c.Value)
                         {
                             var v = it.Value;
@@ -172,7 +192,7 @@ namespace StudioEX.Bridge.Api
                             var sb = new StringBuilder(32);
                             foreach (var b in h) sb.Append(b.ToString("x2"));
                             hash.Stop();
-                            list.Add(new Entry { G = g.Key, C = c.Key, N = it.Key, Name = name ?? "", Group = gi?.name ?? "", Category = cat, Bundle = bundle, File = file, Manifest = manifest, Key = sb.ToString() });
+                            list.Add(new Entry { G = g.Key, C = c.Key, N = it.Key, Name = ItemName(name, it.Key), Group = groupName, Category = cat,Bundle = bundle, File = file, Manifest = manifest, Key = sb.ToString() });
                         }
                     }
                 }

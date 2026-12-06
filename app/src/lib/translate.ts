@@ -64,6 +64,7 @@ declare global {
       setMini?(on: boolean): Promise<boolean>;
       getAlwaysOnTop(): Promise<boolean>;
       setTitleBarColors?(c: { color: string; symbol: string }): Promise<boolean>;
+      setZoom?(factor: number): Promise<number>;
       getBounds?(): Promise<{ x: number; y: number; width: number; height: number }>;
       setBounds?(b: { x: number; y: number; width: number; height: number }): Promise<boolean>;
       translate?: Bridge;

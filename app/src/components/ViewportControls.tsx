@@ -5,6 +5,7 @@ import { bridge } from '../bridge/client';
 import { toast, useStore } from '../state/store';
 import { Help } from './Help';
 import { Icon } from './Icon';
+import { CheckRow } from './MenuBits';
 import { NumberField } from './TopBar';
 
 interface VpState {
@@ -64,70 +65,73 @@ export function PathsGhostsSync() {
   return null;
 }
 
-/** The Paths and Ghosts toggles (icons; the names are in the tooltips). */
-export function PathsGhostsToggles() {
+/** The Motion paths toggle (an icon; the name is in the tooltip). */
+export function PathsToggle() {
   const st = useVp((s) => s.st);
-  const pending = useStore((s) => s.pending);
   if (!st) return null;
   const empty = !!st.paths && !!st.pathsNote;
   return (
-    <>
-      <button
-        className={`btn icon ${st.paths ? 'on' : ''} ${empty ? 'paths-empty' : ''}`}
-        title={empty ? `Motion paths: ${st.pathsNote}` : 'Motion paths'}
-        aria-pressed={st.paths}
-        onClick={() => {
-          const on = !st.paths;
-          setVp({ paths: on });
-          // say right away when there'll be nothing to see
-          if (on)
-            window.setTimeout(
-              () =>
-                bridge
-                  .request<VpState>('viewport.get')
-                  .then((v) => {
-                    useVp.setState({ st: v });
-                    if (v.pathsNote && !v.pathsBaking) toast(`Paths: ${v.pathsNote}`, 'info');
-                  })
-                  .catch(() => {}),
-              700,
-            );
-        }}
-      >
-        <Icon name="paths" size={15} />
-        {empty && !st.pathsBaking && <span className="paths-dot" />}
-      </button>
-      <button
-        className={`btn icon ${st.ghosts ? 'on' : ''}`}
-        title={`Ghosts (onion skin)${st.ghosts && pending ? ', paused for unkeyed changes' : ''}`}
-        aria-pressed={st.ghosts}
-        onClick={() => setVp({ ghosts: !st.ghosts })}
-      >
-        <Icon name="ghost" size={15} />
-      </button>
-    </>
+    <button
+      className={`btn icon ${st.paths ? 'on' : ''} ${empty ? 'paths-empty' : ''}`}
+      title={empty ? `Motion paths: ${st.pathsNote}` : 'Motion paths'}
+      aria-pressed={st.paths}
+      onClick={() => {
+        const on = !st.paths;
+        setVp({ paths: on });
+        // say right away when there'll be nothing to see
+        if (on)
+          window.setTimeout(
+            () =>
+              bridge
+                .request<VpState>('viewport.get')
+                .then((v) => {
+                  useVp.setState({ st: v });
+                  if (v.pathsNote && !v.pathsBaking) toast(`Paths: ${v.pathsNote}`, 'info');
+                })
+                .catch(() => {}),
+            700,
+          );
+      }}
+    >
+      <Icon name="paths" size={15} />
+      {empty && !st.pathsBaking && <span className="paths-dot" />}
+    </button>
   );
 }
 
-/** Paths and ghosts settings (in the view options popover). */
-export function PathsGhostsOptions() {
+/** The Ghosts toggle (an icon; the name is in the tooltip). */
+export function GhostsToggle() {
+  const st = useVp((s) => s.st);
+  const pending = useStore((s) => s.pending);
+  if (!st) return null;
+  return (
+    <button
+      className={`btn icon ${st.ghosts ? 'on' : ''}`}
+      title={`Ghosts${st.ghosts && pending ? ', paused for unkeyed changes' : ''}`}
+      aria-pressed={st.ghosts}
+      onClick={() => setVp({ ghosts: !st.ghosts })}
+    >
+      <Icon name="ghost" size={15} />
+    </button>
+  );
+}
+
+/** Motion paths settings (the paths button's menu). */
+export function PathsOptions() {
   const st = useVp((s) => s.st);
   if (!st) return <div className="hint">Not connected to Studio</div>;
   const set = setVp;
   return (
-    <div style={{ display: 'grid', gap: 10, padding: 6 }}>
-      <label className="vo-check" style={{ fontWeight: 600 }}>
-        <input type="checkbox" checked={st.paths} onChange={(e) => set({ paths: e.target.checked })} />
+    <div className="vo-pop">
+      <div className="menu-label">
         Motion paths
         <Help text="Where things travel over the timeline." />
-      </label>
+      </div>
+      <CheckRow on={st.paths} label="Show paths" onChange={(v) => set({ paths: v })} />
       {st.paths && st.pathsNote && <div className="paths-note">{st.pathsNote}</div>}
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <input type="checkbox" checked={st.pathsBody} onChange={(e) => set({ pathsBody: e.target.checked })} />
-        Characters' body
-      </label>
+      <CheckRow on={st.pathsBody} label="Characters' body" onChange={(v) => set({ pathsBody: v })} />
       {st.pathsBody && (
-        <div className="seg" style={{ marginLeft: 22 }}>
+        <div className="seg vo-indent">
           {(['hands', 'feet', 'head'] as const).map((b) => {
             const on = st.pathsBones.split(',').includes(b);
             return (
@@ -146,16 +150,23 @@ export function PathsGhostsOptions() {
           })}
         </div>
       )}
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <input type="checkbox" checked={st.pathsCamera} onChange={(e) => set({ pathsCamera: e.target.checked })} />
-        Camera target
-      </label>
-      <div className="menu-sep" />
-      <label className="vo-check" style={{ fontWeight: 600 }}>
-        <input type="checkbox" checked={st.ghosts} onChange={(e) => set({ ghosts: e.target.checked })} />
-        Ghosts (onion skin)
+      <CheckRow on={st.pathsCamera} label="Camera target" onChange={(v) => set({ pathsCamera: v })} />
+    </div>
+  );
+}
+
+/** Ghosts (onion skin) settings (the ghosts button's menu). */
+export function GhostsOptions() {
+  const st = useVp((s) => s.st);
+  if (!st) return <div className="hint">Not connected to Studio</div>;
+  const set = setVp;
+  return (
+    <div className="vo-pop">
+      <div className="menu-label">
+        Ghosts
         <Help text="See-through copies at nearby keys. Blue before, orange after." />
-      </label>
+      </div>
+      <CheckRow on={st.ghosts} label="Show ghosts" onChange={(v) => set({ ghosts: v })} />
       <div className="seg">
         <button className={st.ghostMode === 'keys' ? 'on' : ''} onClick={() => set({ ghostMode: 'keys' })}>
           At keys
@@ -165,20 +176,21 @@ export function PathsGhostsOptions() {
         </button>
       </div>
       {st.ghostMode === 'step' && (
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="vc-num-row">
           Step
-          <NumberField
-            value={st.ghostStep}
-            width={70}
-            format={(v) => v.toFixed(2)}
-            parse={(t) => {
-              const n = Number(t.replace(',', '.').replace(/s$/i, ''));
-              return Number.isFinite(n) && n > 0 ? Math.max(0.02, n) : null;
-            }}
-            onCommit={(v) => set({ ghostStep: v })}
-          />
-          s
-        </label>
+          <span className="vo-inline">
+            <NumberField
+              value={st.ghostStep}
+              width={70}
+              format={(v) => v.toFixed(2) + ' s'}
+              parse={(t) => {
+                const n = Number(t.replace(',', '.').replace(/s$/i, '').trim());
+                return Number.isFinite(n) && n > 0 ? Math.max(0.02, n) : null;
+              }}
+              onCommit={(v) => set({ ghostStep: v })}
+            />
+          </span>
+        </div>
       )}
       <div className="vc-num-row">
         Each side
@@ -188,10 +200,7 @@ export function PathsGhostsOptions() {
         Opacity
         <RangeNumber value={st.ghostOpacity} min={0.05} max={0.8} step={0.01} label="Ghost opacity" onChange={(v) => set({ ghostOpacity: v })} />
       </div>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <input type="checkbox" checked={st.ghostsAuto} onChange={(e) => set({ ghostsAuto: e.target.checked })} />
-        Update automatically
-      </label>
+      <CheckRow on={st.ghostsAuto} label="Update automatically" onChange={(v) => set({ ghostsAuto: v })} />
       <button
         className="btn solid"
         onClick={() =>

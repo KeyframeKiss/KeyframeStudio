@@ -68,7 +68,8 @@ namespace StudioEX.Bridge.Api
         {
             r.Add("recovery.state", a => Instance.State());
             r.Add("recovery.dismiss", a => { Instance.Forget(); return true; });
-            r.Add("recovery.open", a => Instance.Open());
+            // {path, scenePath}: a backup from the recovery folder instead (tests reopen the scene they replaced)
+            r.Add("recovery.open", a => a.Has("path") ? Instance.OpenFile(a.GetString("path"), a.GetString("scenePath")) : Instance.Open());
             // tests: back up now (as if the minutes had passed), whatever changed
             r.Add("recovery.backupNow", a => Instance.Backup());
         }
@@ -90,6 +91,19 @@ namespace StudioEX.Bridge.Api
             if (!File.Exists(path)) { Forget(); throw new BridgeException("The backup is gone"); }
             Forget();
             StartCoroutine(LoadBackup(path, o.GetString("scenePath")));
+            return true;
+        }
+
+        /// <summary>A backup from the recovery folder, saving over <paramref name="scenePath"/> (a scene in Studio's
+        /// scene folder) when given.</summary>
+        private object OpenFile(string path, string scenePath)
+        {
+            if (!SafePaths.IsInside(path, Folder) || !path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+                throw new BridgeException("Not a backup in the recovery folder");
+            string scenes = Path.GetFullPath(Path.Combine(UserData.Path, "studio/scene"));
+            if (!string.IsNullOrEmpty(scenePath) && !(SafePaths.IsInside(scenePath, scenes) && File.Exists(scenePath)))
+                throw new BridgeException("Not a scene in Studio's scene folder");
+            StartCoroutine(LoadBackup(path, scenePath));
             return true;
         }
 

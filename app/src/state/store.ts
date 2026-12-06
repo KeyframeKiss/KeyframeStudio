@@ -297,7 +297,7 @@ export interface AppState {
 
 export type Workspace = 'animate' | 'pose' | 'look' | 'shoot' | 'library' | 'settings';
 /** Library pages (content) and Settings pages (the app): both open through openLibrary(). */
-export type LibraryPage = 'scenes' | 'characters' | 'items' | 'maps' | 'backgrounds' | 'templates' | 'macros' | 'translate' | 'settings' | 'studio' | 'shortcuts' | 'about' | 'help' | 'appearance';
+export type LibraryPage = 'scenes' | 'health' | 'characters' | 'items' | 'maps' | 'backgrounds' | 'templates' | 'macros' | 'translate' | 'settings' | 'studio' | 'shortcuts' | 'about' | 'help' | 'appearance';
 const SETTINGS_PAGES: LibraryPage[] = ['help', 'settings', 'studio', 'translate', 'shortcuts', 'about', 'appearance'];
 export const isSettingsPage = (p: LibraryPage) => SETTINGS_PAGES.includes(p);
 const WORKSPACES: Workspace[] = ['animate', 'pose', 'look', 'shoot', 'library', 'settings'];

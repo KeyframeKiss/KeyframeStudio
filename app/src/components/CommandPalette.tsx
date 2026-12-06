@@ -78,6 +78,7 @@ function PaletteInner() {
       { id: 'chara.anim', group: 'Character', title: 'Change animation…', keywords: 'animation clip motion idle dance walk pose loop studio anime', run: () => openAnimations() },
       { id: 'anim.lock', group: 'Keys', title: 'Lock a foot or hand in place', keywords: 'lock pin plant foot hand sliding contact ik stick', run: () => showTab('animate', 'cleanup') },
       { id: 'lib.scenes', group: 'Scenes', title: 'Open scene browser', kbd: 'Ctrl O', keywords: 'load import', run: () => openLibrary('scenes') },
+      { id: 'lib.health', group: 'Scenes', title: 'Scene check', keywords: 'health missing mods slow performance fps textures duplicates lights shadows', run: () => openLibrary('health') },
       { id: 'scene.save', group: 'Scenes', title: saveOverOn() ? 'Save scene (over the open file)' : 'Save scene (new file)', kbd: 'Ctrl S', keywords: 'save scene charastudio overwrite', run: () => { void saveSceneFile(); } },
       { id: 'scene.saveNew', group: 'Scenes', title: 'Save scene as a new file', kbd: 'Ctrl Shift S', keywords: 'save as copy new scene charastudio', run: () => { void saveSceneFile('new'); } },
       { id: 'lib.translate', group: 'Settings', title: 'Fix translations', keywords: 'english japanese names', run: () => openLibrary('translate') },

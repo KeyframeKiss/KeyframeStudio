@@ -90,7 +90,9 @@ namespace StudioEX.Bridge.Api
                     try
                     {
                         var cf = new ChaFileControl();
-                        if (cf.LoadCharaFile(kv.Key, (byte)kv.Value, true, true)) name = cf.parameter.fullname;
+                        HealthApi.Quiet++; // a card in a list: its missing mods aren't the scene's
+                        try { if (cf.LoadCharaFile(kv.Key, (byte)kv.Value, true, true)) name = cf.parameter.fullname; }
+                        finally { HealthApi.Quiet--; }
                     }
                     catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("card " + kv.Key + ": " + e.Message); }
                     var key = Key(kv.Key);

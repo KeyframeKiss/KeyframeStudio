@@ -69,7 +69,9 @@ namespace StudioEX.Bridge.Api
         /// no lookup, so it's instant for whole catalogs. Use <see cref="Get"/> for the few on screen.</summary>
         public static string Peek(string text)
         {
-            if (string.IsNullOrEmpty(text) || !NeedsTranslation(text)) return null;
+            if (string.IsNullOrEmpty(text)) return null;
+            if (text.IndexOf(Broken) >= 0) return Overrides().TryGetValue(text, out var fixedName) ? fixedName : Repair(text);
+            if (!NeedsTranslation(text)) return null;
             if (Overrides().TryGetValue(text, out var o)) return o;
             if (Machine().TryGetValue(text, out var mt)) return mt;
             lock (Cache) return Cache.TryGetValue(text, out var cached) ? cached : null;
@@ -77,7 +79,10 @@ namespace StudioEX.Bridge.Api
 
         public static string Get(string text, bool request = false, string context = null)
         {
-            if (string.IsNullOrEmpty(text) || !NeedsTranslation(text)) return null;
+            if (string.IsNullOrEmpty(text)) return null;
+            // a mod's name saved in the wrong encoding: the original text is gone, so tidy it instead of translating it
+            if (text.IndexOf(Broken) >= 0) return Overrides().TryGetValue(text, out var fixedName) ? fixedName : Repair(text);
+            if (!NeedsTranslation(text)) return null;
             lock (Seen) if (!Seen.ContainsKey(text) || context != null) Seen[text] = context ?? (Seen.TryGetValue(text, out var c) ? c : "");
             var ov = Overrides();
             if (ov.TryGetValue(text, out var o)) return o;
@@ -134,6 +139,53 @@ namespace StudioEX.Bridge.Api
                 }
             });
             return null;
+        }
+
+        /// <summary>The replacement character a mod's list file leaves where its text was in the wrong encoding.</summary>
+        internal const char Broken = '�';
+
+        /// <summary>
+        /// A readable name from one with broken characters (null when nothing readable is left),
+        /// with ? standing for a broken character: "Ronin??s" → "Ronin's", "HCOG ??Bruiser??" → "HCOG Bruiser",
+        /// and a fully garbled tail ("Sunshine BH 1 - ?i??E?F…") is cut off.
+        /// </summary>
+        internal static string Repair(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.IndexOf(Broken) < 0) return s;
+            // the pieces between runs of broken characters
+            var pieces = new List<string>();
+            var sb = new StringBuilder();
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] != Broken) { sb.Append(s[i]); continue; }
+                pieces.Add(sb.ToString());
+                sb.Length = 0;
+                while (i + 1 < s.Length && s[i + 1] == Broken) i++;
+            }
+            pieces.Add(sb.ToString());
+            // mojibake: several tiny pieces between broken runs, so everything from the first run is lost
+            int tiny = 0;
+            for (int i = 1; i < pieces.Count - 1; i++)
+                if (pieces[i].Trim().Length <= 2) tiny++;
+            string result;
+            if (tiny >= 3) result = pieces[0];
+            else
+            {
+                sb.Length = 0;
+                for (int i = 0; i < pieces.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        string a = pieces[i - 1], b = pieces[i];
+                        // "Ronin??s": a lost apostrophe between letters
+                        if (a.Length > 0 && b.Length > 0 && char.IsLetter(a[a.Length - 1]) && char.IsLetter(b[0])) sb.Append('\'');
+                    }
+                    sb.Append(pieces[i]);
+                }
+                result = sb.ToString();
+            }
+            result = System.Text.RegularExpressions.Regex.Replace(result, @"\s+", " ").Trim().TrimEnd('-', '_', ':', '|', '/', '(', '[').Trim();
+            return result.Length > 0 ? result : null;
         }
 
         private static bool NeedsTranslation(string s)
@@ -361,6 +413,7 @@ namespace StudioEX.Bridge.Api
             foreach (var kv in m) if (!all.ContainsKey(kv.Key)) all[kv.Key] = "";
             foreach (var kv in all)
             {
+                if (kv.Key.IndexOf(Broken) >= 0 && !ov.ContainsKey(kv.Key)) continue; // a mod's broken name: shown tidied, not translated
                 string current = null;
                 bool isOverride = ov.TryGetValue(kv.Key, out current);
                 string source = isOverride ? "mine" : null, engine = null;

@@ -697,6 +697,15 @@ export const TOPICS: Topic[] = [
           <li><b>Move or share</b> packs a scene into one zip</li>
           <li><b>Back up my library</b> zips your presets</li>
         </ul>
+        <h4>Scene check</h4>
+        <p>Lists what the open scene is missing or what slows it down, each with its fix:</p>
+        <ul>
+          <li>Mods Sideloader couldn't find (<b>Copy list</b> to look them up)</li>
+          <li>Hidden characters, which still run physics</li>
+          <li>Point lights with shadows, and lights set to 0</li>
+          <li>Items copied into the same place</li>
+          <li>Texture files of 4096 pixels or more, and very heavy items</li>
+        </ul>
         <h4>Characters</h4>
         <p><b>Add</b> puts a character card in the scene. <b>Swap</b> replaces the selected character.</p>
         <h4>Objects</h4>

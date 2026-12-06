@@ -44,6 +44,7 @@ import { ObjectPanel } from './ObjectPanel';
 import { Outliner } from './Outliner';
 import { PosePanel } from './PosePanel';
 import { SceneBrowser } from './SceneBrowser';
+import { HealthPage } from './HealthPage';
 import { TransportBar } from './Shell';
 import { TranslatePanel } from './TranslatePanel';
 import { FaceStudio } from './FaceStudio';
@@ -756,6 +757,7 @@ interface PageDef {
 }
 const LIBRARY_PAGES: PageDef[] = [
   { id: 'scenes', label: 'Scenes', icon: 'scenes', hint: 'Load, import, save scenes' },
+  { id: 'health', label: 'Scene check', icon: 'health', hint: 'Missing mods and what slows the scene' },
   { id: 'characters', label: 'Characters', icon: 'pose', hint: 'Cards: add or swap characters' },
   { id: 'items', label: 'Objects', icon: 'grid', hint: 'Items and mods' },
   { id: 'maps', label: 'Maps', icon: 'map', hint: 'Maps and mod maps' },
@@ -795,6 +797,7 @@ export function LibraryWorkspace() {
       <PageNav title="Library" pages={LIBRARY_PAGES} page={page} onPick={(p) => useStore.setState({ libraryPage: p })} />
       <main className="ws-center" style={{ position: 'relative' }}>
         {page === 'scenes' && <SceneBrowser />}
+        {page === 'health' && <HealthPage />}
         {page === 'characters' && <CharacterLibrary />}
         {page === 'items' && <ItemLibrary />}
         {page === 'maps' && <MapLibrary />}

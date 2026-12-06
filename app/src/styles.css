@@ -415,18 +415,73 @@ select {
   display: flex;
   gap: 4px;
 }
-/* compact mode: smaller type and tighter spacing everywhere */
-html.compact body {
-  font-size: 11.5px;
+/* the header menu (AppMenu) */
+.app-menu {
+  gap: 1px;
 }
-html.compact .section {
-  padding: 7px 10px 9px;
+.app-menu .layout-menu-h {
+  margin: 4px 10px 3px;
 }
-html.compact .panel-tab {
-  padding-top: 5px;
-  padding-bottom: 5px;
+.am-theme {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 10px 4px;
 }
-html.compact .btn {
+.am-label {
+  font-size: 12px;
+  color: var(--text-1);
+}
+.am-accents {
+  display: flex;
+  gap: 5px;
+}
+.am-accent {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+  transition: transform var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out);
+}
+.am-accent:hover {
+  transform: scale(1.12);
+}
+.am-accent.on {
+  border-color: var(--bg-1);
+  box-shadow: 0 0 0 1.5px var(--text-0);
+}
+.am-accent:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.am-layout {
+  display: flex;
+  align-items: center;
+}
+.am-layout > .menu-item {
+  flex: 1;
+  min-width: 0;
+}
+.am-layout-del {
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease-out);
+}
+.am-layout:hover .am-layout-del,
+.am-layout-del:focus-visible {
+  opacity: 1;
+}
+.am-save {
+  display: flex;
+  gap: 4px;
+  padding: 4px 6px 4px 10px;
+}
+.am-save .input {
+  flex: 1;
+  min-width: 0;
   height: 24px;
 }
 .ws-lib {
@@ -999,9 +1054,6 @@ html.compact .btn {
   height: 24px;
   padding: 0 7px;
   font-size: 12px;
-}
-html.compact .btn.small {
-  height: 22px;
 }
 .btn.play {
   width: 36px;
@@ -4087,6 +4139,48 @@ select.input {
   font: inherit;
   text-align: left;
   width: 100%;
+}
+.layout-menu button.menu-item:hover:not(:disabled),
+.layout-menu button.menu-item:focus-visible {
+  background: var(--bg-4);
+  color: var(--text-0);
+}
+.menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* a menu row that turns something on or off (MenuBits CheckRow) */
+.check-row-tick {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1.5px solid var(--text-3);
+  color: var(--bg-0);
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out);
+}
+.check-row-tick svg {
+  width: 11px;
+  height: 11px;
+}
+.check-row[aria-checked='true'] .check-row-tick {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.check-row:hover .check-row-tick {
+  border-color: var(--text-1);
+}
+.check-row[aria-checked='true']:hover .check-row-tick {
+  border-color: var(--accent);
+}
+.check-row:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 
 /* Face Studio › Shapes: two columns of sliders when there's room */
@@ -7311,7 +7405,7 @@ html.frameless .header.mini-header {
 /* ---- viewport overlays & handles ---- */
 .vo-pop {
   display: grid;
-  gap: 9px;
+  gap: 6px;
   padding: 6px;
 }
 .vo-pop .menu-label {
@@ -7486,12 +7580,44 @@ html.frameless .header.mini-header {
   border-radius: 50%;
   background: var(--accent);
 }
-.vc-tabs {
-  margin: 6px 6px 4px;
-  display: flex;
+/* each view toggle with its own options ▾ */
+.view-cluster .vc-split {
+  margin-right: 2px;
 }
-.vc-tabs button {
-  flex: 1;
+.view-cluster .vc-split .vc-more {
+  width: 16px !important;
+  padding: 0;
+  color: var(--text-3);
+}
+.view-cluster .vc-split .vc-more:hover,
+.view-cluster .vc-split .vc-more.on {
+  color: var(--text-0);
+}
+/* Move / Rotate / Scale: dimmed while the handles are off */
+.vc-modes {
+  display: inline-flex;
+  gap: 1px;
+  margin-left: 2px;
+  padding-left: 5px;
+  border-left: 1px solid var(--line);
+}
+.view-cluster .vc-modes .btn.icon {
+  width: 26px;
+}
+.vc-modes.off .btn.icon:not(:hover) {
+  color: var(--text-3);
+}
+.vo-pop .check-row {
+  padding: 5px 6px;
+}
+.vo-pop .vo-grid {
+  gap: 0 4px;
+}
+.vo-indent {
+  margin-left: 22px;
+}
+.vo-inline {
+  display: inline-flex;
 }
 
 /* ---- drag-or-type numbers (key values) ---- */
@@ -7706,17 +7832,17 @@ html.frameless .header.mini-header {
   background: var(--bg-4);
   color: var(--text-0);
 }
-.kind-filter label {
+.kind-filter .check-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.kind-filter label .sub {
+.kind-filter .check-row .sub {
   margin-left: auto;
   color: var(--text-3);
   font-size: 11px;
 }
-.kind-filter label.kind-none {
+.kind-filter .check-row.kind-none {
   opacity: 0.5;
 }
 .kind-filter .layout-menu-h {
@@ -10539,6 +10665,36 @@ a.btn {
 .scene-grid.blurred .scene-pic img {
   filter: blur(14px) saturate(0.85);
   transform: scale(1.15);
+}
+/* Library › Scenes: autosaves in their own group at the end */
+.scene-auto-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 16px 0 10px;
+  padding: 6px 2px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.scene-auto-head:hover,
+.scene-auto-head.open {
+  color: var(--text-0);
+}
+.scene-auto-head:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.scene-auto-count {
+  color: var(--text-3);
+  font-weight: 400;
 }
 
 /* status bar: something has Studio's camera (first person / follow), with Stop */
@@ -14172,4 +14328,84 @@ button.audio-file-row {
   .scene-loading-spin {
     animation-duration: 2.4s;
   }
+}
+
+/* Library › Scene check */
+.hc-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.hc-stat {
+  display: grid;
+  gap: 1px;
+  min-width: 88px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-1);
+}
+.hc-stat b {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-0);
+  font-variant-numeric: tabular-nums;
+}
+.hc-stat span {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.hc-stat.warn b {
+  color: var(--warn);
+}
+.hc-again {
+  margin-left: auto;
+}
+.hc-issue {
+  grid-template-columns: 230px 1fr;
+}
+.hc-issue.warn .ed-icon {
+  --kind: var(--warn);
+}
+.hc-name {
+  cursor: default;
+}
+.hc-name:hover {
+  border-color: var(--line-soft);
+}
+.hc-more {
+  align-self: flex-start;
+}
+.hc-passed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 2px;
+  border-top: 1px solid var(--line-soft);
+}
+.hc-passed-label {
+  margin-right: 4px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.hc-pass {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 7px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: var(--bg-2);
+  font-size: 11px;
+  color: var(--text-1);
+}
+.hc-pass::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
 }

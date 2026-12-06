@@ -56,6 +56,7 @@ namespace StudioEX.Bridge.Api
             _depth++;
             _endAt = -1f;
             if (Busy) return; // already announced
+            try { HealthApi.SceneReset(); } catch { } // what went missing belongs to the old scene
             _since = Time.realtimeSinceStartup;
             try { _name = System.IO.Path.GetFileNameWithoutExtension(path); } catch { _name = null; }
             Send();

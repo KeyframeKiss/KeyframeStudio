@@ -74,6 +74,11 @@ function loadState() {
 // Mini mode: the full window's layout while the window is a small always-on-top timeline strip (null otherwise).
 let miniFrom = null;
 
+// Interface size (Settings › Appearance): the page's zoom; the window buttons' strip follows the header's height.
+const clampZoom = (f) => (Number.isFinite(f) ? Math.max(0.75, Math.min(1.3, f)) : 1);
+let zoom = 1;
+const headerH = () => Math.round((miniFrom ? 38 : 47) * zoom);
+
 function saveState(win) {
   if (win.isDestroyed()) return;
   const prev = loadState();
@@ -82,11 +87,13 @@ function saveState(win) {
     ? { bounds: miniFrom.bounds, maximized: miniFrom.maximized, alwaysOnTop: miniFrom.onTop, miniBounds: win.getNormalBounds() }
     : { bounds: win.getNormalBounds(), maximized: win.isMaximized(), alwaysOnTop: win.isAlwaysOnTop(), miniBounds: prev.miniBounds };
   s.titleBar = prev.titleBar;
+  s.zoom = prev.zoom;
   try { fs.writeFileSync(stateFile, JSON.stringify(s)); } catch { /* ignore */ }
 }
 
 function createWindow() {
   const state = loadState();
+  zoom = clampZoom(state.zoom);
   // Saved position on a monitor that's no longer connected: fall back to the default placement.
   if (state.bounds) {
     const { screen } = require('electron');
@@ -109,7 +116,7 @@ function createWindow() {
     // snap layouts on the maximize button. Height and colours match .header in styles.css.
     titleBarStyle: 'hidden',
     // colours follow the app's theme (window:titleBarColors), remembered so the next start opens in them
-    titleBarOverlay: { color: state.titleBar?.color ?? '#17181d', symbolColor: state.titleBar?.symbol ?? '#b4b8c4', height: 47 },
+    titleBarOverlay: { color: state.titleBar?.color ?? '#17181d', symbolColor: state.titleBar?.symbol ?? '#b4b8c4', height: headerH() },
     alwaysOnTop: !!state.alwaysOnTop,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -117,6 +124,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       backgroundThrottling: false,
+      zoomFactor: zoom,
     },
   });
   if (state.maximized) win.maximize();
@@ -194,7 +202,7 @@ function createWindow() {
       const b = onScreen(saved) ? saved : { width: w, height: h, x: Math.max(a.x, Math.min(miniFrom.bounds.x, a.x + a.width - w)), y: a.y + a.height - h };
       win.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) });
       win.setAlwaysOnTop(true);
-      try { win.setTitleBarOverlay({ height: 38 }); } catch { /* older Electron */ }
+      try { win.setTitleBarOverlay({ height: headerH() }); } catch { /* older Electron */ }
     } else if (!on && miniFrom) {
       const st = loadState();
       st.miniBounds = win.getNormalBounds();
@@ -202,12 +210,33 @@ function createWindow() {
       const from = miniFrom;
       miniFrom = null;
       win.setMinimumSize(900, 500);
-      try { win.setTitleBarOverlay({ height: 47 }); } catch { /* older Electron */ }
+      try { win.setTitleBarOverlay({ height: headerH() }); } catch { /* older Electron */ }
       win.setBounds(from.bounds);
       if (from.maximized) win.maximize();
       win.setAlwaysOnTop(from.onTop);
     }
     return !!miniFrom;
+  });
+  // Electron's own Ctrl+= / Ctrl+- / Ctrl+0 would zoom past the chosen size (and leave the window buttons' strip
+  // the wrong height): put it back
+  win.webContents.on('before-input-event', (_e, input) => {
+    if (!input.control || input.type !== 'keyDown') return;
+    setTimeout(() => {
+      if (!win.isDestroyed() && Math.abs(win.webContents.getZoomFactor() - zoom) > 0.001) win.webContents.setZoomFactor(zoom);
+    }, 60);
+  });
+  win.webContents.on('zoom-changed', () => setTimeout(() => !win.isDestroyed() && win.webContents.setZoomFactor(zoom), 0));
+  ipcMain.handle('window:zoom', (_e, f) => {
+    const z = clampZoom(Number(f));
+    if (z !== zoom || win.webContents.getZoomFactor() !== z) {
+      zoom = z;
+      win.webContents.setZoomFactor(z);
+      try { win.setTitleBarOverlay({ height: headerH() }); } catch { /* older Electron */ }
+      const st = loadState();
+      st.zoom = z;
+      try { fs.writeFileSync(stateFile, JSON.stringify(st)); } catch { /* ignore */ }
+    }
+    return zoom;
   });
   ipcMain.handle('window:getBounds', () => win.getNormalBounds());
   ipcMain.handle('window:setBounds', (_e, b) => {

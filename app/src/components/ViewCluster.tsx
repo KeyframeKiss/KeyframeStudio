@@ -1,58 +1,30 @@
-import { useState } from 'react';
-import { Icon } from './Icon';
-import { Popover } from './Shell';
-import { PathsGhostsOptions, PathsGhostsToggles } from './ViewportControls';
-import { OverlayOptions, OverlayToggles } from './ViewportOverlays';
-
-type Tab = 'overlays' | 'paths';
-const TAB_KEY = 'kf.viewTab';
-const readTab = (): Tab => {
-  try {
-    return localStorage.getItem(TAB_KEY) === 'paths' ? 'paths' : 'overlays';
-  } catch {
-    return 'overlays';
-  }
-};
+import { SplitMenu } from './MenuBits';
+import { GhostsOptions, GhostsToggle, PathsOptions, PathsToggle } from './ViewportControls';
+import { HandleModes, HandlesOptions, HandlesToggle, OverlaysOptions, OverlaysToggle } from './ViewportOverlays';
 
 /**
- * What's drawn in Studio's view, in one compact group: motion paths, ghosts, overlays and handles as icon toggles,
- * with one options menu for all four.
+ * What's drawn in Studio's view, in one compact group: motion paths, ghosts, overlays and handles, each an icon
+ * toggle with its own options (▾), and the handles' Move / Rotate / Scale (also in the handles' menu, so a narrow bar
+ * can leave them out).
  */
-export function ViewCluster() {
-  const [tab, setTab] = useState<Tab>(readTab);
-  const pick = (t: Tab) => {
-    setTab(t);
-    try {
-      localStorage.setItem(TAB_KEY, t);
-    } catch {
-      /* private mode */
-    }
-  };
+export function ViewCluster({ label = true, modes = true }: { label?: boolean; modes?: boolean }) {
   return (
     <div className="view-cluster" role="group" aria-label="Shown in Studio's view">
-      <span className="vc-label">View</span>
-      <PathsGhostsToggles />
+      {label && <span className="vc-label">View</span>}
+      <SplitMenu toggle={<PathsToggle />} title="Motion path options" width={260}>
+        <PathsOptions />
+      </SplitMenu>
+      <SplitMenu toggle={<GhostsToggle />} title="Ghost options" width={260}>
+        <GhostsOptions />
+      </SplitMenu>
       <span className="vc-sep" />
-      <OverlayToggles />
-      <Popover
-        align="right"
-        width={310}
-        trigger={(open, toggle) => (
-          <button className={`btn icon vc-more ${open ? 'on' : ''}`} title="View options" onClick={toggle}>
-            <Icon name="chevronDown" size={11} />
-          </button>
-        )}
-      >
-        <div className="seg vc-tabs">
-          <button className={tab === 'overlays' ? 'on' : ''} onClick={() => pick('overlays')}>
-            Overlays &amp; handles
-          </button>
-          <button className={tab === 'paths' ? 'on' : ''} onClick={() => pick('paths')}>
-            Paths &amp; ghosts
-          </button>
-        </div>
-        {tab === 'overlays' ? <OverlayOptions /> : <PathsGhostsOptions />}
-      </Popover>
+      <SplitMenu toggle={<OverlaysToggle />} title="Overlay options" width={320}>
+        <OverlaysOptions />
+      </SplitMenu>
+      <SplitMenu toggle={<HandlesToggle />} title="Handle options" width={300}>
+        <HandlesOptions />
+      </SplitMenu>
+      {modes && <HandleModes />}
     </div>
   );
 }

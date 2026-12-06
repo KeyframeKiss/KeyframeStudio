@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('studioEx', {
   getAlwaysOnTop: () => ipcRenderer.invoke('window:getAlwaysOnTop'),
   // Windows' window buttons in the header's colours (hex), when the theme changes
   setTitleBarColors: (c) => ipcRenderer.invoke('window:titleBarColors', c),
+  // interface size: the page's zoom factor
+  setZoom: (f) => ipcRenderer.invoke('window:zoom', f),
   getBounds: () => ipcRenderer.invoke('window:getBounds'),
   setBounds: (b) => ipcRenderer.invoke('window:setBounds', b),
   log: {

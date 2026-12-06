@@ -22,6 +22,9 @@ interface SceneFile {
 const canThumb = !!window.studioEx?.isElectron;
 const thumbUrl = (p: string) => `sximg://thumb/?p=${encodeURIComponent(p)}`;
 const BLUR_KEY = 'kf.scenes.blur';
+const AUTO_KEY = 'kf.scenes.autosavesOpen';
+/** KK_Autosave writes studio/scene/_autosave every few minutes. */
+const isAutosave = (s: SceneFile) => /^_autosave[\\/]/i.test(s.rel);
 const folderOfPath = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
 
 export function SceneBrowser() {
@@ -47,6 +50,21 @@ export function SceneBrowser() {
     setBlurState(on);
     try {
       localStorage.setItem(BLUR_KEY, on ? '1' : '0');
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  const [autoOpen, setAutoOpenState] = useState(() => {
+    try {
+      return localStorage.getItem(AUTO_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setAutoOpen = (on: boolean) => {
+    setAutoOpenState(on);
+    try {
+      localStorage.setItem(AUTO_KEY, on ? '1' : '0');
     } catch {
       /* storage unavailable */
     }
@@ -92,6 +110,11 @@ export function SceneBrowser() {
         (sort === 'name' ? a.rel.localeCompare(b.rel) : sort === 'opened' ? (mb.lastUsed ?? 0) - (ma.lastUsed ?? 0) || b.modified - a.modified : b.modified - a.modified)
       );
     });
+  // Autosaves go in their own group at the end unless their folder is picked.
+  const groupAutos = folder === null;
+  const mainList = groupAutos ? list.filter((s) => !isAutosave(s)) : list;
+  const autoList = groupAutos ? list.filter(isAutosave) : [];
+  const autosShown = autoOpen || (!!q && !mainList.length);
   const selected = scenes.find((s) => s.path === sel);
 
   const ask = (title: string, action: string, run: () => void) => setConfirm({ title, action, run });
@@ -223,8 +246,19 @@ export function SceneBrowser() {
           </div>
         )}
         <div className="panel-body" style={{ padding: 12 }}>
+          {[mainList, autoList].map((group, gi) =>
+            !group.length ? null : (
+          <div key={gi}>
+          {gi === 1 && (
+            <button className={`scene-auto-head ${autosShown ? 'open' : ''}`} aria-expanded={autosShown} onClick={() => setAutoOpen(!autosShown)}>
+              <Icon name={autosShown ? 'chevronDown' : 'chevronRight'} size={12} />
+              Autosaves
+              <span className="scene-auto-count">{group.length}</span>
+            </button>
+          )}
+          {(gi === 0 || autosShown) && (
           <div className={`scene-grid ${blur ? 'blurred' : ''}`} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10 }}>
-            {list.map((s) => {
+            {group.map((s) => {
               const m = lib.get(s.rel);
               return (
               <div {...pressable}
@@ -285,7 +319,7 @@ export function SceneBrowser() {
                   {canThumb ? <img src={thumbUrl(s.path)} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="" /> : 'PNG'}
                 </div>
                 <div style={{ padding: '6px 8px' }}>
-                  <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text-0)' }}>{s.rel.replace(/\.png$/i, '')}</div>
+                  <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text-0)' }}>{(gi === 1 ? s.rel.replace(/^_autosave[\\/]/i, '') : s.rel).replace(/\.png$/i, '')}</div>
                   <div className="sub" style={{ color: 'var(--text-3)', fontSize: 10 }}>
                     {new Date(s.modified).toLocaleDateString()} · {(s.size / 1024 / 1024).toFixed(1)} MB
                     {m.tags?.length ? ` · ${m.tags.join(' · ')}` : ''}
@@ -295,6 +329,10 @@ export function SceneBrowser() {
               );
             })}
           </div>
+          )}
+          </div>
+            ),
+          )}
           {!list.length && (
             <div className="empty">
               {!scenes.length

@@ -55,6 +55,7 @@ import { PromptDialog, type PromptState } from './PromptDialog';
 import { GraphEditor } from './GraphEditor';
 import { TimeScrollbar, VScrollbar } from './Scrollbars';
 import { Popover } from './Shell';
+import { CheckRow } from './MenuBits';
 import { AddTrackPanel } from './AddTrackPanel';
 
 const HSCROLL_H = 14;
@@ -1610,17 +1611,14 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                 </button>
               ))}
             </div>
-            <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input
-                type="checkbox"
-                checked={follow}
-                onChange={() => {
-                  followPlayhead = !followPlayhead;
-                  setFollow(followPlayhead);
-                }}
-              />
-              Follow playhead while playing
-            </label>
+            <CheckRow
+              on={follow}
+              label="Follow playhead while playing"
+              onChange={() => {
+                followPlayhead = !followPlayhead;
+                setFollow(followPlayhead);
+              }}
+            />
           </>
         }
       />
@@ -2188,10 +2186,18 @@ function KindFilter() {
         {TRACK_KINDS.map((k) => {
           const n = counts.get(k) ?? 0;
           return (
-            <label key={k} className={n ? '' : 'kind-none'}>
-              <input type="checkbox" checked={on.has(k)} onChange={() => toggle(k)} /> {k}
-              <span className="sub">{n}</span>
-            </label>
+            <CheckRow
+              key={k}
+              className={n ? '' : 'kind-none'}
+              on={on.has(k)}
+              onChange={() => toggle(k)}
+              label={
+                <>
+                  {k}
+                  <span className="sub">{n}</span>
+                </>
+              }
+            />
           );
         })}
       </div>

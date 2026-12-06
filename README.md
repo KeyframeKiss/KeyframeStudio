@@ -102,11 +102,11 @@ paths and onion-skin ghosts, folders (an eye mutes a whole folder or object), se
   </tr>
   <tr>
     <td><img src="docs/images/app-output.png" alt="Shoot › Output: still pictures with sizes to pick several of, quality settings (smoothing, real lens blur, ray-traced shade, 16 bits per colour), file type and framing"></td>
-    <td><img src="docs/images/app-view-options.png" alt="The View options: the selected object's numbers, handles, overlays including the camera route, and what a click selects"></td>
+    <td><img src="docs/images/app-view-options.png" alt="The Overlays menu open over the bottom bar: overlays including the camera route, and what a click selects"></td>
   </tr>
   <tr>
     <td><b>Shoot</b> — shots and cameras, audio clips, video renders (straight to video, several sizes and framings from one render, audio mixed in), quality stills (many renders averaged, real lens blur, ray-traced shade, 16-bit).</td>
-    <td><b>View</b> — overlays, handles, motion paths, ghosts and the camera route, toggled from the bottom bar.</td>
+    <td><b>View</b> — overlays, handles, motion paths, ghosts and the camera route, toggled from the bottom bar, each with its own menu.</td>
   </tr>
 </table>
 
@@ -212,10 +212,10 @@ Missed a popup? Everything that popped up is kept in **Messages** in the status 
 | **Character** (`Ctrl+2`) | Poses · Posing · Animations · Face shape · Outfit · Body · Sculpt · Wet — the selected character's animation, FK/IK, hands, attachments, transform on the right |
 | **Look** (`Ctrl+3`) | Presets · Picture (colour, lens, atmosphere, toon — Studio's settings and Keyframe Studio's effects together) · Lighting (Studio's lights, lights on characters, every light, rig and projector in the scene, each with one editor) · Atmosphere (fog, wind, weather, beams, clouds, and fog banks, steam, smoke and bubbles placed in the scene) · Materials — the selected object on the right |
 | **Shoot** (`Ctrl+4`) | Shots & camera · Audio · Output (a video or pictures) — the selected object on the right |
-| **Library** (`Ctrl+5`) | Scenes · Characters · Objects (every item with pictures) · Maps (with pictures) · Backgrounds (pictures behind the scene and frames over it) · Templates |
-| **Settings** (`Ctrl+,`) | Help & guide (`F1`) · Appearance (dark or light, accent colour) · Mod settings · Studio window · Translations · Shortcuts · About & diagnostics (updates, bug reports) |
+| **Library** (`Ctrl+5`) | Scenes · Scene check · Characters · Objects (every item with pictures) · Maps (with pictures) · Backgrounds (pictures behind the scene and frames over it) · Templates |
+| **Settings** (`Ctrl+,`) | Help & guide (`F1`) · Appearance (dark or light, accent colour, size) · Mod settings · Studio window · Translations · Shortcuts · About & diagnostics (updates, bug reports) |
 
-The ⚙ menu also has keep-on-top, compact mode, **mini mode** (`Ctrl+Shift+M` — just the timeline in a small
+The ⚙ menu also has the theme, accent colour and size (compact, comfortable or large), keep-on-top, **mini mode** (`Ctrl+Shift+M` — just the timeline in a small
 window kept on top of Studio) and saved layouts. The scene menu (the scene's name, top left) saves: **Ctrl+S** saves
 over the open scene and keeps the version it replaces in `UserData/StudioEX/scene-backups` (the last 10 of each
 scene); **Ctrl+Shift+S** makes a new file, like Studio's Save. While a scene has unsaved changes it's backed up every
@@ -259,13 +259,13 @@ scene); **Ctrl+Shift+S** makes a new file, like Studio's Save. While a scene has
 | **Video** (Shoot › Output) | Through VideoExport: plays the timeline **through the shots** when Play the edit is on (their cameras, cuts and transitions; shots with camera keys play their keys), audio mixed in, other shapes framed (not squished), several **versions** (sizes and framings) from one render, render queue per shot. **Straight to video** sends frames into the encoder as they render (no image files, no encoding wait); a quick warm-up for physics; **Draft** for fast checks; MP4 encoding balanced, smallest, or on the GPU |
 | **Pictures** (Shoot › Output) | Supersampled pictures, PNG/JPG, transparent background, one per saved view or shot, several versions in one press. **Quality**: 16-256 renders averaged in one frame (smooth edges and effects), **real lens blur** at an f-stop (focus on the eyes, the view centre or a distance; a second sharp distance — focus stacking; a tilted focus plane), **ray-traced shade** from the scene's real shapes, **16-bit PNG**, sizes up to what the graphics card holds |
 | **Templates** (Library) | A scene's staging without its characters — timeline, shots and cameras, look, lighting rigs, render settings, audio — applied to another scene |
-| **Library** | Scene browser (`Ctrl+O`), character cards (add / swap), **Objects** (every item and mod with rendered pictures, big preview from any side, add with one click), **Maps** (every map and mod map with pictures taken in the game, load one, its sun and extras), **Backgrounds** (pictures behind the scene and frames over it, add your own), templates. Quick actions (record and replay steps) from `Ctrl+K` |
+| **Library** | Scene browser (`Ctrl+O`), **Scene check** (missing mods and what slows the scene, each with its fix), character cards (add / swap), **Objects** (every item and mod with rendered pictures, big preview from any side, add with one click), **Maps** (every map and mod map with pictures taken in the game, load one, its sun and extras), **Backgrounds** (pictures behind the scene and frames over it, add your own), templates. Quick actions (record and replay steps) from `Ctrl+K` |
 | **Scene list** | The scene's objects as a tree with search, a type filter and Studio's selection followed. Click, Ctrl / Shift-click or **drag across rows** to select; the right-click menu works on the whole selection (hide, rename numbered, **duplicate** (`Ctrl+D`, projectors, fog banks and item sculpting included), **put in a new folder** (`Ctrl+G`), delete, change animation, copy names). **+** adds one of Studio's spot, point or sun lights placed from the view, a camera where the view is, a folder or one of Studio's routes. **Drag a row by its grip** to reorder it or drop it into a folder or item; Alt+↑ / ↓ move the selection. The order is saved with the scene; undoable |
 | **Paths** (Animate) | Smooth paths (a curve through a few points) on a map from above, with the characters and the camera: drag points, add, remove, loop. What you put on a path follows it **on the timeline** — a start time, how long, an easing, facing the way it goes with gradual turns — as ordinary keys, so scrubbing and renders match. A character can **walk** a path: their Motion builder walk, feet planted, carried along the curve. Studio's own routes are there too, with Make a path from it. One undo step each |
 | **Undo everywhere** | One history for timeline, viewport handles, character panel, ABMX, sculpting, transform, light, item, look and scene-list edits; a slider or handle drag is one undo step |
 | **Saving & recovery** | Ctrl+S over the open scene with the replaced version kept (last 10 per scene) or as a new file. While a scene has unsaved changes it's backed up every 10 minutes (Mod settings › Recovery); after Studio closes unexpectedly the app offers the backup, which opens in place of the scene it came from |
 | **Help & guide** (Settings, `F1`) | A topic for every page by workspace, searchable, each with a button to the page it's about |
-| **Appearance** (Settings) | Dark or light theme (or follow Windows) and an accent colour: orange, pink, blue, green or violet |
+| **Appearance** (Settings) | Dark or light theme (or follow Windows), an accent colour (orange, pink, blue, green or violet) and the size: compact, comfortable or large |
 | **Studio window** (Settings) | Hide Studio's menus and other plugins' panels so it's just the picture (HideAllUI when installed); Studio's camera move and turn speeds |
 | **Mod settings** (Settings) | Every BepInEx plugin setting (100+ plugins) searchable in one window, plugins grouped by area with the ones changed from default first, typed editors, changed-only filter, reset to default |
 | **Translations** (Settings) | Every Japanese string Keyframe Studio has shown, tagged Yours / Machine / Game, opening on the ones that need a look, grouped by where they were seen. **Auto-translate** new names with Google, DeepL or a local AI; results are pushed into AutoTranslator so the in-game UI improves too |
