@@ -7429,6 +7429,10 @@ html.frameless .header.mini-header {
   font-size: 11.5px;
   color: var(--text-2);
 }
+.vo-drop {
+  justify-self: start;
+  margin-top: 4px;
+}
 .vo-snaps > span {
   flex: 1;
 }
@@ -14408,4 +14412,163 @@ button.audio-file-row {
   height: 6px;
   border-radius: 50%;
   background: var(--ok);
+}
+.hc-mods {
+  display: grid;
+  gap: 8px;
+  padding: 14px 2px 24px;
+  border-top: 1px solid var(--line-soft);
+}
+.hc-mods-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hc-mods-head h3 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-0);
+}
+.hc-mods-head .spacer {
+  flex: 1;
+}
+.hc-mods-count {
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.hc-miss {
+  color: var(--warn);
+}
+.hc-mods-search {
+  width: 190px;
+  height: 28px;
+}
+.hc-mod-list {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-1);
+  overflow: hidden;
+}
+.hc-mod + .hc-mod {
+  border-top: 1px solid var(--line-soft);
+}
+.hc-mod-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+}
+.hc-mod-main {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--text-1);
+  font: inherit;
+  cursor: pointer;
+}
+.hc-mod-main:disabled {
+  cursor: default;
+}
+.hc-mod-row:hover,
+.hc-mod.open .hc-mod-row {
+  background: var(--bg-2);
+}
+.hc-mod-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.hc-mod-main b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-0);
+}
+.hc-mod-ver,
+.hc-mod-by,
+.hc-mod-uses {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.hc-mod-by {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hc-mod-uses {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hc-mod-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+.hc-mod.missing .hc-mod-main b {
+  color: var(--warn);
+}
+.hc-mod-uses-list {
+  display: grid;
+  gap: 2px;
+  padding: 2px 10px 8px 24px;
+  background: var(--bg-2);
+}
+.hc-mod-use {
+  appearance: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--text-1);
+  cursor: pointer;
+}
+.hc-mod-use:disabled {
+  cursor: default;
+}
+.hc-mod-use:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+.hc-mod-use b {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-0);
+}
+.hc-mod-use span {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.hc-mod-link {
+  flex: none;
+  width: 26px;
+}
+.hc-mods .hc-more {
+  justify-self: start;
 }

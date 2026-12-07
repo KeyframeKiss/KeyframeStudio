@@ -1,6 +1,7 @@
 import { ask } from '../components/Dialogs';
-import { call, saveSceneFile, toast } from '../state/store';
-import type { PkgInspect, PkgWritten } from './translate';
+import { call, saveSceneFile, toast, useStore } from '../state/store';
+import { fetchMods, modsAsText, packMods } from './mods';
+import type { PkgInspect, PkgWritten, SceneMod } from './translate';
 
 // Moving work to another PC, or sharing it: a scene package (the scene + the audio, poses and motion clips it uses)
 // and a backup of the library (looks, rigs, clips, faces, outfits, templates, translations). The zips are made and
@@ -33,8 +34,11 @@ export async function exportScenePackage() {
   if (!info.scene) return toast('The scene has no saved file to pack', 'error');
   if (info.missing.length)
     toast(`${info.missing.length} file${info.missing.length === 1 ? '' : 's'} the scene uses ${info.missing.length === 1 ? 'is' : 'are'} missing: ${info.missing.map((m) => fileName(m.path)).join(', ')}`, 'error');
+  // the mods it uses go in as "Mods needed.txt" (a bridge without the list: the package goes without it)
+  let mods: SceneMod[] | undefined;
+  if (useStore.getState().hello?.commands.includes('mods.used')) mods = await fetchMods().then(packMods, () => undefined);
   try {
-    const r = await pkg.exportScene({ scene: info.scene, files: info.files.map((f) => f.path) });
+    const r = await pkg.exportScene({ scene: info.scene, files: info.files.map((f) => f.path), mods });
     if (r) saved(r, 'Scene package');
   } catch (e) {
     toast((e as Error).message, 'error');
@@ -50,6 +54,25 @@ export async function exportLibrary() {
     if (r) saved(r, 'Library backup');
   } catch (e) {
     toast((e as Error).message, 'error');
+  }
+}
+
+/** A package's scene needs mods that aren't installed here: say which, and offer the list. */
+async function missingFromPackage(mods: SceneMod[]) {
+  if (!useStore.getState().hello?.commands.includes('mods.have')) return;
+  const guids = mods.map((m) => m.guid).filter(Boolean);
+  const have = await call<Record<string, string | null>>('mods.have', { guids });
+  if (!have) return;
+  const missing = mods.filter((m) => m.guid && have[m.guid] == null);
+  if (!missing.length) return;
+  const names = missing.slice(0, 6).map((m) => m.name || m.guid).join(', ') + (missing.length > 6 ? `, and ${missing.length - 6} more` : '');
+  if (await ask(`The scene needs ${missing.length} mod${missing.length === 1 ? '' : 's'} you don't have: ${names}.`, { title: 'Missing mods', ok: 'Copy list', cancel: 'Close' })) {
+    try {
+      await navigator.clipboard.writeText(modsAsText(missing));
+      toast('Copied', 'done');
+    } catch {
+      toast("Couldn't copy", 'error');
+    }
   }
 }
 
@@ -74,6 +97,7 @@ export async function importPackage(): Promise<string | null> {
     const r = await pkg.apply(p.token, replace);
     const skipped = p.rejected.length ? ` ${p.rejected.length} unexpected file${p.rejected.length === 1 ? ' was' : 's were'} left out.` : '';
     toast(`${p.kind === 'library' ? 'Library restored' : 'Package imported'}: ${r.copied} file${r.copied === 1 ? '' : 's'} added${p.same ? `, ${p.same} already here` : ''}${r.kept ? `, ${r.kept} of yours kept` : ''}.${skipped}`, 'done');
+    if (p.mods?.length) await missingFromPackage(p.mods);
     return r.scenePath;
   } catch (e) {
     toast((e as Error).message, 'error');

@@ -317,6 +317,20 @@ namespace StudioEX.Bridge.Api
             return ids;
         }
 
+        /// <summary>Takes an object and everything inside it out of Studio's selection; the rest stays selected.</summary>
+        internal static void DeselectUnder(TreeNodeObject node)
+        {
+            var ctrl = Studio.treeNodeCtrl;
+            foreach (var n in ctrl.selectNodes.ToList())
+            {
+                var up = n;
+                while (up != null && up != node) up = up.parent;
+                if (n == null || up == null) continue;
+                try { DeselectNode.Invoke(ctrl, new object[] { n }); }
+                catch (Exception e) { StudioBridgePlugin.Logger.LogDebug("Deselecting: " + (e.InnerException ?? e).Message); }
+            }
+        }
+
         private static object Select(Dictionary<string, object> a)
         {
             var ctrl = Studio.treeNodeCtrl;

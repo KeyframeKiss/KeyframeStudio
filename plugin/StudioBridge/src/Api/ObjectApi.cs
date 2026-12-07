@@ -169,6 +169,9 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>Captures transform + type-specific state as a restore patch.</summary>
+        /// <summary>An undo step for these objects' transform keys ("pos", "pos,rot"…), as object.set makes.</summary>
+        internal static IUndoEntry CaptureUndo(IEnumerable<ObjectCtrlInfo> ocis, string keys) => ObjectUndo.Capture(ocis, keys);
+
         private sealed class ObjectUndo : IUndoEntry
         {
             private readonly Dictionary<ObjectCtrlInfo, Dictionary<string, object>> _states;
@@ -258,6 +261,8 @@ namespace StudioEX.Bridge.Api
                     for (var up = node.parent; up != null && !inside; up = up.parent) inside = picked.Contains(up);
                     if (inside) continue; // goes with its parent
                     deleted++;
+                    // out of Studio's selection first: a deleted object left in it swallows the next selection
+                    SceneApi.DeselectUnder(node);
                     if (o is OCIFolder f && LightsApi.RemoveProjectorUndoable(f)) { undoable++; continue; }
                     studio.treeNodeCtrl.DeleteNode(node);
                 }

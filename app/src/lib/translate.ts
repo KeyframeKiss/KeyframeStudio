@@ -83,10 +83,12 @@ declare global {
       bridgeToken?(): Promise<string>;
       openImage?(): Promise<string | null>;
       openFolder?(path: string): Promise<string>;
+      /** a web page in the browser (http/https only) */
+      openUrl?(url: string): Promise<boolean>;
       /** Show a scene file in Explorer, selected. */
       showItem?(path: string): Promise<string>;
       pkg?: {
-        exportScene(info: { scene: string; files: string[] }): Promise<PkgWritten | null>;
+        exportScene(info: { scene: string; files: string[]; mods?: SceneMod[] }): Promise<PkgWritten | null>;
         exportLibrary(): Promise<PkgWritten | null>;
         open(): Promise<PkgInspect | null>;
         apply(token: string, replace: boolean): Promise<{ copied: number; kept: number; scenePath: string | null }>;
@@ -273,4 +275,17 @@ export interface PkgInspect {
   differ: string[];
   rejected: string[];
   made: string | null;
+  /** a scene package's list of the mods the scene uses */
+  mods?: SceneMod[];
+}
+/** A mod a scene uses (Sideloader's manifest), as packed into a scene package. */
+export interface SceneMod {
+  guid: string;
+  name: string;
+  version?: string;
+  author?: string;
+  website?: string;
+  file?: string;
+  /** already missing where the package was made */
+  missing?: boolean;
 }

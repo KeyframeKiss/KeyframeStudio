@@ -27,6 +27,7 @@ namespace StudioEX.Bridge
             Try(() => ViewportTools.Instance?.ClearAll());
             Try(RecoveryApi.SceneReset);
             Try(ShapeApi.Clear);
+            Try(Snapping.SceneReset);
             if (!SceneBusy.Busy) Try(HealthApi.SceneReset); // a load clears it when it starts (SceneBusy)
             Try(() => StudioBridgePlugin.Instance?.Broadcast("scene.reset", null));
         }

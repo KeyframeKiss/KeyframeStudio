@@ -1,6 +1,7 @@
 import { bridge } from '../bridge/client';
 import { echoToastsToStudio, keyAllOfSelectedObjects, keyChanged, keySelected, liveTime, setAutoKey, togglePlay, useStore } from '../state/store';
 import { toggleGuides } from '../components/CameraToolsCards';
+import { dropSelected } from './snapping';
 
 /**
  * Keyframe Studio's keys pressed while CharaStudio is the active window (the bridge notices them; set in Mod
@@ -30,6 +31,7 @@ export function installStudioHotkeys() {
       togglePlay();
       flash(useStore.getState().tl?.playing ? 'Playing' : 'Paused');
     } else if (action === 'guides') await toggleGuides();
+    else if (action === 'drop') flash(await dropSelected());
   });
   return () => off?.();
 }

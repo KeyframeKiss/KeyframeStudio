@@ -46,13 +46,19 @@ namespace StudioEX.Bridge.Api
         private static readonly MissingListener Listener = new MissingListener();
         /// <summary>Above 0 while cards are read for a list (not loaded into the scene): their warnings aren't the scene's.</summary>
         internal static int Quiet;
-        // key ("guid:…" or "name:…") → what the list shows
-        private static readonly Dictionary<string, string> Missing = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        private static readonly Dictionary<string, string> Outdated = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // key ("guid:…" or "name:…") → the mod as Sideloader named it
+        private sealed class Heard
+        {
+            public string Guid, Name, Website;
+            public string Label => Name == null || string.Equals(Name, Guid, StringComparison.OrdinalIgnoreCase) ? Guid ?? Name : Guid == null ? Name : Name + " (" + Guid + ")";
+        }
+        private static readonly Dictionary<string, Heard> Missing = new Dictionary<string, Heard>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Heard> Outdated = new Dictionary<string, Heard>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> UnknownIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         // Sideloader logs each missing mod twice, a line with its name and one with its GUID: the second of the pair
-        // joins the first ("Name (guid)") instead of being listed again.
-        private static string _lastName, _lastGuid;
+        // joins the first instead of being listed again.
+        private static Heard _lastName;
+        private static string _lastGuid;
         private static bool _lastOutdated;
 
         /// <summary>A new scene, or one starting to load: what went missing before belongs to the old one.</summary>
@@ -63,8 +69,19 @@ namespace StudioEX.Bridge.Api
                 Missing.Clear();
                 Outdated.Clear();
                 UnknownIds.Clear();
-                _lastName = _lastGuid = null;
+                _lastName = null;
+                _lastGuid = null;
             }
+        }
+
+        /// <summary>The missing (or outdated) mods heard since the scene loaded: {guid, name, website}.</summary>
+        internal static List<object> MissingMods(bool outdated)
+        {
+            lock (Missing)
+                return (outdated ? Outdated : Missing).Values
+                    .OrderBy(h => h.Name ?? h.Guid, StringComparer.OrdinalIgnoreCase)
+                    .Select(h => (object)new Dictionary<string, object> { { "guid", h.Guid }, { "name", h.Name }, { "website", h.Website } })
+                    .ToList();
         }
 
         private static string Clean(string s)
@@ -73,27 +90,31 @@ namespace StudioEX.Bridge.Api
             return s.Length > 200 ? s.Substring(0, 200) + "…" : s;
         }
 
-        private static string Label(string name, string guid) =>
-            name == null || string.Equals(name, guid, StringComparison.OrdinalIgnoreCase) ? guid : name + " (" + guid + ")";
-
         /// <summary>"Missing zipmod! Some items are missing! - Name : website"</summary>
         private static void HeardName(bool outdated, string text)
         {
-            string name = Clean(text);
+            string name = Clean(text), website = null;
             int sep = name.IndexOf(" : ", StringComparison.Ordinal);
-            if (sep > 0) name = name.Substring(0, sep).Trim();
+            if (sep > 0)
+            {
+                website = name.Substring(sep + 3).Trim();
+                name = name.Substring(0, sep).Trim();
+            }
             if (name.Length == 0) return;
+            if (string.IsNullOrEmpty(website)) website = null;
             lock (Missing)
             {
                 var d = outdated ? Outdated : Missing;
-                if (_lastGuid != null && _lastOutdated == outdated)
+                if (_lastGuid != null && _lastOutdated == outdated && d.TryGetValue("guid:" + _lastGuid, out var g))
                 {
-                    d["guid:" + _lastGuid] = Label(name, _lastGuid);
+                    g.Name = name;
+                    g.Website = g.Website ?? website;
                     _lastGuid = null;
                     return;
                 }
-                d["name:" + name] = name;
-                _lastName = name;
+                var h = new Heard { Name = name, Website = website };
+                d["name:" + name] = h;
+                _lastName = h;
                 _lastOutdated = outdated;
             }
         }
@@ -109,19 +130,18 @@ namespace StudioEX.Bridge.Api
             lock (Missing)
             {
                 var d = outdated ? Outdated : Missing;
-                string name = null;
                 if (_lastName != null && _lastOutdated == outdated)
                 {
-                    d.Remove("name:" + _lastName);
-                    name = _lastName;
+                    d.Remove("name:" + _lastName.Name);
+                    _lastName.Guid = guid;
+                    d["guid:" + guid] = _lastName;
                     _lastName = null;
+                    return;
                 }
-                else if (!d.ContainsKey("guid:" + guid)) // a mod already listed (warned about again) starts no pair
-                {
-                    _lastGuid = guid;
-                    _lastOutdated = outdated;
-                }
-                if (name != null || !d.ContainsKey("guid:" + guid)) d["guid:" + guid] = Label(name, guid);
+                if (d.ContainsKey("guid:" + guid)) return; // a mod already listed (warned about again) starts no pair
+                d["guid:" + guid] = new Heard { Guid = guid };
+                _lastGuid = guid;
+                _lastOutdated = outdated;
             }
         }
 
@@ -314,10 +334,10 @@ namespace StudioEX.Bridge.Api
             List<object> missing, outdated, unknown;
             lock (Missing)
             {
-                List<object> Labels(Dictionary<string, string> d) => d.Values.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase).Cast<object>().ToList();
-                missing = Labels(Missing);
-                outdated = Labels(Outdated);
-                unknown = Labels(UnknownIds);
+                List<object> Labels(IEnumerable<string> l) => l.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase).Cast<object>().ToList();
+                missing = Labels(Missing.Values.Select(h => h.Label));
+                outdated = Labels(Outdated.Values.Select(h => h.Label));
+                unknown = Labels(UnknownIds.Values);
             }
             checks.Add(Check("missingMods", "warn", names: missing));
             checks.Add(Check("outdatedMods", "warn", names: outdated));

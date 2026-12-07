@@ -113,3 +113,38 @@ test('a zip that isn’t a package is refused', { skip }, () => {
   execFileSync(TAR, ['-a', '-c', '-f', plain, '-C', stage, 'readme.txt']);
   assert.throws(() => pkg.inspect(plain), /isn’t a Keyframe Studio package/);
 });
+
+test('a scene package carries the mods it needs: a readable list, back in the import, nothing unpacked', { skip }, () => {
+  const C = (currentGame = path.join(base, 'gameC'));
+  const scene = put(C, 'UserData/studio/scene/modded.png', 'SCENE-C');
+  const mods = [
+    { guid: 'com.example.hair', name: 'Cool Hair', version: '1.2', author: 'Someone', website: 'https://example.com/hair', file: '[Someone] Cool Hair.zipmod' },
+    { guid: 'com.example.gone', name: 'Gone Props', website: 'https://example.com/props', missing: true },
+    { guid: 'x'.repeat(500), name: 'bad\u0000name' },
+    'not a mod',
+  ];
+  const zip = path.join(base, 'modded.zip');
+  pkg.writePackage(zip, [scene], { kind: 'scene', version: 1, scene: 'UserData/studio/scene/modded.png', mods: pkg.cleanMods(mods) });
+  assert.ok(list(zip).includes('Mods needed.txt'));
+  const stage = fs.mkdtempSync(path.join(base, 'txt-'));
+  execFileSync(TAR, ['-x', '-f', zip, '-C', stage, 'Mods needed.txt']);
+  const txt = fs.readFileSync(path.join(stage, 'Mods needed.txt'), 'utf8');
+  assert.match(txt, /Cool Hair v1\.2 by Someone/);
+  assert.match(txt, /GUID: com\.example\.hair/);
+  assert.match(txt, /Already missing[\s\S]*Gone Props/);
+  currentGame = path.join(base, 'gameD');
+  const p = pkg.inspect(zip);
+  assert.deepEqual(p.rejected, [], 'the list isn’t an unexpected file');
+  assert.equal(p.mods.length, 3);
+  assert.equal(p.mods[0].guid, 'com.example.hair');
+  assert.ok(p.mods[2].guid.length <= 200 && !p.mods[2].name.includes('\u0000'));
+  pkg.apply(p.token, false);
+  assert.ok(!fs.existsSync(path.join(currentGame, 'Mods needed.txt')), 'the list isn’t unpacked into the game folder');
+});
+
+test('a mod list never carries a full path', { skip }, () => {
+  const file = (f) => pkg.cleanMods([{ guid: 'g', name: 'n', file: f }])[0].file;
+  assert.equal(file('C:\\Users\\Someone\\mods\\a.zipmod'), 'a.zipmod');
+  assert.equal(file('\\\\server\\share\\a.zipmod'), 'a.zipmod');
+  assert.equal(file('Pack\\a.zipmod'), 'Pack\\a.zipmod');
+});

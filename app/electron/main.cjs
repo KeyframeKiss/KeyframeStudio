@@ -262,6 +262,16 @@ function createWindow() {
     }
     return 'not a scene file';
   });
+  // a mod's website (from its manifest, or someone's shared scene): web pages only, opened in the browser
+  ipcMain.handle('shell:openUrl', (_e, u) => {
+    try {
+      const url = new URL(String(u));
+      if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password && String(u).length <= 500) return shell.openExternal(url.href).then(() => true);
+    } catch {
+      /* not a URL */
+    }
+    return false;
+  });
   ipcMain.handle('shell:openFolder', (_e, p) => {
     try {
       if (typeof p === 'string' && /^[a-z]:[\\/]/i.test(p) && fs.statSync(p).isDirectory()) return shell.openPath(p);

@@ -33,6 +33,8 @@ namespace StudioEX.Bridge.Api
         private bool _world; // object handles along the world's axes (else the object's own)
         private bool _reachFk = true; // dragging a hand / foot (or elbow / knee) of a limb not on IK poses its joints
         private float _snapMove = 0.05f, _snapRot = 15f, _snapScale = 0.1f;
+        // snapping while moving: onto the surface under the pointer (Alt flips it), turned to match it, lined up with boxes
+        private bool _surface, _align, _edges;
         private bool Any => _gizmo || _show && (_skeleton || _ik || _acc || _highlight || _lights || _cameras || _focus || _camRoute) || _camRoute && ShotApi.FreeViewWanted;
 
         // ---------------- what the handles act on ----------------
@@ -99,7 +101,7 @@ namespace StudioEX.Bridge.Api
             return new Dictionary<string, object>
             {
                 { "overlays", new Dictionary<string, object> { { "on", _show }, { "skeleton", _skeleton }, { "ik", _ik }, { "accessories", _acc }, { "highlight", _highlight }, { "lights", _lights }, { "cameras", _cameras }, { "focus", _focus }, { "cameraRoute", _camRoute }, { "allCharacters", _allChars }, { "labels", _labels } } },
-                { "gizmo", new Dictionary<string, object> { { "on", _gizmo }, { "world", _world }, { "snapMove", (double)_snapMove }, { "snapRot", (double)_snapRot }, { "snapScale", (double)_snapScale }, { "mode", StudioMode() }, { "reachFk", _reachFk } } },
+                { "gizmo", new Dictionary<string, object> { { "on", _gizmo }, { "world", _world }, { "snapMove", (double)_snapMove }, { "snapRot", (double)_snapRot }, { "snapScale", (double)_snapScale }, { "mode", StudioMode() }, { "reachFk", _reachFk }, { "surface", _surface }, { "align", _align }, { "edges", _edges } } },
                 { "pick", new Dictionary<string, object> { { "characters", _pickChars }, { "accessories", _pickAcc }, { "items", _pickItems }, { "lights", _pickLights }, { "cameras", _pickCameras } } },
                 { "target", TargetInfo() },
                 { "dragging", _drag != H.None },
@@ -127,6 +129,9 @@ namespace StudioEX.Bridge.Api
                 if (g.Has("on")) _gizmo = g.GetBool("on");
                 if (g.Has("world")) _world = g.GetBool("world");
                 if (g.Has("reachFk")) _reachFk = g.GetBool("reachFk", true);
+                if (g.Has("surface")) _surface = g.GetBool("surface");
+                if (g.Has("align")) _align = g.GetBool("align");
+                if (g.Has("edges")) _edges = g.GetBool("edges");
                 if (g.Has("snapMove")) _snapMove = Mathf.Clamp(g.GetFloat("snapMove"), 0.001f, 10f);
                 if (g.Has("snapRot")) _snapRot = Mathf.Clamp(g.GetFloat("snapRot"), 1f, 90f);
                 if (g.Has("snapScale")) _snapScale = Mathf.Clamp(g.GetFloat("snapScale"), 0.01f, 1f);
@@ -834,6 +839,7 @@ namespace StudioEX.Bridge.Api
         private bool Released => _simMouse.HasValue ? _simUp : Input.GetMouseButtonUp(0);
         private static bool Ctrl => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
         private static bool Shift => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        private static bool Alt => Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
 
         private void Update()
         {
@@ -1546,10 +1552,18 @@ namespace StudioEX.Bridge.Api
             float fine = Shift ? 0.25f : 1f;
             if (_drag == H.Free)
             {
+                _snapHit = null;
+                _snapUsed.Clear();
+                if (!_snapGo && (m - _m0).magnitude < 3f && (SurfaceWanted || EdgesWanted)) return; // a press (a click switches the mode) moves nothing
+                _snapGo = true;
+                if (SurfaceWanted && !Ctrl && SurfaceMove(cam, m, t)) return;
+                if (_surfTurned) { t.TurnWorld(_startWorldRot); _surfTurned = false; }
                 if (!Physicsless(cam, m, c, out var p)) return;
                 var delta = (p + _grabOffset - c) * fine;
                 if (Ctrl) delta = new Vector3(Snap(delta.x, _snapMove), Snap(delta.y, _snapMove), Snap(delta.z, _snapMove));
-                t.MoveWorld(c + delta);
+                var to = c + delta;
+                if (EdgesWanted && !Ctrl) to = Snapping.EdgeSnap(ShapeBox(t), to, SnapBoxes(t), new[] { true, true, true }, WorldPerPixel(cam, to, 10f), _snapUsed);
+                t.MoveWorld(to);
             }
             else if (_drag >= H.AxisX && _drag <= H.AxisZ)
             {
@@ -1561,7 +1575,11 @@ namespace StudioEX.Bridge.Api
                 float cap = WorldPerPixel(cam, c, Screen.height * 3f);
                 units = Mathf.Clamp(units, -cap, cap);
                 if (Ctrl) units = Snap(units, _snapMove);
-                t.MoveWorld(c + _dragAxis * units);
+                var to = c + _dragAxis * units;
+                _snapUsed.Clear();
+                int wk = Mathf.Abs(_dragAxis.x) > 0.999f ? 0 : Mathf.Abs(_dragAxis.y) > 0.999f ? 1 : Mathf.Abs(_dragAxis.z) > 0.999f ? 2 : -1;
+                if (EdgesWanted && !Ctrl && wk >= 0) to = Snapping.EdgeSnap(ShapeBox(t), to, SnapBoxes(t), new[] { wk == 0, wk == 1, wk == 2 }, WorldPerPixel(cam, to, 10f), _snapUsed);
+                t.MoveWorld(to);
             }
             else if (_drag >= H.RingX && _drag <= H.RingView)
             {
@@ -1619,7 +1637,114 @@ namespace StudioEX.Bridge.Api
             _undo = null;
             _dragTgt = null;
             _down = false;
+            SnapDone();
             Broadcast();
+        }
+
+        // ---------------- snapping while moving ----------------
+        // Dragging the middle with surface snapping on (Alt flips it): the object rests on what's under the pointer,
+        // its middle over that spot (turned to match the surface when asked); an IK target goes right onto it. With
+        // edge snapping on, the object's box lines up with nearby boxes (side by side, flush, centred) within 10 px.
+
+        private Snapping.Shape _shape;
+        private Bounds? _shapeBox;
+        private List<Snapping.Box> _boxes;
+        private readonly List<Snapping.Box> _snapUsed = new List<Snapping.Box>();
+        private Snapping.Hit? _snapHit;
+        private bool _surfTurned, _snapGo;
+
+        private bool SurfaceWanted => _surface != Alt && (_kind == Kind.Object || _kind == Kind.IK);
+        private bool EdgesWanted => _edges && _kind == Kind.Object;
+
+        private Snapping.Shape ShapeOf(Tgt t) => _shape ?? (_shape = Snapping.ShapeOf(t.T));
+
+        /// <summary>The object's box around its pivot, turned as it was when the drag began.</summary>
+        private Bounds ShapeBox(Tgt t)
+        {
+            if (!_shapeBox.HasValue) _shapeBox = ShapeOf(t).WorldBox(_startWorldRot);
+            return _shapeBox.Value;
+        }
+
+        /// <summary>What a drag never snaps to: the object itself (and what's on it); an IK target's own character.</summary>
+        private Func<Renderer, bool> SnapSkip(Tgt t)
+        {
+            var own = t.T;
+            if (_kind == Kind.IK && SceneApi.FindOci(_ociId) is OCIChar c && c.charInfo != null) own = c.charInfo.transform;
+            return r => r.transform.IsChildOf(own);
+        }
+
+        private List<Snapping.Box> SnapBoxes(Tgt t) => _boxes ?? (_boxes = Snapping.Boxes(SnapSkip(t)));
+
+        /// <summary>Onto the surface under the pointer. False: nothing there (moved as usual); true while surfaces are still being built.</summary>
+        private bool SurfaceMove(Camera cam, Vector2 m, Tgt t)
+        {
+            var ray = cam.ScreenPointToRay(m);
+            if (!Snapping.Cast(ray, SnapSkip(t), 15.0, out var hit, out bool pending)) return pending;
+            if (_kind != Kind.Object)
+            {
+                t.MoveWorld(hit.Point);
+                _snapHit = hit;
+                return true;
+            }
+            var n = hit.Normal;
+            // (a light or a camera keeps its aim)
+            bool align = _align && t.CanRotate && SceneApi.FindOci(_ociId) is ObjectCtrlInfo o && (o is OCIItem || o is OCIChar || o is OCIFolder);
+            var rot = align ? Quaternion.FromToRotation(_startWorldRot * Vector3.up, n) * _startWorldRot : _startWorldRot;
+            var to = Snapping.RestOn(ShapeOf(t), rot, hit.Point, n);
+            // lined up across the surface too: sideways on a floor, along a wall
+            if (EdgesWanted && !align)
+            {
+                int k = Mathf.Abs(n.x) > 0.95f ? 0 : Mathf.Abs(n.y) > 0.95f ? 1 : Mathf.Abs(n.z) > 0.95f ? 2 : -1;
+                if (k >= 0) to = Snapping.EdgeSnap(ShapeBox(t), to, SnapBoxes(t), new[] { k != 0, k != 1, k != 2 }, WorldPerPixel(cam, to, 10f), _snapUsed);
+            }
+            if (align || _surfTurned)
+            {
+                t.TurnWorld(rot);
+                _surfTurned = align;
+            }
+            t.MoveWorld(to);
+            _snapHit = hit;
+            return true;
+        }
+
+        private void SnapDone()
+        {
+            Snapping.End();
+            _shape = null;
+            _shapeBox = null;
+            _boxes = null;
+            _snapUsed.Clear();
+            _snapHit = null;
+            _surfTurned = _snapGo = false;
+        }
+
+        private string SnapNote()
+        {
+            var s = "";
+            if (_snapHit.HasValue && _snapHit.Value.Owner != null) s += "  ·  on " + _snapHit.Value.Owner;
+            if (_snapUsed.Count > 0) s += "  ·  lined up with " + _snapUsed[0].Owner;
+            return s;
+        }
+
+        private void DrawSnap(Camera cam)
+        {
+            foreach (var b in _snapUsed) WireBox(cam, b.B, A(Accent, 0.9f));
+            if (!_snapHit.HasValue) return;
+            var h = _snapHit.Value;
+            if (!OnScreen(cam, h.Point, out var s)) return;
+            if (OnScreen(cam, h.Point + h.Normal * WorldPerPixel(cam, h.Point, 26f), out var e)) Line(s, e, 2f, Accent);
+            Circle2(s, 7f, 2f, Accent);
+            Disc(s, 2.5f, Accent);
+        }
+
+        private static void WireBox(Camera cam, Bounds b, Color col)
+        {
+            var c = new Vector2[8];
+            for (int k = 0; k < 8; k++)
+                if (!OnScreen(cam, new Vector3((k & 1) == 0 ? b.min.x : b.max.x, (k & 2) == 0 ? b.min.y : b.max.y, (k & 4) == 0 ? b.min.z : b.max.z), out c[k])) return;
+            for (int i = 0; i < 8; i++)
+                for (int bit = 1; bit <= 4; bit <<= 1)
+                    if ((i & bit) == 0) Line(c[i], c[i | bit], 1.5f, col);
         }
 
         // ================================================================== reach: pose a limb by its hand or foot, on its joints
@@ -2125,6 +2250,7 @@ namespace StudioEX.Bridge.Api
                 if (_show && _cameras) DrawCameras(cam);
                 if (_show && (_skeleton || _ik || _acc)) foreach (var c in Shown()) DrawRig(cam, c);
                 if (_gizmo) DrawGizmo(cam);
+                if (_drag != H.None) DrawSnap(cam);
                 if (CamRouteShown) DrawCamRoute(cam);
                 if (_camRoute) DrawShotCamera(cam); // (also with overlays off: a free work camera wants to see the edit's)
                 if (FocusShown) DrawFocus(cam);
@@ -2467,7 +2593,7 @@ namespace StudioEX.Bridge.Api
                     bool hot = active == H.Free;
                     Disc(sc, hot ? 8f : 6.5f, new Color(0, 0, 0, 0.5f));
                     Circle2(sc, hot ? 7f : 5.5f, 2f, hot ? Accent : Color.white);
-                    if (_drag == H.Free) { _tag = (t.T.position - _startWorldPos).magnitude.ToString("0.000") + " m"; _tagAt = sc; }
+                    if (_drag == H.Free) { _tag = (t.T.position - _startWorldPos).magnitude.ToString("0.000") + " m" + SnapNote(); _tagAt = sc; }
                 }
                 return;
             }
@@ -2504,7 +2630,7 @@ namespace StudioEX.Bridge.Api
             {
                 var s = t.Scale;
                 _tag = mode == 2 ? "×" + s.x.ToString("0.00") + (Mathf.Approximately(s.x, s.y) && Mathf.Approximately(s.y, s.z) ? "" : " " + s.y.ToString("0.00") + " " + s.z.ToString("0.00"))
-                    : (t.T.position - _startWorldPos).magnitude.ToString("0.000") + " m";
+                    : (t.T.position - _startWorldPos).magnitude.ToString("0.000") + " m" + SnapNote();
                 _tagAt = sc;
             }
         }

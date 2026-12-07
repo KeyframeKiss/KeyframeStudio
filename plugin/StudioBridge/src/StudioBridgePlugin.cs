@@ -17,7 +17,7 @@ namespace StudioEX.Bridge
     {
         public const string GUID = "studioex.bridge";
         public const string Name = "Keyframe Studio Bridge";
-        public const string Version = "0.4.7";
+        public const string Version = "0.4.8";
         public const int ProtocolVersion = 1;
         internal const string TimelineGuid = "com.joan6694.illusionplugins.timeline";
 
@@ -66,6 +66,8 @@ namespace StudioEX.Bridge
             ScenePackage.Register(_router);
             gameObject.AddComponent<HealthApi>();
             HealthApi.Register(_router);
+            ModsApi.Register(_router);
+            Snapping.Register(_router);
             LightsApi.NewLightsChara = Config.Bind("Lights", "New lights light characters", true,
                 "Lights added with Studio's Add › Light also light characters (Studio makes them light the map only). Lights in scenes you open keep what they were saved with; each light can be switched on Look › Lighting.");
             AudioTrack.OutputDelay = Config.Bind("Audio", "Output delay (ms)", 0,

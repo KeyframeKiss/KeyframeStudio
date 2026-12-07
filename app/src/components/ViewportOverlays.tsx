@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 import { CheckRow } from './MenuBits';
 import { NumberField } from './TopBar';
 import { toggleGuides, useGuidesShowing } from './CameraToolsCards';
+import { dropSelected } from '../lib/snapping';
 
 type V3 = [number, number, number];
 
@@ -25,7 +26,7 @@ interface Target {
 
 interface GizmoState {
   overlays: { on: boolean; skeleton: boolean; ik: boolean; accessories: boolean; highlight: boolean; lights: boolean; cameras: boolean; focus: boolean; cameraRoute?: boolean; allCharacters: boolean; labels: boolean };
-  gizmo: { on: boolean; world: boolean; snapMove: number; snapRot: number; snapScale: number; mode: number; reachFk?: boolean };
+  gizmo: { on: boolean; world: boolean; snapMove: number; snapRot: number; snapScale: number; mode: number; reachFk?: boolean; surface?: boolean; align?: boolean; edges?: boolean };
   pick: { characters: boolean; accessories: boolean; items: boolean; lights: boolean; cameras: boolean };
   target: Target | null;
   dragging: boolean;
@@ -185,6 +186,21 @@ export function HandlesOptions() {
         <NumberField value={g.snapScale} width={54} format={(v) => `×${+v.toFixed(2)}`} parse={num} onCommit={(v) => set({ gizmo: { snapScale: v } })} />
       </div>
       {g.reachFk !== undefined && <CheckRow on={g.reachFk} label="Drag a hand or foot to pose the limb" hint="The limb bends to reach and stays in FK" onChange={(v) => set({ gizmo: { reachFk: v } })} />}
+      {g.surface !== undefined && (
+        <>
+          <div className="menu-sep" />
+          <div className="menu-label">
+            Snapping
+            <Help text="Drag the handles' middle: the object lands on what's under the pointer. Alt flips surface snapping while you drag." />
+          </div>
+          <CheckRow on={!!g.surface} label="Snap to surfaces (Alt)" onChange={(v) => set({ gizmo: { surface: v } })} />
+          <CheckRow on={!!g.align} label="Turn to match the surface" disabled={!g.surface} onChange={(v) => set({ gizmo: { align: v } })} />
+          <CheckRow on={!!g.edges} label="Snap to edges" onChange={(v) => set({ gizmo: { edges: v } })} />
+          <button className="btn vo-drop" onClick={async () => toast(await dropSelected(), 'info')} title="Ctrl B in Studio">
+            Drop to the surface below
+          </button>
+        </>
+      )}
     </div>
   );
 }

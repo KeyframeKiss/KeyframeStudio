@@ -330,6 +330,8 @@ export const TOPICS: Topic[] = [
           <li>Click a joint, then drag a ring to turn it</li>
           <li>Click a handle's middle to switch <b>Move</b>, <b>Rotate</b> and <b>Scale</b></li>
           <li><K>Ctrl</K> snaps, <K>Shift</K> for fine moves</li>
+          <li>Hold <K>Alt</K> and drag an object's middle to rest it on what's under the pointer</li>
+          <li><K>Ctrl</K> <K>B</K> drops the selected objects onto what's below</li>
           <li>Hover overlapping markers to fan them out</li>
         </ul>
         <h4>The view group in the bottom bar</h4>
@@ -337,7 +339,7 @@ export const TOPICS: Topic[] = [
           <li><b>Motion paths</b>: where things travel</li>
           <li><b>Ghosts</b>: the poses before and after</li>
           <li><b>Overlays</b>: skeleton, targets, lights, cameras, frame guides (<K>G</K>)</li>
-          <li><b>Handles</b>, and what a click selects</li>
+          <li><b>Handles</b>: their axes, steps and <b>Snapping</b></li>
         </ul>
       </>
     ),
@@ -694,7 +696,7 @@ export const TOPICS: Topic[] = [
         <ul>
           <li>Double-click to load, <b>Import (merge)</b> to add to the open scene</li>
           <li><b>Blur pictures</b> blurs the thumbnails</li>
-          <li><b>Move or share</b> packs a scene into one zip</li>
+          <li><b>Move or share</b> packs a scene into one zip, with <b>Mods needed.txt</b> listing the mods it uses</li>
           <li><b>Back up my library</b> zips your presets</li>
         </ul>
         <h4>Scene check</h4>
@@ -706,6 +708,7 @@ export const TOPICS: Topic[] = [
           <li>Items copied into the same place</li>
           <li>Texture files of 4096 pixels or more, and very heavy items</li>
         </ul>
+        <p><b>Mods</b> lists every mod the scene and its characters use, what uses each one, and its website.</p>
         <h4>Characters</h4>
         <p><b>Add</b> puts a character card in the scene. <b>Swap</b> replaces the selected character.</p>
         <h4>Objects</h4>

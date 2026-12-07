@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('studioEx', {
   openImage: () => ipcRenderer.invoke('dialog:openImage'),
   savePng: (name, dataUrl) => ipcRenderer.invoke('dialog:savePng', name, dataUrl),
   openFolder: (p) => ipcRenderer.invoke('shell:openFolder', p),
+  openUrl: (u) => ipcRenderer.invoke('shell:openUrl', u),
   showItem: (p) => ipcRenderer.invoke('shell:showItem', p),
   // scene packages and library backups (zips laid out like the Koikatsu folder)
   pkg: {

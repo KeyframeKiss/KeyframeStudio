@@ -17,6 +17,9 @@ const { gameDir } = require('./setup.cjs');
 
 const TAR = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
 const MANIFEST = 'keyframe-package.json';
+// a scene package's list of the mods it needs, for anyone to read (not unpacked anywhere)
+const MODS_TXT = 'Mods needed.txt';
+const NOT_UNPACKED = new Set([MANIFEST, MODS_TXT]);
 // what may be inside a package, and where it goes (relative to the Koikatsu folder)
 const ALLOWED = [
   { re: /^UserData\/audio\/[^/]+\.wav$/i },
@@ -60,6 +63,32 @@ async function saveDialog(e, title, name) {
   return r.canceled || !r.filePath ? null : r.filePath;
 }
 
+/** A mod list as plain strings with sane lengths (it comes from the renderer, or from someone else's zip). */
+function cleanMods(list) {
+  if (!Array.isArray(list)) return [];
+  const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n) : '');
+  // never a full path (it can carry the Windows user's name)
+  const modFile = (f) => (/^([a-z]:|[\\/])/i.test(f) ? f.split(/[\\/]/).pop() : f);
+  return list
+    .slice(0, 3000)
+    .map((m) => ({ guid: str(m?.guid, 200), name: str(m?.name, 200), version: str(m?.version, 40), author: str(m?.author, 120), website: str(m?.website, 300), file: modFile(str(m?.file, 260)), missing: !!m?.missing }))
+    .filter((m) => m.guid || m.name);
+}
+
+/** "Mods needed.txt": what the scene uses, readable without Keyframe Studio. */
+function modsText(mods, scene) {
+  const line = (m) => {
+    const head = [m.name || m.guid, m.version && `v${m.version.replace(/^v/i, '')}`, m.author && `by ${m.author}`].filter(Boolean).join(' ');
+    return [head, m.guid && m.guid !== head && `  GUID: ${m.guid}`, m.file && `  File: ${m.file}`, m.website && `  ${m.website}`].filter(Boolean).join('\r\n');
+  };
+  const have = mods.filter((m) => !m.missing);
+  const miss = mods.filter((m) => m.missing);
+  const out = [`Mods this scene uses${scene ? ` (${scene})` : ''}`, `Made with Keyframe Studio ${app.getVersion()}. Put any you don't have in your Koikatsu "mods" folder.`, ''];
+  out.push(`${have.length} mod${have.length === 1 ? '' : 's'}:`, '', ...have.map(line).flatMap((l) => [l, '']));
+  if (miss.length) out.push(`Already missing on the PC this came from (${miss.length}):`, '', ...miss.map(line).flatMap((l) => [l, '']));
+  return out.join('\r\n');
+}
+
 /** Copy files (absolute paths inside the game folder) into a staging folder at their game-folder paths; zip it. */
 function writePackage(out, files, manifest) {
   const root = game();
@@ -77,6 +106,7 @@ function writePackage(out, files, manifest) {
       rels.push(rel);
     }
     fs.writeFileSync(path.join(stage, MANIFEST), JSON.stringify({ ...manifest, files: rels, app: app.getVersion(), made: new Date().toISOString() }, null, 2));
+    if (manifest.mods?.length) fs.writeFileSync(path.join(stage, MODS_TXT), '\ufeff' + modsText(manifest.mods, manifest.scene ? path.basename(manifest.scene) : null), 'utf8');
     fs.rmSync(out, { force: true });
     zipStage(stage, out);
     return { path: out, files: rels.length, bytes: fs.statSync(out).size, content: bytes };
@@ -96,8 +126,8 @@ function inspect(zip) {
     .map((l) => l.trim().replace(/\\/g, '/').replace(/^\.\//, ''))
     .filter((l) => l && !l.endsWith('/'));
   if (!listed.includes(MANIFEST)) throw new Error('That zip isn’t a Keyframe Studio package or backup');
-  const ok = listed.filter((l) => l !== MANIFEST && allowed(l));
-  const rejected = listed.filter((l) => l !== MANIFEST && !allowed(l));
+  const ok = listed.filter((l) => !NOT_UNPACKED.has(l) && allowed(l));
+  const rejected = listed.filter((l) => !NOT_UNPACKED.has(l) && !allowed(l));
   const stage = tmpDir('import');
   try {
     // everything into the temporary folder (tar refuses ".." and absolute paths on its own, and then exits with an
@@ -144,6 +174,7 @@ function inspect(zip) {
     differ: out.differ.filter((r) => !scenes(r)),
     rejected,
     made: manifest.made || null,
+    mods: cleanMods(manifest.mods),
   };
 }
 
@@ -208,7 +239,8 @@ function register() {
     const out = await saveDialog(e, 'Save the scene package', `${name} package.zip`);
     if (!out) return null;
     const files = [info.scene, ...(Array.isArray(info.files) ? info.files.filter((f) => typeof f === 'string') : [])];
-    return writePackage(out, files, { kind: 'scene', version: 1, scene: relIn(game(), info.scene) });
+    const mods = cleanMods(info.mods);
+    return writePackage(out, files, { kind: 'scene', version: 1, scene: relIn(game(), info.scene), ...(mods.length ? { mods } : {}) });
   });
   ipcMain.handle('pkg:exportLibrary', async (e) => {
     const root = game();
@@ -230,4 +262,4 @@ function register() {
   });
 }
 
-module.exports = { register, _test: { writePackage, inspect, apply, libraryFiles } };
+module.exports = { register, _test: { writePackage, inspect, apply, libraryFiles, cleanMods, modsText } };

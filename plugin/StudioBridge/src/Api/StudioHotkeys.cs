@@ -29,6 +29,7 @@ namespace StudioEX.Bridge.Api
             Add(config, "autoKey", S, "Auto-key on / off", KeyboardShortcut.Empty, "Auto-key on or off (R in the app). Not set by default.");
             Add(config, "play", S, "Play / pause", KeyboardShortcut.Empty, "Play or pause the timeline (Space in the app). Not set by default: Space hides Studio's UI with HideAllUI.");
             Add(config, "guides", S, "Frame guides on / off", KeyboardShortcut.Empty, "All frame guides off, and back on (G in the app). Not set by default.");
+            Add(config, "drop", S, "Drop to the surface below", new KeyboardShortcut(KeyCode.B, KeyCode.LeftControl), "Drop the selected items or characters onto what's below them.");
         }
 
         private static void Add(ConfigFile config, string action, string section, string name, KeyboardShortcut def, string help) =>
