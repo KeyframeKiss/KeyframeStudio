@@ -78,7 +78,7 @@ fs.writeFileSync(
     'NEEDS',
     '  - Koikatsu with BepInEx 5.4 and KKAPI (any HF Patch / BetterRepack has them).',
     '  - Timeline, for animation. Other plugins (KKPE, MaterialEditor, KKABMX, VideoExport, Screencap,',
-    '    xukmi FX, RealPOV, LockOnPlugin, LightManager, HideAllUI, NodesConstraints) are used when installed; features that',
+    '    xukmi FX, RealPOV, LockOnPlugin, LightManager, HideAllUI, NodesConstraints, AdvIK) are used when installed; features that',
     '    need a missing one say so.',
     '',
     'UPDATE',

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { call, liveTime, refreshTimeline, toast, useStore } from '../state/store';
-import { bridge } from '../bridge/client';
-import { bustTrack, colliderTrack, dynTrack, ikTrack, type PosingTrack } from '../lib/posingTracks';
+import { call, useStore } from '../state/store';
+import { bustTrack, colliderTrack, dynTrack, ikTrack, } from '../lib/posingTracks';
 import { Section } from './Page';
 import { Help } from './Help';
 import { Icon } from './Icon';
@@ -12,6 +11,8 @@ import { Vec } from './AbmxSection';
 import { REGIONS, boneLabel, boneRegion, type Region } from '../lib/boneNames';
 import { keyPoseWithFace, keyWholePose, setKeyPoseWithFace } from '../lib/keyPose';
 import { PoseEditor } from './pose/PoseEditor';
+import { KeyBtn } from './PosingKey';
+import { BreathingView, FitView, ShouldersAndSpine, type AdvIk } from './AdvancedIk';
 
 /**
  * Character › Posing: how each part of the selected character is posed, in plain words, and KKPE's advanced posing
@@ -72,6 +73,7 @@ interface Posing {
   fk: boolean;
   ik: boolean;
   kkpe: 'ok' | 'missing' | 'notAttached' | 'off';
+  advik?: AdvIk | null;
   ikWeights: IkRow[];
   joints: { crotch: boolean; ankleL: boolean; ankleR: boolean; optimizeIK: boolean } | null;
   bust: BustRow[];
@@ -81,15 +83,18 @@ interface Posing {
 
 const LIMB_LABEL: Record<Limb, string> = { body: 'Body (hips)', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' };
 const EXTRA_LABEL: Record<string, string> = { neck: 'Neck', handL: 'Left fingers', handR: 'Right fingers', hair: 'Hair', chest: 'Bust', skirt: 'Skirt' };
-type View = 'pose' | 'strength' | 'physics' | 'bones';
+type View = 'pose' | 'strength' | 'shoulders' | 'breathing' | 'fit' | 'physics' | 'bones';
 const VIEWS: { id: View; label: string; hint: string }[] = [
   { id: 'pose', label: 'Pose', hint: 'Pose each part' },
   { id: 'strength', label: 'Strength and joints', hint: 'IK strength and joint correction (KKPE)' },
+  { id: 'shoulders', label: 'Shoulders and spine', hint: 'Shoulders, spine and toes (AdvIK)' },
+  { id: 'breathing', label: 'Breathing', hint: 'Breathing (AdvIK)' },
+  { id: 'fit', label: 'Fit to body', hint: 'Fit the targets to another body size (AdvIK)' },
   { id: 'physics', label: 'Physics', hint: 'Bust, hair, skirt and accessories (KKPE)' },
   { id: 'bones', label: 'Every bone', hint: 'Any bone by number (KKPE)' },
 ];
 
-export function PosingPage({ id }: { id: number }) {
+export function PosingPage({ id, ids }: { id: number; ids: number[] }) {
   const [p, setP] = useState<Posing | null>(null);
   const [withFace, setWithFace] = useState(keyPoseWithFace);
   // one view at a time instead of six sections in one scroll; remembered
@@ -163,6 +168,15 @@ export function PosingPage({ id }: { id: number }) {
   };
   const resetIk = (key: string) => call<IkRow[]>('posing.ik', { id, key, reset: true }).then((r) => r && setP((s) => (s ? { ...s, ikWeights: r } : s)));
 
+  const adv = {
+    id,
+    ids,
+    v: p.advik ?? null,
+    patch: (v: Partial<AdvIk>) => setP((s) => (s?.advik ? { ...s, advik: { ...s.advik, ...v } as AdvIk } : s)),
+    send,
+    reload: load,
+  };
+
   return (
     <div className="posing">
       <div className="seg posing-views" role="tablist" aria-label="Posing">
@@ -203,7 +217,7 @@ export function PosingPage({ id }: { id: number }) {
         </>
       )}
 
-      {view !== 'pose' && view !== 'bones' && !kkpe && <KkpeMissing state={p.kkpe} id={id} reload={load} />}
+      {(view === 'strength' || view === 'physics') && !kkpe && <KkpeMissing state={p.kkpe} id={id} reload={load} />}
       {kkpe && (
         <>
 
@@ -285,6 +299,10 @@ export function PosingPage({ id }: { id: number }) {
           {view === 'physics' && <PhysicsSection id={id} p={p} setP={setP} send={send} reload={load} />}
         </>
       )}
+
+      {view === 'shoulders' && <ShouldersAndSpine {...adv} />}
+      {view === 'breathing' && <BreathingView {...adv} />}
+      {view === 'fit' && <FitView {...adv} onTargets={p.limbs.some((l) => l.mode === 'ik')} />}
 
       {view === 'bones' && (p.kkpe !== 'missing' ? <BonesSection id={id} /> : <KkpeMissing state={p.kkpe} id={id} reload={load} />)}
     </div>
@@ -707,26 +725,6 @@ function BonesSection({ id }: { id: number }) {
         </div>
       </div>
     </Section>
-  );
-}
-
-/** ◆ beside a value: adds its KKPE Timeline track the first time, and keys the value at the playhead. */
-function KeyBtn({ id, track, label }: { id: number; track: PosingTrack | null; label: string }) {
-  const hasTimeline = useStore((s) => !!s.tl);
-  if (!track || !hasTimeline) return null;
-  const key = async () => {
-    try {
-      await bridge.request('timeline.addTrack', { ...track, oci: id, keyAt: liveTime() });
-      await refreshTimeline();
-      toast(`Keyed ${label}`, 'done');
-    } catch (e) {
-      toast((e as Error).message, 'error');
-    }
-  };
-  return (
-    <button className="btn icon posing-key" title={`Key ${label}`} onClick={key}>
-      <Icon name="key" size={12} />
-    </button>
   );
 }
 

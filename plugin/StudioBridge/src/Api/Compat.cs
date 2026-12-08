@@ -74,6 +74,12 @@ namespace StudioEX.Bridge.Api
             },
             new Feature
             {
+                Id = "advik", Label = "Posing: shoulders, spine, breathing and fit to body",
+                ModName = "AdvIKPlugin", Guid = AdvIkApi.Guid, Tested = new[] { "1.7.1" },
+                Probe = AdvIkApi.Probe, Prefixes = new[] { "advik." },
+            },
+            new Feature
+            {
                 Id = "materials", Label = "Look: material tweaks and material rules in presets",
                 ModName = "Material Editor", Guid = "com.deathweasel.bepinex.materialeditor", Tested = new[] { "3.7.0", "4.1" },
                 Probe = () => JitProbe(typeof(MaterialLookApi)), Prefixes = new[] { "material." },

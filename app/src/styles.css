@@ -14685,3 +14685,7 @@ button.audio-file-row {
 .sheet-row.edits svg {
   color: var(--accent);
 }
+.advik-breath-top {
+  align-items: center;
+  margin-bottom: 10px;
+}

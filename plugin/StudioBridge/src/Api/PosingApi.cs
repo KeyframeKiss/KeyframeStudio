@@ -680,6 +680,7 @@ namespace StudioEX.Bridge.Api
             {
                 { "limbs", limbs }, { "fkExtras", extras }, { "fk", c.oiCharInfo.enableFK }, { "ik", c.oiCharInfo.enableIK },
                 { "kkpe", kkpe },
+                { "advik", AdvIkApi.Get(c) },
                 { "ikWeights", kkpe == "ok" ? IkList(pc, c) : new List<object>() },
                 { "joints", kkpe == "ok" ? Joints(pc) : null },
                 { "bust", kkpe == "ok" ? BustList(pc) : new List<object>() },

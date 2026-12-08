@@ -5,7 +5,7 @@
  */
 
 export interface PosingTrack {
-  owner: 'KKPE';
+  owner: 'KKPE' | 'Keyframe Studio';
   model: string;
   /** For physics bones: KKPE's root path of the bone. */
   param?: string;
@@ -55,4 +55,9 @@ export function dynTrack(path: string, prop: DynProp): PosingTrack {
 export function colliderTrack(path: string, prop: 'radius' | 'height' | 'center' | 'direction' | 'bound'): PosingTrack {
   const model = { radius: 'colliderRadius', height: 'colliderHeight', center: 'colliderBaseCenter', direction: 'colliderBaseDirection', bound: 'colliderBaseBound' }[prop];
   return { owner: 'KKPE', model, param: path };
+}
+
+/** The AdvIK plugin's values: our own tracks (it has none). */
+export function advIkTrack(key: string): PosingTrack {
+  return { owner: 'Keyframe Studio', model: `advik.${key}` };
 }

@@ -17,7 +17,7 @@ namespace StudioEX.Bridge
     {
         public const string GUID = "studioex.bridge";
         public const string Name = "Keyframe Studio Bridge";
-        public const string Version = "0.4.9";
+        public const string Version = "0.4.10";
         public const int ProtocolVersion = 1;
         internal const string TimelineGuid = "com.joan6694.illusionplugins.timeline";
 
@@ -46,6 +46,7 @@ namespace StudioEX.Bridge
             gameObject.AddComponent<StudioHotkeys>();
             StudioHotkeys.Register(_router);
             PosingApi.Register(_router);
+            AdvIkApi.Register(_router);
             gameObject.AddComponent<PoseEditApi>();
             PoseEditApi.Register(_router);
             OutfitApi.Register(_router);
@@ -170,6 +171,7 @@ namespace StudioEX.Bridge
             StudioUiApi.Tick(ClientCount);
             CameraTools.Instance?.Tick(ClientCount);
             FxApi.Tick();
+            AdvIkApi.Tick();
             TimelineApi.LoopTick(ClientCount);
             // Handle a bounded number of requests per frame to keep Studio responsive. While ghosts are
             // baking the playhead is temporarily elsewhere: hold requests for those few frames.

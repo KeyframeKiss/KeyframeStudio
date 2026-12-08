@@ -330,6 +330,12 @@ export const TOPICS: Topic[] = [
           <li><b>Physics</b>: sway and colliders</li>
           <li><b>Every bone</b>: move, turn or size any bone</li>
         </ul>
+        <h4>Shoulders and spine, Breathing, Fit to body (need AdvIK)</h4>
+        <ul>
+          <li><b>Shoulders</b> follow a reaching arm</li>
+          <li><b>Breathing</b>: key <b>Breaths a minute</b> and the breath follows the timeline</li>
+          <li><b>Fit to body</b>: targets fitted after a swap or a size change</li>
+        </ul>
       </>
     ),
   },

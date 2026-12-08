@@ -715,6 +715,7 @@ namespace StudioEX.Bridge.Api
                 if (!IkOn(c, IkPart(t.boneGroup))) t.CopyBone();
             if (!c.oiCharInfo.enableIK)
             {
+                AdvIkApi.TargetsTaken(c);
                 for (int j = 0; j < c.oiCharInfo.activeIK.Length; j++) c.oiCharInfo.activeIK[j] = j == part;
                 bool fk = c.oiCharInfo.enableFK;
                 ClearStaleFkikSwap();

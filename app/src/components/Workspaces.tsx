@@ -421,6 +421,7 @@ function WetTab() {
 /** Character › Posing for the selected character. */
 function PosingTab() {
   const id = useStore((s) => (s.studioSelection.length > 0 && s.nodes[s.studioSelection[0]]?.type === 'Char' ? s.studioSelection[0] : null));
+  const all = useStore((s) => s.studioSelection.filter((x) => s.nodes[x]?.type === 'Char').join());
   if (id == null)
     return (
       <div className="pg">
@@ -431,7 +432,7 @@ function PosingTab() {
     );
   return (
     <SubPage max={1300}>
-      <PosingPage key={id} id={id} />
+      <PosingPage key={id} id={id} ids={all.split(',').map(Number)} />
     </SubPage>
   );
 }
