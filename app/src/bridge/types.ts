@@ -23,7 +23,12 @@ export interface Feature {
   /** ok · untested (works, version not tested) · off (incompatible) · missing (not installed) */
   status: 'ok' | 'untested' | 'off' | 'missing';
   reason: string | null;
+  /** off or missing, but Keyframe Studio does it itself: what's lost */
+  without?: string | null;
 }
+
+/** Usable: through its mod, or with Keyframe Studio's own version. */
+export const featureWorks = (f?: Feature) => !!f && (f.status === 'ok' || f.status === 'untested' || !!f.without);
 
 export type NodeType = 'Char' | 'Item' | 'Light' | 'Folder' | 'Route' | 'RoutePoint' | 'Camera' | 'node' | string;
 

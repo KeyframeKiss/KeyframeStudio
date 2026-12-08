@@ -72,6 +72,7 @@ export default async function (t) {
     await ok('undo'); // the drop
     await ok('undo'); // the move
     await ok('undo'); // the folder
+    await ok('object.set', { ids: [block], pos: [P[0], P[1] + 0.8, P[2]] }); // out of the next step's way
   });
 
   await t.step('drop: what it stands on counts, not what reaches over', async () => {

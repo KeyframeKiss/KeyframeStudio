@@ -158,7 +158,8 @@ namespace StudioEX.Bridge.Api
             if (!TimelineImpl.IsReady || TL.isPlaying) return new[] { TimelineImpl.PendingCount, 0 };
             if (TimelineImpl.AutoKey && mouseFree)
             {
-                var keyed = (int)TimelineImpl.KeyChanged(TL.playbackTime, TimelineImpl.AutoKeyNew, true, settledOnly: true);
+                var keyed = TimelineImpl.EditsOnTop ? (int)TimelineImpl.KeyOnTop(TL.playbackTime, TimelineImpl.AutoKeyNew, true)
+                    : (int)TimelineImpl.KeyChanged(TL.playbackTime, TimelineImpl.AutoKeyNew, true, settledOnly: true);
                 if (keyed > 0) return new[] { 0, keyed };
             }
             var d = (Dictionary<string, object>)TimelineImpl.ChangesSummaryPublic();
@@ -316,6 +317,7 @@ namespace StudioEX.Bridge.Api
             RegisterMotionBuilder(r);
             RegisterPaths(r);
             RegisterClips(r);
+            RegisterEdits(r);
 
         }
 
@@ -343,7 +345,7 @@ namespace StudioEX.Bridge.Api
 
             public IUndoEntry Restore()
             {
-                var inverse = new TimelineUndo(History.Capture(_snap.Select(s => s.Track)), Label);
+                var inverse = new TimelineUndo(History.Capture(_snap.Select(s => Current(s.Track))), Label);
                 // lowest positions first, so tracks restored into the same folder land in their original order
                 foreach (var s in _snap.OrderBy(x => x.Index)) History.Restore(s);
                 RefreshView();
@@ -432,6 +434,7 @@ namespace StudioEX.Bridge.Api
 
             public static void Restore(TrackSnapshot s)
             {
+                s.Track = Current(s.Track); // a character swap may have rebuilt it
                 // Object was deleted since the snapshot — don't resurrect orphan tracks.
                 if (s.Track.oci != null && !Singleton<Studio.Studio>.Instance.dicObjectCtrl.ContainsValue(s.Track.oci)) return;
                 var self = Ready;
@@ -768,8 +771,8 @@ namespace StudioEX.Bridge.Api
             {
                 var b = c.listBones[i];
                 var g = b?.guideObject;
-                var name = g?.transformTarget?.name;
-                if (name == null) continue;
+                if (g == null || g.transformTarget == null) continue;
+                string name = g.transformTarget.name;
                 list.Add(new Dictionary<string, object>
                 {
                     { "kind", "bone" }, { "index", i }, { "name", name }, { "label", ViewportGizmos.Pretty(name) },
@@ -959,9 +962,9 @@ namespace StudioEX.Bridge.Api
             public bool Absorbs(IUndoEntry newer) => false;
             public IUndoEntry Restore()
             {
-                var live = _was.Keys.Where(ip => Interpolables.ContainsKey(ip.GetHashCode())).ToList();
-                var inverse = new MuteUndo(live.ToDictionary(ip => ip, ip => ip.enabled), Label);
-                foreach (var ip in live) ip.enabled = _was[ip];
+                var live = _was.Select(kv => new KeyValuePair<Interpolable, bool>(Current(kv.Key), kv.Value)).Where(kv => Interpolables.ContainsKey(kv.Key.GetHashCode())).ToList();
+                var inverse = new MuteUndo(live.ToDictionary(kv => kv.Key, kv => kv.Key.enabled), Label);
+                foreach (var kv in live) kv.Key.enabled = kv.Value;
                 RefreshView();
                 AfterEdit();
                 return inverse;

@@ -45,7 +45,7 @@ export class Studio {
   }
 
   /** Connects, retrying until the bridge answers and Studio/Timeline are ready (Studio may still be starting). */
-  static async connect({ url = 'ws://127.0.0.1:47615', timeoutMs = 180000, log = () => {} } = {}) {
+  static async connect({ url = `ws://127.0.0.1:${process.env.KF_PORT || 47615}`, timeoutMs = 180000, log = () => {} } = {}) {
     const deadline = Date.now() + timeoutMs;
     let warned = false;
     for (;;) {

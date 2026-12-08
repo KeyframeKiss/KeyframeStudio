@@ -211,7 +211,7 @@ export default async function (t) {
     // Opening scenes one after another: Studio's memory should level off, not grow by a whole scene each
     // time (loads from the app skip Studio's load screen, which is where Studio frees what's unused).
     if (added.length === 1 && process.platform === 'win32') {
-      const studioMB = () => +execSync('powershell -NoProfile -Command "[int]((Get-Process CharaStudio | Select-Object -First 1).PrivateMemorySize64/1MB)"').toString().trim();
+      const studioMB = () => +execSync('powershell -NoProfile -Command "[int]((Get-Process CharaStudio | Where-Object { $_.Path -like ($env:KF_GAME + [char]92 + [char]42) } | Select-Object -First 1).PrivateMemorySize64/1MB)"', { env: { ...process.env, KF_GAME: path.resolve(t.paths.userData, '..') } }).toString().trim();
       const loadHeavy = async () => {
         const t0 = performance.now();
         await ok('scene.load', { path: path.join(sceneDir, added[0]) });

@@ -6,12 +6,18 @@ import { Popover } from './Shell';
 /** One popup message: stays up for its reading time, paused while the mouse is on it; × closes it. */
 export function ToastItem({ t }: { t: Toast }) {
   const [paused, setPaused] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => dismissToast(t.id), 140);
+    return () => window.clearTimeout(timer);
+  }, [leaving, t.id]);
   const left = useRef(t.ms);
   const startedAt = useRef(0);
   useEffect(() => {
     if (paused) return;
     startedAt.current = performance.now();
-    const timer = window.setTimeout(() => dismissToast(t.id), left.current);
+    const timer = window.setTimeout(() => setLeaving(true), left.current);
     return () => {
       window.clearTimeout(timer);
       left.current = Math.max(800, left.current - (performance.now() - startedAt.current));
@@ -19,7 +25,7 @@ export function ToastItem({ t }: { t: Toast }) {
   }, [paused, t.id]);
   return (
     <div
-      className={`toast ${t.kind}${paused ? ' held' : ''}`}
+      className={`toast ${t.kind}${paused ? ' held' : ''}${leaving ? ' leaving' : ''}`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       style={{ ['--toast-ms' as string]: `${t.ms}ms` }}
@@ -31,7 +37,7 @@ export function ToastItem({ t }: { t: Toast }) {
         </svg>
       )}
       <span className="toast-text">{t.text}</span>
-      <button className="toast-close" onClick={() => dismissToast(t.id)} title="Close" aria-label="Close">
+      <button className="toast-close" onClick={() => setLeaving(true)} title="Close" aria-label="Close">
         <Icon name="close" size={11} />
       </button>
       <span className="toast-timer" aria-hidden />

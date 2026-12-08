@@ -218,7 +218,7 @@ export default async function (t) {
 
       const cap1 = await ok('render.capture');
       check('VideoExport\'s capture and Screencap size are put back after', cap1.selected === cap0.selected && JSON.stringify(cap1.screencapSize) === JSON.stringify(cap0.screencapSize) && (await ok('render.status')).settings.resize === true, `${JSON.stringify(cap0)} → ${JSON.stringify(cap1)}`);
-      const bad = await req('render.set', { format: 'MOV' });
+      const bad = await req('render.set', { format: 'NOPE' });
       check('unknown format refused', !bad.ok);
     });
 

@@ -20,7 +20,6 @@ namespace StudioEX.Bridge.Api
     /// </summary>
     internal static class StillsApi
     {
-        private const string ScreencapGuid = "com.bepis.bepinex.screenshotmanager";
         private static bool _useScreencap = true;
 
         // a running batch
@@ -48,7 +47,7 @@ namespace StudioEX.Bridge.Api
             r.Add("still.set", a => { if (a.Has("useScreencap")) _useScreencap = a.GetBool("useScreencap", true); return Status(); });
         }
 
-        private static bool ScreencapInstalled => Chainloader.PluginInfos.ContainsKey(ScreencapGuid);
+        private static bool ScreencapInstalled => ScreencapShim.Installed;
 
         private static string Folder => Path.GetFullPath(Path.Combine(UserData.Path, "cap"));
 
@@ -152,9 +151,7 @@ namespace StudioEX.Bridge.Api
         {
             try
             {
-                var inst = Chainloader.PluginInfos[ScreencapGuid].Instance;
-                var m = AccessTools.Method(inst.GetType(), "Capture", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) });
-                return m?.Invoke(inst, new object[] { o.Width, o.Height, o.Supersample, o.Transparent }) as Texture2D;
+                return ScreencapShim.Capture(o.Width, o.Height, o.Supersample, o.Transparent);
             }
             catch (Exception e)
             {

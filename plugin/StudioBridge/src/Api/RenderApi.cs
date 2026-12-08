@@ -17,18 +17,46 @@ namespace StudioEX.Bridge.Api
     /// change its settings, start/stop a recording of the timeline, and report progress. Everything goes through
     /// reflection so nothing breaks if VideoExport is missing or changes (see Compat "render").
     /// Settings changed here apply to this session; VideoExport saves its own when its window changes them.
+    /// Without it, or with a version that changed, the same settings live in <see cref="Own"/> and every video is made
+    /// straight to the file by <see cref="DirectRender"/> (MP4, WEBM): only an ffmpeg is needed.
     /// </summary>
     internal static class RenderApi
     {
         public const string Guid = "com.joan6694.illusionplugins.videoexport";
 
-        private static object Plugin => Chainloader.PluginInfos.TryGetValue(Guid, out var p) ? p.Instance : null;
-        private static Type T => Plugin?.GetType();
+        private static object Real => Chainloader.PluginInfos.TryGetValue(Guid, out var p) ? p.Instance : null;
+        private static object Plugin => Standalone ? OwnSettings : Real;
+        private static Type T => Plugin.GetType();
+
+        /// <summary>VideoExport's settings, kept here when it can't be used (read and set by the same names).</summary>
+        private sealed class Own
+        {
+            public enum Limit { Frames, Seconds, Timeline }
+            public enum Extension { MP4, WEBM }
+#pragma warning disable 169, 414, 649 // read through reflection
+            private int _fps = 60, _exportFps = 60, _resizeX = 1920, _resizeY = 1080, _prewarmLoopCount = 1, _currentRecordingFrame, _recordingFrameLimit, _selectedPlugin;
+            private bool _limitDuration = true, _resize = true, _autoGenerateVideo = true, _isRecording, _generatingVideo;
+            private float _limitDurationNumber = 1f, _progressBarPercentage;
+            private Limit _selectedLimitDuration = Limit.Timeline;
+            private Extension _selectedExtension = Extension.MP4;
+            private string _currentMessage = "", _outputFolder = Path.Combine(BepInEx.Paths.GameRootPath, "UserData\\VideoExport\\Output"), _globalFramesFolder = "";
+            private IList _screenshotPlugins;
+#pragma warning restore 169, 414, 649
+        }
+        private static readonly Own OwnSettings = new Own();
+        private static bool? _standalone;
+
+        /// <summary>VideoExport is missing, or changed so it can't be used: our own recorder makes every video.</summary>
+        internal static bool Standalone => Real == null || (_standalone ?? (_standalone = Probe() != null).Value);
+        /// <summary>For Compat: VideoExport turned out to be unusable.</summary>
+        internal static void GiveUp() => _standalone = true;
+        /// <summary>For Compat: what's lost without VideoExport; null when videos can't be made at all (no ffmpeg).</summary>
+        internal static string WithoutIt() => Ffmpeg() != null ? "GIF and AVI" : null;
 
         private static readonly string[] Fields =
         {
             "_fps", "_exportFps", "_limitDuration", "_selectedLimitDuration", "_limitDurationNumber", "_selectedExtension",
-            "_resize", "_resizeX", "_resizeY", "_autoGenerateVideo", "_autoDeleteImages", "_prewarmLoopCount", "_isRecording",
+            "_resize", "_resizeX", "_resizeY", "_autoGenerateVideo", "_prewarmLoopCount", "_isRecording",
             "_generatingVideo", "_currentRecordingFrame", "_recordingFrameLimit", "_currentMessage", "_progressBarPercentage",
             "_outputFolder", "_globalFramesFolder",
         };
@@ -36,7 +64,7 @@ namespace StudioEX.Bridge.Api
         /// <summary>For Compat: null when every member used here exists.</summary>
         public static string Probe()
         {
-            var t = T;
+            var t = Real?.GetType();
             if (t == null) return "not loaded";
             var missing = new List<string>();
             foreach (var f in Fields) if (AccessTools.Field(t, f) == null) missing.Add(f);
@@ -73,7 +101,7 @@ namespace StudioEX.Bridge.Api
             r.Add("render.start", a =>
             {
                 if ((bool)Get("_isRecording")) throw new BridgeException("Already recording");
-                RenderSpeed.EnsurePatched();
+                if (!Standalone) RenderSpeed.EnsurePatched();
                 Apply(a);
                 // VideoExport only records the screen: in Seconds, Frames and no-limit modes it never starts the
                 // timeline, and its Timeline mode doesn't play the current Timeline either (it records the right
@@ -99,6 +127,7 @@ namespace StudioEX.Bridge.Api
                     ShotApi.StartRange(start, secs, Warmups(), versions, useShots);
                     return Status();
                 }
+                if (Standalone) throw new BridgeException("Rendering without VideoExport needs Timeline");
                 AccessTools.Method(T, "RecordVideo").Invoke(Plugin, null);
                 return Status();
             });
@@ -108,7 +137,7 @@ namespace StudioEX.Bridge.Api
         }
 
         /// <summary>Recording or encoding right now.</summary>
-        public static bool Busy() => Plugin != null && ((bool)Get("_isRecording") || (bool)Get("_generatingVideo"));
+        public static bool Busy() => !Standalone && ((bool)Get("_isRecording") || (bool)Get("_generatingVideo"));
 
         /// <summary>
         /// Stop VideoExport's recording — only while it records: its stop is a flag that stays set otherwise, and would
@@ -116,13 +145,13 @@ namespace StudioEX.Bridge.Api
         /// </summary>
         public static void Stop()
         {
-            if (Plugin != null && (bool)Get("_isRecording")) AccessTools.Method(T, "StopRecording").Invoke(Plugin, null);
+            if (Busy() && (bool)Get("_isRecording")) AccessTools.Method(T, "StopRecording").Invoke(Plugin, null);
         }
 
         /// <summary>Record `seconds` from now (the caller plays the timeline). Null when started, else why not.</summary>
         public static string StartSeconds(float seconds)
         {
-            if (Plugin == null) return "VideoExport is not installed";
+            if (Standalone) return "This needs VideoExport";
             if (Busy()) return "VideoExport is busy";
             Apply(new Dictionary<string, object> { { "limit", "Seconds" }, { "limitNumber", (double)seconds } });
             RenderSpeed.EnsurePatched();
@@ -178,7 +207,8 @@ namespace StudioEX.Bridge.Api
         /// <summary>What PrepareSize changed, to put back; Crop set when the video still needs cutting to shape.</summary>
         public sealed class SizeState
         {
-            public object Selected, Resize, OldX, OldY, Shot;
+            public object Selected, Resize, Shot;
+            public int[] Old;
             public int CropW, CropH;
         }
 
@@ -208,6 +238,14 @@ namespace StudioEX.Bridge.Api
             return v;
         }
 
+        /// <summary>VideoExport's Screencap capture's size: its own setting (VideoExport 1), or Screencap's (2). Null: no such setting.</summary>
+        private static int[] CaptureSize(object shot, int[] set = null)
+        {
+            if (AccessTools.Field(shot.GetType(), "_resolutionX") == null) return RenderSpeed.ScreencapSize(set);
+            return SizeValue(shot, "_resolutionX", set?[0]) is object x && SizeValue(shot, "_resolutionY", set?[1]) is object y
+                ? new[] { Convert.ToInt32(x), Convert.ToInt32(y) } : null;
+        }
+
         private static void SetLoose(string f, object v)
         {
             var fi = AccessTools.Field(T, f);
@@ -226,11 +264,10 @@ namespace StudioEX.Bridge.Api
             int w = (int)Get("_resizeX"), h = (int)Get("_resizeY");
             var st = new SizeState { Resize = Get("_resize"), Selected = Get("_selectedPlugin") };
             var shot = Screencap(out int index);
-            if (shot != null && AccessTools.Field(shot.GetType(), "_resolutionX") != null)
+            if (shot != null && CaptureSize(shot) != null)
             {
                 st.Shot = shot;
-                st.OldX = SizeValue(shot, "_resolutionX", w);
-                st.OldY = SizeValue(shot, "_resolutionY", h);
+                st.Old = CaptureSize(shot, new[] { w, h });
                 SetLoose("_selectedPlugin", index);
                 Set("_resize", false);
                 return st;
@@ -246,11 +283,7 @@ namespace StudioEX.Bridge.Api
         public static void RestoreSize(SizeState st)
         {
             if (st == null || Plugin == null) return;
-            if (st.Shot != null)
-            {
-                SizeValue(st.Shot, "_resolutionX", st.OldX);
-                SizeValue(st.Shot, "_resolutionY", st.OldY);
-            }
+            if (st.Shot != null && st.Old != null) CaptureSize(st.Shot, st.Old);
             SetLoose("_selectedPlugin", st.Selected);
             Set("_resize", st.Resize);
         }
@@ -265,7 +298,7 @@ namespace StudioEX.Bridge.Api
                 { "plugins", list == null ? new List<object>() : list.Cast<object>().Select(p => (object)(p?.GetType().Name ?? "?")).ToList() },
                 { "selected", Convert.ToInt32(Get("_selectedPlugin")) },
                 { "screencap", index },
-                { "screencapSize", shot == null ? null : (object)new List<object> { SizeValue(shot, "_resolutionX"), SizeValue(shot, "_resolutionY") } },
+                { "screencapSize", shot == null || CaptureSize(shot) == null ? null : (object)CaptureSize(shot).Select(x => (object)x).ToList() },
                 { "window", new List<object> { Screen.width, Screen.height } },
             };
         }
@@ -274,10 +307,10 @@ namespace StudioEX.Bridge.Api
         public static string NewestVideo(DateTime since)
         {
             if (Plugin == null || !(bool)Get("_autoGenerateVideo")) return null;
-            var dir = Get("_outputFolder") as string;
+            var dir = Text("_outputFolder");
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
             return new DirectoryInfo(dir).GetFiles()
-                .Where(f => f.LastWriteTime >= since.AddSeconds(-2) && new[] { ".mp4", ".webm", ".avi" }.Contains(f.Extension.ToLowerInvariant()))
+                .Where(f => f.LastWriteTime >= since.AddSeconds(-2) && new[] { ".mp4", ".webm", ".avi", ".mov", ".mkv" }.Contains(f.Extension.ToLowerInvariant()))
                 .OrderByDescending(f => f.LastWriteTime)
                 .Select(f => f.FullName)
                 .FirstOrDefault();
@@ -288,7 +321,7 @@ namespace StudioEX.Bridge.Api
         internal static string Format() => Plugin == null ? "MP4" : Get("_selectedExtension").ToString();
         internal static int Fps() => Plugin == null ? 30 : (int)Get("_fps");
         internal static bool AutoEncode() => Plugin != null && (bool)Get("_autoGenerateVideo");
-        internal static string OutputFolder() => Get("_outputFolder") as string ?? Path.Combine(BepInEx.Paths.GameRootPath, "UserData\\VideoExport\\Output");
+        internal static string OutputFolder() => Text("_outputFolder") ?? Path.Combine(BepInEx.Paths.GameRootPath, "UserData\\VideoExport\\Output");
         internal static bool DynamicBonesEveryFrame() => Plugin != null && AccessTools.Field(T, "_selectedUpdateDynamicBones")?.GetValue(Plugin)?.ToString() == "EveryFrame";
 
         /// <summary>An encoder's quality setting in VideoExport (its x264 CRF, its VP9 CRF).</summary>
@@ -314,23 +347,42 @@ namespace StudioEX.Bridge.Api
             if (Plugin != null && (bool)Get("_resize")) return new[] { Math.Max(16, (int)Get("_resizeX")), Math.Max(16, (int)Get("_resizeY")) };
             int index = -1;
             var shot = Plugin != null ? Screencap(out index) : null;
-            if (shot != null && Convert.ToInt32(Get("_selectedPlugin")) == index && SizeValue(shot, "_resolutionX") is object x && SizeValue(shot, "_resolutionY") is object y)
-                return new[] { Convert.ToInt32(x), Convert.ToInt32(y) };
+            if (shot != null && Convert.ToInt32(Get("_selectedPlugin")) == index && CaptureSize(shot) is int[] size)
+                return size;
             return new[] { Screen.width, Screen.height };
         }
 
-        /// <summary>VideoExport's own ffmpeg.</summary>
+        private static string _ffmpeg;
+
+        /// <summary>VideoExport's ffmpeg, else one in UserData/StudioEX/ffmpeg or on the PATH.</summary>
         internal static string Ffmpeg()
         {
+            if (_ffmpeg == null || !File.Exists(_ffmpeg)) _ffmpeg = FindFfmpeg();
+            return _ffmpeg;
+        }
+
+        private static string FindFfmpeg()
+        {
             // VideoExport.dll sits in plugins (or its own folder); its ffmpeg is in VideoExport/ffmpeg
-            var dir = Path.GetDirectoryName(T.Assembly.Location);
-            string name = IntPtr.Size == 8 ? "ffmpeg-64.exe" : "ffmpeg.exe";
+            var dir = Real != null ? Path.GetDirectoryName(Real.GetType().Assembly.Location) : BepInEx.Paths.PluginPath;
+            var names = IntPtr.Size == 8 ? new[] { "ffmpeg-64.exe", "ffmpeg.exe" } : new[] { "ffmpeg.exe" }; // (VideoExport 2 has only the one)
+            foreach (var name in names)
             foreach (var d in new[] { Path.Combine(dir, "ffmpeg"), Path.Combine(Path.Combine(dir, "VideoExport"), "ffmpeg"), Path.Combine(Path.Combine(BepInEx.Paths.PluginPath, "VideoExport"), "ffmpeg") })
             {
                 var exe = Path.Combine(d, name);
                 if (File.Exists(exe)) return exe;
             }
-            return null;
+            try
+            {
+                // a newer VideoExport may keep it elsewhere in its folder
+                var folder = Path.Combine(BepInEx.Paths.PluginPath, "VideoExport");
+                var found = Directory.Exists(folder) ? Directory.GetFiles(folder, "ffmpeg*.exe", SearchOption.AllDirectories).FirstOrDefault() : null;
+                if (found != null) return found;
+                var places = new List<string> { Path.Combine(BepInEx.Paths.GameRootPath, "UserData\\StudioEX\\ffmpeg") };
+                places.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Select(p => p.Trim().Trim('"')).Where(SafePaths.IsLocal));
+                return places.Select(p => Path.Combine(p, "ffmpeg.exe")).FirstOrDefault(File.Exists);
+            }
+            catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Looking for ffmpeg: " + e.Message); return null; }
         }
 
         /// <summary>
@@ -341,7 +393,7 @@ namespace StudioEX.Bridge.Api
         public static string MixAudio(string video, AudioMixer.Job job, int cropW = 0, int cropH = 0)
         {
             var ffmpeg = Ffmpeg();
-            if (ffmpeg == null) return "VideoExport's ffmpeg wasn't found";
+            if (ffmpeg == null) return "ffmpeg wasn't found";
             string ext = Path.GetExtension(video).ToLowerInvariant();
             string codec = ext == ".webm" ? "libopus -b:a 160k" : ext == ".avi" ? "libmp3lame -b:a 192k" : "aac -b:a 256k";
             string wav = null;
@@ -399,6 +451,16 @@ namespace StudioEX.Bridge.Api
             Set("_limitDurationNumber", saved[2]);
         }
 
+        /// <summary>A folder setting: a plain string, or a config entry (VideoExport 2).</summary>
+        private static string Text(string f)
+        {
+            var v = Get(f);
+            return v as string ?? v?.GetType().GetProperty("Value")?.GetValue(v, null) as string;
+        }
+
+        /// <summary>VideoExport 2 makes videos without image files in between: there are none to delete.</summary>
+        private static bool KeepsFrames => AccessTools.Field(T, "_autoDeleteImages") != null;
+
         private static object Get(string f) => AccessTools.Field(T, f).GetValue(AccessTools.Field(T, f).IsStatic ? null : Plugin);
         private static void Set(string f, object v)
         {
@@ -420,8 +482,8 @@ namespace StudioEX.Bridge.Api
                 { "frameLimit", DirectRender.Recording ? DirectRender.FrameLimit : Get("_recordingFrameLimit") },
                 { "message", DirectRender.Finishing ? "Finishing the video" : Get("_currentMessage") as string ?? "" },
                 { "progress", DirectRender.Recording ? (double)DirectRender.Frame / Math.Max(1, DirectRender.FrameLimit) : Convert.ToDouble(Get("_progressBarPercentage")) },
-                { "outputFolder", Get("_outputFolder") as string ?? "" },
-                { "framesFolder", Get("_globalFramesFolder") as string ?? "" },
+                { "outputFolder", Text("_outputFolder") ?? "" },
+                { "framesFolder", Text("_globalFramesFolder") ?? "" },
                 { "settings", new Dictionary<string, object>
                     {
                         { "fps", Get("_fps") }, { "exportFps", Get("_exportFps") },
@@ -429,12 +491,13 @@ namespace StudioEX.Bridge.Api
                         { "limitNumber", Convert.ToDouble(Get("_limitDurationNumber")) },
                         { "format", Get("_selectedExtension").ToString() },
                         { "resize", Get("_resize") }, { "width", Get("_resizeX") }, { "height", Get("_resizeY") },
-                        { "autoEncode", Get("_autoGenerateVideo") }, { "deleteFrames", Get("_autoDeleteImages") },
+                        { "autoEncode", Get("_autoGenerateVideo") }, { "deleteFrames", KeepsFrames ? Get("_autoDeleteImages") : null },
                         { "prewarm", Get("_prewarmLoopCount") },
                         { "audio", WithAudio },
                         { "warm", Warm }, { "encode", RenderSpeed.Encode }, { "draft", RenderSpeed.Draft }, { "frames", DirectRender.Frames },
                     }
                 },
+                { "standalone", Standalone },
                 { "gpuEncode", RenderSpeed.GpuWorks },
                 { "limits", EnumNames("_selectedLimitDuration") },
                 { "formats", EnumNames("_selectedExtension") },
@@ -470,14 +533,14 @@ namespace StudioEX.Bridge.Api
             {
                 var ft = AccessTools.Field(T, "_selectedExtension").FieldType;
                 string f = a.GetString("format");
-                if (Array.IndexOf(Enum.GetNames(ft), f) < 0) throw new BridgeException("Unknown format: " + f);
+                if (Array.IndexOf(Enum.GetNames(ft), f) < 0) throw new BridgeException(Standalone && (f == "GIF" || f == "AVI") ? f + " needs VideoExport" : "Unknown format: " + f);
                 Set("_selectedExtension", Enum.Parse(ft, f));
             }
             if (a.Has("resize")) Set("_resize", a.GetBool("resize"));
             if (a.Has("width")) Set("_resizeX", Math.Max(16, a.GetInt("width")));
             if (a.Has("height")) Set("_resizeY", Math.Max(16, a.GetInt("height")));
-            if (a.Has("autoEncode")) Set("_autoGenerateVideo", a.GetBool("autoEncode"));
-            if (a.Has("deleteFrames")) Set("_autoDeleteImages", a.GetBool("deleteFrames"));
+            if (a.Has("autoEncode") && !Standalone) Set("_autoGenerateVideo", a.GetBool("autoEncode"));
+            if (a.Has("deleteFrames") && KeepsFrames) Set("_autoDeleteImages", a.GetBool("deleteFrames"));
             if (a.Has("prewarm")) Set("_prewarmLoopCount", Math.Max(0, Math.Min(10, a.GetInt("prewarm"))));
             if (a.Has("audio")) WithAudio = a.GetBool("audio");
             ApplySpeed(a);

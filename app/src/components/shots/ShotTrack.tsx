@@ -52,6 +52,10 @@ export function ShotTrack() {
   const span = Math.max(duration, ...shots.map((s) => s.end));
   const pps = Math.max(1, w / Math.max(0.1, span));
   const xOf = (t: number) => t * pps;
+  const laidPps = useRef(0);
+  useLayoutEffect(() => {
+    laidPps.current = pps;
+  });
   const tOf = (x: number) => Math.min(duration, Math.max(0, x / pps));
   const sorted = useMemo(() => byStart(shots), [shots]);
   const issues = useMemo(() => problems(shots), [shots]);
@@ -184,7 +188,7 @@ export function ShotTrack() {
     <div className="sq-track-wrap">
       <div
         ref={wrap}
-        className="sq-track"
+        className={`sq-track ${pps !== laidPps.current || (drag.current && drag.current.kind !== 'move') ? '' : 'glide'}`}
         tabIndex={0}
         role="listbox"
         aria-label="Shots along the timeline"
@@ -246,7 +250,7 @@ export function ShotTrack() {
                 key={s.id}
                 role="option"
                 aria-selected={sel === s.id}
-                className={`sq-shot st-${s.status ?? 'idea'} ${sel === s.id ? 'sel' : ''} ${dropOn === s.id ? 'drop' : ''} ${narrow ? 'narrow' : ''}`}
+                className={`sq-shot ${drag.current?.id === s.id && drag.current.label !== 'Swap shots' ? 'held' : ''} st-${s.status ?? 'idea'} ${sel === s.id ? 'sel' : ''} ${dropOn === s.id ? 'drop' : ''} ${narrow ? 'narrow' : ''}`}
                 style={{ left, width }}
                 onPointerDown={(e) => onDown(e, s)}
                 onDoubleClick={() => lookThrough(s.id)}

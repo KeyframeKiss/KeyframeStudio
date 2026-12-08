@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { reducedMotion } from '../lib/feel';
 import { Icon, TypeIcon } from './Icon';
 import { Popover } from './Shell';
 import { AttachmentPanel } from './AttachmentPanel';
@@ -81,6 +82,20 @@ export function Outliner() {
     const m = new Map<number, number>();
     for (const n of Object.values(nodes)) for (const c of n.children) m.set(c, n.id);
     return m;
+  }, [nodes]);
+
+  // something just added lights up once (not a whole scene loading)
+  const known = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const was = known.current;
+    const now = new Set(Object.values(nodes).flatMap((n) => (n.type === 'node' ? [] : [n.id])));
+    known.current = now;
+    const born = [...now].filter((id) => !was.has(id));
+    if (!was.size || !born.length || born.length > 5 || reducedMotion() || [...was].some((id) => !now.has(id))) return;
+    const timer = window.setTimeout(() => {
+      for (const id of born) bodyRef.current?.querySelector(`[data-id="${id}"]`)?.animate([{ backgroundColor: 'color-mix(in srgb, var(--accent) 40%, transparent)' }, {}], { duration: 900, easing: 'ease-out' });
+    }, 60); // once its folder is open
+    return () => window.clearTimeout(timer);
   }, [nodes]);
 
   const animated = useMemo(() => {

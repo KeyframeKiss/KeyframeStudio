@@ -4,6 +4,7 @@ import type { WireTrack } from '../bridge/types';
 import { evaluate, fromFlat } from '../lib/curve';
 import { eulerFromQuat, quatFromEuler, slerp, unwrap, type Euler, type Quat } from '../lib/rotation';
 import { niceStep, snapToFrame } from '../lib/time';
+import { Glide } from '../lib/feel';
 import {
   call,
   displayName,
@@ -234,6 +235,7 @@ export function GraphEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const size = useRef({ w: 0, h: 0 });
   const view = useRef({ t0: 0, pps: 80, yMin: -1, yMax: 1 });
+  const glide = useRef(new Glide());
   const inter = useRef<Interaction>({ mode: 'none' });
   const dirty = useRef(true);
   const state = useRef({ visible, normalize, data });
@@ -285,7 +287,11 @@ export function GraphEditor() {
     }
     const pad = (vHi - vLo) * 0.12;
     const w = Math.max(100, size.current.w - PAD_L - 30);
-    view.current = { t0: tLo - 6 / (w / (tHi - tLo)), pps: w / (tHi - tLo), yMin: vLo - pad, yMax: vHi + pad };
+    const to = { t0: tLo - 6 / (w / (tHi - tLo)), pps: w / (tHi - tLo), yMin: vLo - pad, yMax: vHi + pad };
+    if (automatic) {
+      glide.current.stop();
+      view.current = to;
+    } else glide.current.to(view.current, to);
     dirty.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shot?.id, shot?.start, shot?.end, full]);
@@ -307,7 +313,7 @@ export function GraphEditor() {
   useEffect(() => {
     const onZoom = (e: Event) => {
       const d = (e as CustomEvent<string>).detail;
-      const v = view.current;
+      const v = glide.current.target(view.current) as typeof view.current;
       const w = size.current.w;
       if (d === 'duration') {
         const dur = Math.max(0.5, useStore.getState().tl?.duration ?? 10);
@@ -315,9 +321,9 @@ export function GraphEditor() {
         v.t0 = -6 / v.pps;
       } else if (d === 'in' || d === 'out') {
         const f = d === 'in' ? 1.25 : 0.8;
-        const px = X(liveTime());
+        const px = PAD_L + (liveTime() - v.t0) * v.pps;
         const ax = px >= PAD_L && px <= w ? px : PAD_L + (w - PAD_L) / 2;
-        const tAt = T(ax);
+        const tAt = v.t0 + (ax - PAD_L) / v.pps;
         v.pps = Math.max(2, Math.min(4000, v.pps * f));
         v.t0 = tAt - (ax - PAD_L) / v.pps;
         const mid = (v.yMin + v.yMax) / 2,
@@ -325,6 +331,7 @@ export function GraphEditor() {
         v.yMin = mid - half;
         v.yMax = mid + half;
       } else return;
+      glide.current.to(view.current, v, 160);
       dirty.current = true;
     };
     window.addEventListener('studioex:zoom', onZoom);
@@ -361,6 +368,10 @@ export function GraphEditor() {
       if (st.tl?.time !== drawnTime) {
         drawnTime = st.tl?.time;
         if (!st.tl?.playing) dirty.current = true; // while playing the throttled redraw below follows it
+      }
+      if (glide.current.on) {
+        glide.current.step(view.current);
+        dirty.current = true;
       }
       if (!dirty.current && !st.tl?.playing && inter.current.mode === 'none') return;
       // While playing only the playhead moves: redraw at ~20 fps instead of every frame (big graphs are costly).
@@ -564,6 +575,7 @@ export function GraphEditor() {
   const onPointerDown = (e: React.PointerEvent) => {
     const { x, y } = local(e);
     canvasRef.current!.setPointerCapture(e.pointerId);
+    glide.current.stop();
     const v = view.current;
     if (e.button === 1) {
       inter.current = { mode: 'pan', x, y, t0: v.t0, yMin: v.yMin, yMax: v.yMax };
@@ -674,6 +686,7 @@ export function GraphEditor() {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const { x, y } = local(e);
+      glide.current.stop();
       const v = view.current;
       if (e.ctrlKey) {
         const t = T(x);
@@ -755,6 +768,7 @@ export function GraphEditor() {
           pad={PAD_L}
           getView={() => ({ view: view.current, width: size.current.w })}
           setView={(v) => {
+            glide.current.stop();
             view.current = { ...view.current, t0: v.t0, pps: v.pps };
             dirty.current = true;
           }}

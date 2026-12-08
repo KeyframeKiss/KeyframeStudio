@@ -14,6 +14,7 @@ import { toggleCleanStudio } from '../state/studioUi';
 import { checkForUpdates } from '../lib/updates';
 import { openAnimations } from '../lib/animation';
 import { dropSelected } from '../lib/snapping';
+import { copyTransform, pasteTransform, spaceOut } from '../lib/arrange';
 interface Cmd {
   id: string;
   title: string;
@@ -62,6 +63,11 @@ function PaletteInner() {
       { id: 'scene.duplicate', group: 'Scene', title: 'Duplicate the selected objects', kbd: 'Ctrl D', keywords: 'copy clone', run: () => sceneIds().length ? duplicateObjects(sceneIds()) : toast('Select objects first', 'info') },
       { id: 'scene.group', group: 'Scene', title: 'Put the selected objects in a new folder', kbd: 'Ctrl G', keywords: 'group folder parent', run: () => groupObjects(sceneIds()) },
       { id: 'scene.drop', group: 'Scene', title: 'Drop the selected objects onto what is below', keywords: 'floor ground snap surface table land gravity', run: async () => toast(await dropSelected(), 'info') },
+      { id: 'scene.space', group: 'Scene', title: 'Space the selected objects evenly', keywords: 'distribute spread arrange row gap', run: () => spaceOut(sceneIds()) },
+      { id: 'scene.copyTransform', group: 'Scene', title: 'Copy position, rotation and scale', keywords: 'transform place match', run: () => copyTransform(sceneIds()[0]) },
+      { id: 'scene.pastePos', group: 'Scene', title: 'Paste position', keywords: 'transform place match move same', run: () => pasteTransform(sceneIds(), ['pos']) },
+      { id: 'scene.pasteRot', group: 'Scene', title: 'Paste rotation', keywords: 'transform turn match same', run: () => pasteTransform(sceneIds(), ['rot']) },
+      { id: 'scene.pasteScale', group: 'Scene', title: 'Paste scale', keywords: 'transform size match same', run: () => pasteTransform(sceneIds(), ['scale']) },
       { id: 'scene.addSpot', group: 'Scene', title: 'Add a spot light from the view', keywords: 'light lamp add', run: () => addSceneLight('spot') },
       { id: 'scene.addPoint', group: 'Scene', title: 'Add a point light', keywords: 'light lamp bulb add', run: () => addSceneLight('point') },
       { id: 'scene.addSun', group: 'Scene', title: 'Add a sun light from the view', keywords: 'light directional moon add', run: () => addSceneLight('sun') },

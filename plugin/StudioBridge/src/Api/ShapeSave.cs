@@ -143,7 +143,7 @@ namespace StudioEX.Bridge.Api
                 // the meshes it was on are gone with the old character: the game's own back on any renderer that's kept
                 // (a replaced character keeps its body's), our copies destroyed
                 foreach (var p in Parts.Values.Where(x => x.Cha == ChaControl).ToList()) { Drop(p); Forget(p); }
-                if (cs == null && Set.KeepOnReplace && Shapes.TryGetValue(ChaControl, out var was) && was.Layers.Count > 0)
+                if (cs == null && Set.KeepOnReplace && CharaSwap.Exact != ChaControl && Shapes.TryGetValue(ChaControl, out var was) && was.Layers.Count > 0)
                 {
                     // a character replaced by one with no sculpting of its own: it keeps the body's and hair's (where the
                     // meshes match: a different body's points are left alone)

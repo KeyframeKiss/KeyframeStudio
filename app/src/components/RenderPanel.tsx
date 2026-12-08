@@ -3,6 +3,7 @@ import { pressable } from '../lib/pressable';
 import { Help } from './Help';
 import { DragNumber } from './DragNumber';
 import { bridge } from '../bridge/client';
+import { featureWorks } from '../bridge/types';
 import { call, lsSet, refreshShots, seekNow, setLiveCuts, toast, useStore } from '../state/store';
 import { lastVersions, needsVersions, sameSize, SIZES, toWire, useRenderVersions, type RenderVersion } from '../lib/renderVersions';
 import { FramingCard } from './RenderFraming';
@@ -26,7 +27,7 @@ interface RenderStatus {
     width: number;
     height: number;
     autoEncode: boolean;
-    deleteFrames: boolean;
+    deleteFrames: boolean | null; // null: VideoExport makes videos without image files
     prewarm: number;
     audio: boolean;
     /** before recording, so physics settle: off, quick (1.5 s), play (the range played through first) */
@@ -38,6 +39,8 @@ interface RenderStatus {
     /** straight to video (frames piped into the encoder as they're rendered) or VideoExport's image files */
     frames?: Frames;
   };
+  /** no usable VideoExport: always straight to video */
+  standalone?: boolean;
   /** the NVIDIA encoder works here (null while it's being checked) */
   gpuEncode?: boolean | null;
   limits: string[];
@@ -72,7 +75,8 @@ const speedPrefs = (): { warm?: Warm; encode?: Encode; draft?: boolean; frames?:
   }
 };
 
-const FORMAT_HINT: Record<string, string> = { MP4: 'Best for sharing', WEBM: 'Web, smaller files', GIF: 'Short loops, no sound', AVI: 'For editing software' };
+const FORMAT_HINT: Record<string, string> = { MP4: 'Best for sharing', WEBM: 'Web, smaller files', GIF: 'Short loops, no sound', AVI: 'For editing software', MOV: 'For editing software', MKV: 'Any player', WEBP: 'Short loops, no sound', AVIF: 'Short loops, no sound' };
+const SILENT = new Set(['GIF', 'WEBP', 'AVIF']);
 
 /** Shoot › Output › Video: make a video of the timeline (or of each shot) through the installed VideoExport plugin. */
 export function RenderPanel() {
@@ -203,7 +207,7 @@ export function RenderPanel() {
     call<RenderStatus>('render.stop').then((r) => r && setSt(r));
   };
 
-  if (feature && feature.status !== 'ok' && feature.status !== 'untested')
+  if (feature && !featureWorks(feature))
     return (
       <div className="empty">
         <strong>Render needs VideoExport</strong>
@@ -269,8 +273,8 @@ export function RenderPanel() {
     frames != null ? `${frames.toLocaleString()} frames` : '',
     s.warm === 'play' ? `${Math.max(1, s.prewarm)} warm-up play${s.prewarm > 1 ? 's' : ''}` : '',
     s.draft ? 'draft' : '',
-    s.frames === 'direct' && DIRECT_FORMATS.includes(s.format) && s.autoEncode ? 'straight to video' : '',
-    s.autoEncode && s.audio && audioClips > 0 && s.format !== 'GIF' ? `with audio (${audioClips} clip${audioClips > 1 ? 's' : ''})` : '',
+    (st.standalone || s.frames === 'direct') && DIRECT_FORMATS.includes(s.format) && s.autoEncode ? 'straight to video' : '',
+    s.autoEncode && s.audio && audioClips > 0 && !SILENT.has(s.format) ? `with audio (${audioClips} clip${audioClips > 1 ? 's' : ''})` : '',
   ].filter(Boolean);
 
   return (
@@ -388,7 +392,7 @@ export function RenderPanel() {
                 ))}
               </div>
             </div>
-            <div className="cleanup-row">
+            {!st.standalone && <div className="cleanup-row">
               <span>
                 Recording
                 <Help text="How frames become the video." />
@@ -411,7 +415,7 @@ export function RenderPanel() {
                   );
                 })}
               </div>
-            </div>
+            </div>}
             <div className="cleanup-row">
               <span>
                 Speed
@@ -520,15 +524,19 @@ export function RenderPanel() {
                 <input type="checkbox" checked={liveCuts} disabled={running} onChange={(e) => setLiveCuts(e.target.checked)} /> Play the edit ({shots.length} shot{shots.length === 1 ? '' : 's'})
               </label>
             )}
-            <label className="rigs-opt" style={{ marginTop: shots.length > 0 && what === 'timeline' ? 0 : 10 }}>
-              <input type="checkbox" checked={s.autoEncode} disabled={running} onChange={(e) => set({ autoEncode: e.target.checked })} /> Make the video when done
-            </label>
-            <label className="rigs-opt" style={{ marginTop: 0 }}>
-              <input type="checkbox" checked={s.deleteFrames} disabled={running || !s.autoEncode} onChange={(e) => set({ deleteFrames: e.target.checked })} /> Delete the frame images afterwards
-            </label>
-            <label className="rigs-opt" style={{ marginTop: 0 }}>
-              <input type="checkbox" checked={s.audio} disabled={running || !s.autoEncode || s.format === 'GIF'} onChange={(e) => set({ audio: e.target.checked })} /> Include the audio
-              {s.format === 'GIF' ? ' (no sound in GIFs)' : audioClips ? ` (${audioClips} clip${audioClips > 1 ? 's' : ''})` : ' (no audio in this scene)'}
+            {!st.standalone && (
+              <label className="rigs-opt" style={{ marginTop: shots.length > 0 && what === 'timeline' ? 0 : 10 }}>
+                <input type="checkbox" checked={s.autoEncode} disabled={running} onChange={(e) => set({ autoEncode: e.target.checked })} /> Make the video when done
+              </label>
+            )}
+            {s.deleteFrames != null && (
+              <label className="rigs-opt" style={{ marginTop: 0 }}>
+                <input type="checkbox" checked={s.deleteFrames} disabled={running || !s.autoEncode} onChange={(e) => set({ deleteFrames: e.target.checked })} /> Delete the frame images afterwards
+              </label>
+            )}
+            <label className="rigs-opt" style={{ marginTop: st.standalone ? 10 : 0 }}>
+              <input type="checkbox" checked={s.audio} disabled={running || !s.autoEncode || SILENT.has(s.format)} onChange={(e) => set({ audio: e.target.checked })} /> Include the audio
+              {SILENT.has(s.format) ? ` (no sound in ${s.format})` : audioClips ? ` (${audioClips} clip${audioClips > 1 ? 's' : ''})` : ' (no audio in this scene)'}
             </label>
           </div>
         </div>

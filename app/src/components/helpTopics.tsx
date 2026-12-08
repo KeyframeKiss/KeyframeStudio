@@ -153,10 +153,24 @@ export const TOPICS: Topic[] = [
         </ul>
         <h4>Keeping it readable</h4>
         <ul>
+          <li>Keys too close to tell apart show as a bar: click to select them, drag to move, double-click to zoom in</li>
           <li><K>Ctrl G</K> puts tracks in a folder</li>
           <li><K>Ctrl F</K> searches tracks</li>
           <li><K>F</K> frames the keys, <K>Shift F</K> shows the whole length</li>
           <li><K>+</K> / <K>−</K> or <K>Ctrl</K> + wheel to zoom</li>
+        </ul>
+        <h4>Clips</h4>
+        <ul>
+          <li>A folder's keys are one clip: drag it to move, drag an end to stretch, right-click to repeat or cut</li>
+          <li>Make one from your own keys: select them, right-click, <b>Make a clip</b></li>
+          <li>A built motion shows its blocks; double-click one to open it in the Motion builder</li>
+        </ul>
+        <h4>Edits on top</h4>
+        <ul>
+          <li>Turn on <b>Key on top of the motion</b> (next to Key changes), pose, and key: the motion's own keys stay as they are</li>
+          <li>Drag an edit to move it, its ends to trim it, its upper corners to ease it</li>
+          <li>Pose and key inside it to change it; click it for strength, on / off and <b>Merge into the keys</b></li>
+          <li>The scene plays the same without Keyframe Studio</li>
         </ul>
         <h4>The graph editor</h4>
         <p>
@@ -333,6 +347,8 @@ export const TOPICS: Topic[] = [
           <li>Hold <K>Alt</K> and drag an object's middle to rest it on what's under the pointer</li>
           <li><K>Ctrl</K> <K>B</K> drops the selected objects onto what's below</li>
           <li>Hover overlapping markers to fan them out</li>
+          <li>With several objects selected, <b>Arrange</b> (in the Object panel) lines them up with the first one, or spaces them out</li>
+          <li><b>Copy</b> and <b>Paste</b> under Transform put one object's position, rotation or scale on others</li>
         </ul>
         <h4>The view group in the bottom bar</h4>
         <ul>
@@ -625,11 +641,11 @@ export const TOPICS: Topic[] = [
     id: 'render',
     group: 'Shoot',
     title: 'Rendering a video',
-    summary: 'VideoExport: the whole timeline or each shot, several sizes in one go.',
+    summary: 'The whole timeline or each shot, several sizes in one go.',
     where: { label: 'Shoot › Output', ws: 'shoot', tab: 'render' },
     body: (
       <>
-        <p>Records the timeline to a video with VideoExport.</p>
+        <p>Records the timeline to a video. GIF, AVI and image files need VideoExport.</p>
         <ul>
           <li><b>What to render</b>: the whole timeline or each shot</li>
           <li><b>Versions</b>: several sizes in one go</li>
@@ -710,7 +726,7 @@ export const TOPICS: Topic[] = [
         </ul>
         <p><b>Mods</b> lists every mod the scene and its characters use, what uses each one, and its website.</p>
         <h4>Characters</h4>
-        <p><b>Add</b> puts a character card in the scene. <b>Swap</b> replaces the selected character.</p>
+        <p><b>Add</b> puts a character card in the scene. <b>Swap</b> replaces the selected character and keeps its keys, bone edits and attachments; anything with no match on the new one is named. Undo brings the old one back. Right-click a card to keep the height.</p>
         <h4>Objects</h4>
         <p>Every item from Studio and mods. Double-click to add one.</p>
         <p>Select an item to edit it in the <b>Object</b> panel.</p>
@@ -809,6 +825,8 @@ export const TOPICS: Topic[] = [
         <dd>Press <b>Update the bridge</b> in About &amp; diagnostics, then restart CharaStudio.</dd>
         <dt>A feature is greyed out or says it's off</dt>
         <dd>It needs a mod. <b>About &amp; diagnostics</b> says which.</dd>
+        <dt>A mod "changed" after you updated it</dt>
+        <dd>Only what it names is off. Go back to the version it mentions, or wait for a Keyframe Studio update.</dd>
         <dt>A message disappeared before you could read it</dt>
         <dd>Open <b>Messages</b> in the status bar.</dd>
         <dt>A character won't play the animation you picked</dt>

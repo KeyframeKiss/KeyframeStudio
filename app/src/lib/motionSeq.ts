@@ -114,14 +114,14 @@ export async function loadAll() {
 }
 
 /** Change a character's sequence: shown at once, built by the bridge (one undo step with the keys). */
-export async function setSeq(id: number, seq: Seq, label = 'Edit motion') {
+export async function setSeq(id: number, seq: Seq, label = 'Edit motion', along?: { from: number; start: number; scale: number }) {
   const blocks = [...seq.blocks].sort((a, b) => a.start - b.start);
   const next = { ...seq, blocks };
   // the copy shown keeps no one-off requests (clearing edits is sent once)
   const shown = { ...next, blocks: blocks.map(({ clearTweaks: _, ...b }) => b) };
   const t = (latest[id] = ++token);
   useMotion.setState((s) => ({ seqs: { ...s.seqs, [id]: shown }, building: { ...s.building, [id]: -1 } }));
-  const r = await call('motion.seq.set', { id, seq: next, label, token: t });
+  const r = await call('motion.seq.set', { id, seq: next, label, token: t, along });
   if (!r && latest[id] === t) {
     useMotion.setState((s) => {
       const building = { ...s.building };

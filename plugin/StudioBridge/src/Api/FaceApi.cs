@@ -481,7 +481,7 @@ namespace StudioEX.Bridge.Api
                     if (i < 0) continue; // this character's mesh doesn't have it
                     float baseW = set.Dirty.TryGetValue(kv.Key, out var ed) ? ed.Original : set.Renderer.GetBlendShapeWeight(i);
                     float w = baseW + (Convert.ToSingle(kv.Value) - baseW) * k;
-                    _setShape.Invoke(set.Editor, new object[] { set.Renderer, i, Mathf.Clamp(w, 0f, 100f) });
+                    set.Set(i, Mathf.Clamp(w, 0f, 100f));
                 }
             }
         }
@@ -568,12 +568,14 @@ namespace StudioEX.Bridge.Api
         {
             private readonly Target _t;
             private readonly List<KeyValuePair<Transform, BoneState>> _states;
+            private readonly List<string> _names; // a character swap rebuilds the head: its bones are found again by name
             private readonly string _key;
 
             public FaceUndo(Target t, List<Transform> bones, string bone, string[] channels)
             {
                 _t = t;
                 _states = bones.Select(b => new KeyValuePair<Transform, BoneState>(b, Read(t, b))).ToList();
+                _names = bones.Select(b => b.name).ToList();
                 _key = bone + "|" + (channels == null ? "reset" : string.Join(",", channels));
             }
 
@@ -584,12 +586,13 @@ namespace StudioEX.Bridge.Api
             public IUndoEntry Restore()
             {
                 if (_t.Root == null) throw new InvalidOperationException("character deleted");
-                var inverse = new FaceUndo(_t, _states.Select(s => s.Key).Where(b => b != null).ToList(), _key.Split('|')[0], null);
-                foreach (var kv in _states)
+                var live = _states.Select((s, i) => s.Key != null ? s.Key : Bone(_t, _names[i])).ToList();
+                var inverse = new FaceUndo(_t, live.Where(b => b != null).ToList(), _key.Split('|')[0], null);
+                for (int i = 0; i < live.Count; i++)
                 {
-                    var b = kv.Key;
+                    var b = live[i];
                     if (b == null) continue;
-                    var s = kv.Value;
+                    var s = _states[i].Value;
                     ResetBone(_t, b, "all");
                     if (s.HasPos) _setPos.Invoke(_t.Bones, new object[] { b, s.Pos });
                     if (s.HasRot) _setRot.Invoke(_t.Bones, new object[] { b, s.Rot });
@@ -598,6 +601,35 @@ namespace StudioEX.Bridge.Api
                 return inverse;
             }
         }
+
+        // ---------------- character swap (CharaSwap) ----------------
+
+        /// <summary>A character's edited face parts, by path.</summary>
+        internal static object KeepEdits(OCIChar c)
+        {
+            if (!Resolve()) return null;
+            var t = GetTarget(new Dictionary<string, object> { { "id", c.objectInfo.dicKey } });
+            return ((IDictionary)_fDirty.GetValue(t.Bones)).Keys.Cast<GameObject>().Where(g => g != null && g.name.StartsWith("cf_J_", StringComparison.Ordinal))
+                .Select(g => new KeyValuePair<string, BoneState>(g.name, Read(t, g.transform))).Where(kv => Bone(t, "cf_J_N_FaceRoot") is Transform root && root != null && Bone(t, kv.Key).IsChildOf(root)).ToList();
+        }
+
+        /// <summary>Another face under the same edits: each part as far moved and scaled from this face's own place as it was from the old one's.</summary>
+        internal static void OntoFace(OCIChar c, object kept)
+        {
+            if (!(kept is List<KeyValuePair<string, BoneState>> edits)) return;
+            var t = GetTarget(new Dictionary<string, object> { { "id", c.objectInfo.dicKey } });
+            foreach (var kv in edits)
+            {
+                var b = Bone(t, kv.Key);
+                if (b == null) continue;
+                BoneState was = kv.Value, now = Read(t, b);
+                if (was.HasPos && now.HasPos) _setPos.Invoke(t.Bones, new object[] { b, now.BasePos + was.Pos - was.BasePos });
+                if (was.HasScale && now.HasScale)
+                    _setScale.Invoke(t.Bones, new object[] { b, new Vector3(Ratio(was.Scale.x, was.BaseScale.x) * now.BaseScale.x, Ratio(was.Scale.y, was.BaseScale.y) * now.BaseScale.y, Ratio(was.Scale.z, was.BaseScale.z) * now.BaseScale.z) });
+            }
+        }
+
+        private static float Ratio(float v, float of) => Mathf.Abs(of) < 1e-5f ? 1f : v / of;
 
         // ---------------- close-up view ----------------
 
@@ -811,7 +843,7 @@ namespace StudioEX.Bridge.Api
         // and forces those weights on top of the expression system every frame.
 
         private static bool _shResolved;
-        private static FieldInfo _fShapesEditor, _fSmrs, _fNames, _fDirtyShapes, _fBsWeight, _fBsOriginal;
+        private static FieldInfo _fShapesEditor, _fSmrs, _fNames, _fDirtyShapes, _fBsWeight, _fBsOriginal, _fBrRenderer, _fBrDirty;
         private static MethodInfo _setShape;
 
         private static bool ResolveShapes()
@@ -822,13 +854,18 @@ namespace StudioEX.Bridge.Api
             var bse = AccessTools.TypeByName("HSPE.AMModules.BlendShapesEditor");
             if (bse == null) return false;
             _fShapesEditor = AccessTools.Field(_pcType, "_blendShapesEditor");
-            _fSmrs = AccessTools.Field(bse, "_skinnedMeshRenderers");
+            // KKPE 2.2x keeps each mesh, its shapes' edits and how to set them in one class of its own
+            var br = bse.GetNestedType("BlendRenderer", BindingFlags.NonPublic | BindingFlags.Public);
+            _fBrRenderer = br == null ? null : AccessTools.Field(br, "_renderer");
+            _fBrDirty = br == null ? null : AccessTools.Field(br, "_dirtyBlends");
+            _fSmrs = AccessTools.Field(bse, "_skinnedMeshRenderers") ?? (_fBrRenderer == null ? null : AccessTools.Field(bse, "_blendRenderers"));
             _fNames = AccessTools.Field(bse, "_rendererNames");
             _fDirtyShapes = AccessTools.Field(bse, "_dirtySkinnedMeshRenderers");
-            _setShape = AccessTools.Method(bse, "SetBlendShapeWeight", new[] { typeof(SkinnedMeshRenderer), typeof(int), typeof(float) });
+            _setShape = br != null ? AccessTools.Method(br, "SetBlendShapeWeight", new[] { typeof(string), typeof(float) })
+                : AccessTools.Method(bse, "SetBlendShapeWeight", new[] { typeof(SkinnedMeshRenderer), typeof(int), typeof(float) });
             var bd = bse.GetNestedType("BlendShapeData", BindingFlags.NonPublic | BindingFlags.Public);
             if (bd != null) { _fBsWeight = AccessTools.Field(bd, "weight"); _fBsOriginal = AccessTools.Field(bd, "originalWeight"); }
-            if (_fShapesEditor == null || _fSmrs == null || _fDirtyShapes == null || _fBsWeight == null || _fBsOriginal == null) _setShape = null;
+            if (_fShapesEditor == null || _fSmrs == null || _fDirtyShapes == null && _fBrDirty == null || _fBsWeight == null || _fBsOriginal == null) _setShape = null;
             if (_setShape == null) StudioBridgePlugin.Logger.LogWarning("Face Studio: KKPE blendshape editor not supported in this version");
             return _setShape != null;
         }
@@ -839,7 +876,11 @@ namespace StudioEX.Bridge.Api
         {
             public string Key;
             public SkinnedMeshRenderer Renderer;
-            public object Editor;
+            public object Editor;          // what sets a shape: KKPE's editor, or (2.2x) its entry for this mesh
+
+            public void Set(int i, float weight) =>
+                _setShape.Invoke(Editor, _fBrDirty != null ? new object[] { Renderer.sharedMesh.GetBlendShapeName(i), weight } : new object[] { Renderer, i, weight });
+
             public IDictionary DirtyMap;   // name -> BlendShapeData (KKPE's own dictionary)
             public Dictionary<string, ShapeEdit> Dirty = new Dictionary<string, ShapeEdit>();
         }
@@ -853,14 +894,20 @@ namespace StudioEX.Bridge.Api
             var ed = pc != null ? _fShapesEditor.GetValue(pc) : null;
             if (ed == null) return list;
             var smrs = (IDictionary)_fSmrs.GetValue(ed);
-            var dirty = (IDictionary)_fDirtyShapes.GetValue(ed);
+            var dirty = _fBrDirty != null ? null : (IDictionary)_fDirtyShapes.GetValue(ed);
             var head = c.charInfo.objHead != null ? c.charInfo.objHead.transform : null;
             foreach (DictionaryEntry e in smrs)
             {
-                var r = e.Value as SkinnedMeshRenderer;
+                var r = (_fBrDirty != null ? _fBrRenderer.GetValue(e.Value) : e.Value) as SkinnedMeshRenderer;
                 if (r == null || r.sharedMesh == null || r.sharedMesh.blendShapeCount == 0) continue;
                 if (head != null && !r.transform.IsChildOf(head)) continue;
-                var set = new HeadShapeSet { Key = (string)e.Key, Renderer = r, Editor = ed, DirtyMap = dirty.Contains(e.Key) ? (IDictionary)dirty[e.Key] : null };
+                var set = new HeadShapeSet { Key = (string)e.Key, Renderer = r, Editor = ed };
+                if (_fBrDirty != null)
+                {
+                    set.Editor = e.Value;
+                    set.DirtyMap = (IDictionary)_fBrDirty.GetValue(e.Value);
+                }
+                else if (dirty.Contains(e.Key)) set.DirtyMap = (IDictionary)dirty[e.Key];
                 if (set.DirtyMap != null)
                     foreach (DictionaryEntry d in set.DirtyMap)
                         set.Dirty[(string)d.Key] = new ShapeEdit { Weight = (float)_fBsWeight.GetValue(d.Value), Original = (float)_fBsOriginal.GetValue(d.Value) };
@@ -915,7 +962,7 @@ namespace StudioEX.Bridge.Api
             if (i < 0 || i >= set.Renderer.sharedMesh.blendShapeCount) throw new BridgeException("No such blendshape");
             string n = set.Renderer.sharedMesh.GetBlendShapeName(i);
             UndoStack.Push(new ShapeUndo(c, set.Key, new[] { n }, "shape|" + set.Key + "|" + n));
-            _setShape.Invoke(set.Editor, new object[] { set.Renderer, i, Mathf.Clamp(a.GetFloat("weight"), 0f, 100f) });
+            set.Set(i, Mathf.Clamp(a.GetFloat("weight"), 0f, 100f));
             return true;
         }
 
@@ -975,7 +1022,7 @@ namespace StudioEX.Bridge.Api
                     if (kv.Value == null) continue;
                     int i = set.Renderer.sharedMesh.GetBlendShapeIndex(kv.Key);
                     if (i < 0) continue;
-                    _setShape.Invoke(set.Editor, new object[] { set.Renderer, i, kv.Value.Value.Weight });
+                    set.Set(i, kv.Value.Value.Weight);
                     // keep KKPE's notion of the original weight
                     var fresh = HeadShapes(_c).FirstOrDefault(x => x.Key == _key);
                     if (fresh?.DirtyMap != null && fresh.DirtyMap.Contains(kv.Key)) _fBsOriginal.SetValue(fresh.DirtyMap[kv.Key], kv.Value.Value.Original);

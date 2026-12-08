@@ -1,0 +1,7 @@
+{
+  "IllusionMods/HSPlugins": { "tag": "r2.26", "mods": "Timeline, KKPE, NodesConstraints, VideoExport" },
+  "IllusionMods/KK_Plugins": { "tag": "v273.1", "mods": "Material Editor, TwoLut" },
+  "ManlyMarco/ABMX": { "tag": "v5.4", "mods": "ABMX" },
+  "IllusionMods/IllusionModdingAPI": { "tag": "v1.48.1", "mods": "Modding API" },
+  "IllusionMods/BepisPlugins": { "tag": "r21.1.4.1", "mods": "BepisPlugins (Sideloader, Screencap)" }
+}

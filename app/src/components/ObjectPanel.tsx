@@ -7,6 +7,7 @@ import { Num, Vec } from './AbmxSection';
 import { Slider } from './CharacterPanel';
 import { ColorInput, Switch } from './LookPanel';
 import { TypeIcon } from './Icon';
+import { ArrangeSection, CopyPaste } from './ArrangeSection';
 
 type V3 = [number, number, number];
 type RGBA = [number, number, number, number];
@@ -67,6 +68,11 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
     const h = window.setInterval(refresh, 700);
     return () => window.clearInterval(h);
   }, [primary, refresh]);
+
+  const refreshNow = () => {
+    lastEdit.current = -1e9;
+    refresh();
+  };
 
   // Slider drags: apply locally at once, send merged patches at most once per frame (live in Studio).
   const pending = useRef<Record<string, unknown> | null>(null);
@@ -147,8 +153,10 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
               </button>
             )}
           </div>
+          <CopyPaste id={primary} ids={ids} tr={tr} onDone={refreshNow} />
         </div>
       )}
+      {multi && <ArrangeSection ids={ids} onDone={refreshNow} />}
 
       {(st.folder || st.camera) && (
         <div className="section">

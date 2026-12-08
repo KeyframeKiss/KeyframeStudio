@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { openLibrary, showTab, workingShot, renderShots, displayName, setOutputMode, useStore, type LibraryPage } from '../state/store';
 import { EmptyState, PageEmpty } from './EditorBits';
+import { featureWorks } from '../bridge/types';
 import { BodySliders } from './AbmxSection';
 import { PosingPage } from './PosingPage';
 import { SculptPage } from './SculptPage';
@@ -172,14 +173,14 @@ const ANIMATE_TABS: SubTab[] = [
   { id: 'timeline', label: 'Timeline', icon: 'tracks', hint: 'Dope sheet and graph editor (Tab)' },
   { id: 'motion', label: 'Motion builder', icon: 'animate', hint: 'Blend clips and poses into keys' },
   { id: 'face', label: 'Face', icon: 'target', hint: 'Expressions, lip-sync, blinks' },
-  { id: 'cleanup', label: 'Cleanup', icon: 'sliders', hint: 'Fix and tidy animation' },
   { id: 'routes', label: 'Paths', icon: 'map', hint: 'Paths that things follow' },
+  { id: 'cleanup', label: 'Cleanup', icon: 'sliders', hint: 'Fix and tidy animation' },
 ];
 
 export function AnimateWorkspace() {
   const shot = useStore(workingShot);
   const loop = useStore((s) => s.loopShot);
-  const canRender = useStore((s) => s.hello?.features?.some((f) => f.id === 'render' && f.status !== 'off'));
+  const canRender = useStore((s) => s.hello?.features?.some((f) => f.id === 'render' && featureWorks(f)));
   const sizes = usePanelSizes('animate');
   const [tab, pick] = useCenterTab('animate', ANIMATE_TABS);
   return (

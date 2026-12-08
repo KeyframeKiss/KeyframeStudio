@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ask } from './Dialogs';
 import { bridge } from '../bridge/client';
 import { parseTags, useLibMeta } from '../lib/libmeta';
 import { pressable } from '../lib/pressable';
@@ -80,13 +79,10 @@ export function CharacterLibrary() {
     lib.markUsed(keyOf(c));
     toast(`${label(c)} added`);
   };
-  const swap = async (c: Card) => {
+  // the store's cards.swapped says how it went
+  const swap = async (c: Card, keepHeight = false) => {
     if (chars.length !== 1) return toast('Select one character to swap');
-    if (!(await ask(`Swap the selected character for ${label(c)}? This can't be undone.`))) return;
-    if (await call('cards.swap', { id: chars[0], path: c.path })) {
-      lib.markUsed(keyOf(c));
-      toast(`Now ${label(c)}`);
-    }
+    if (await call('cards.swap', { id: chars[0], path: c.path, keepHeight })) lib.markUsed(keyOf(c));
   };
   const openMenu = (e: React.MouseEvent, c: Card) => {
     e.preventDefault();
@@ -97,7 +93,8 @@ export function CharacterLibrary() {
       items: [
         { header: true, label: label(c) },
         { label: 'Add to scene', action: () => add(c) },
-        { label: 'Swap the selected character for this one…', action: () => swap(c) },
+        { label: 'Swap the selected character for this one', action: () => swap(c) },
+        { label: 'Swap, keep the height', action: () => swap(c, true) },
         { label: m.favorite ? 'Remove from favourites' : 'Add to favourites', action: () => lib.toggleFavorite(keyOf(c)) },
         {
           label: 'Edit tags…',

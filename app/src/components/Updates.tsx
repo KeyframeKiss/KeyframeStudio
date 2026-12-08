@@ -1,6 +1,7 @@
 import { checkForUpdates, compareVersions, setAutoUpdateCheck, skipUpdate, useNewerVersion, useUpdates } from '../lib/updates';
 import { openLibrary, useStore } from '../state/store';
 import { Icon } from './Icon';
+import { ModsOff } from './ModNotices';
 
 /** The connected bridge's version against this app's: < 0 bridge older, > 0 bridge newer, 0 / null fine or unknown. */
 function useBridgeGap(): { gap: number; bridge: string; app: string } | null {
@@ -30,6 +31,7 @@ export function UpdateNotices() {
           {bridge.gap < 0 ? 'Update the bridge' : 'App is older than the bridge'}
         </button>
       )}
+      <ModsOff />
       {newer && (
         <button
           className={`hdr-notice ${newer.security ? 'urgent' : ''}`}

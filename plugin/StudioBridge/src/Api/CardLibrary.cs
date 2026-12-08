@@ -169,15 +169,10 @@ namespace StudioEX.Bridge.Api
             }
         }
 
-        /// <summary>args: {id, path} — the character takes on another card (pose and animation stay). Not undoable.</summary>
+        /// <summary>args: {id, path, keepHeight} — the character takes on another card; what the scene put on it stays (see CharaSwap).</summary>
         private static object Swap(Dictionary<string, object> a)
         {
-            var path = CheckedCard(a);
-            var c = CharaApi.Chara(a.GetInt("id"));
-            c.ChangeChara(path);
-            // KK_FKIK only clears its "swapping" mark for a character with FK and IK both on; left set, it later turns
-            // body FK off on whichever character next switches FK + IK (see ViewportGizmos.ClearStaleFkikSwap)
-            if (!(c.oiCharInfo.enableFK && c.oiCharInfo.enableIK)) ViewportGizmos.ClearStaleFkikSwap();
+            CharaSwap.Run(CharaApi.Chara(a.GetInt("id")), CheckedCard(a), a.GetBool("keepHeight"));
             return true;
         }
     }

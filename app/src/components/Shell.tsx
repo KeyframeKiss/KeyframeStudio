@@ -14,6 +14,7 @@ import { parseTime } from '../lib/time';
 import { applyLayout, DENSITIES, deleteLayout, resetLayout, saveLayout, savedLayouts, setDensity, setPanelSizes, useDensity, usePanelSizes } from '../lib/layout';
 import { toggleCleanStudio, useStudioUi } from '../state/studioUi';
 import { UpdateNotices } from './Updates';
+import { setOnTop, useLayers } from '../lib/keyLayers';
 const WORKSPACES: { id: Workspace; label: string; icon: string; hint: string }[] = [
   { id: 'animate', label: 'Animate', icon: 'animate', hint: 'Timeline, keys and curves (Ctrl+1)' },
   { id: 'pose', label: 'Character', icon: 'pose', hint: 'Pose, face, outfit and body (Ctrl+2)' },
@@ -60,10 +61,10 @@ export function Header() {
         <span className="kbd">Ctrl K</span>
       </button>
       <div className="group">
-        <button className="btn icon" title="Undo (Ctrl+Z)" onClick={undo} disabled={status !== 'open'}>
+        <button className="btn icon" data-tick="undo" title="Undo (Ctrl+Z)" onClick={undo} disabled={status !== 'open'}>
           <Icon name="undo" />
         </button>
-        <button className="btn icon" title="Redo (Ctrl+Y)" onClick={redo} disabled={status !== 'open'}>
+        <button className="btn icon" data-tick="redo" title="Redo (Ctrl+Y)" onClick={redo} disabled={status !== 'open'}>
           <Icon name="redo" />
         </button>
       </div>
@@ -196,6 +197,7 @@ export function TransportBar() {
   const pending = useStore((s) => s.pending);
   const autoKey = useStore((s) => s.autoKey);
   const autoKeyNew = useStore((s) => s.autoKeyNew);
+  const onTop = useLayers((s) => s.onTop);
   const snap = useStore((s) => s.snap);
   const disabled = status !== 'open' || !tl.has;
 
@@ -295,6 +297,11 @@ export function TransportBar() {
     </Popover>
     </div>
   );
+  const topButton = useStore.getState().hello?.commands.includes('timeline.editMode') && (
+    <button className={`btn icon ${onTop ? 'on' : ''}`} aria-pressed={onTop} aria-label="Key on top of the motion" title="Key on top of the motion" onClick={() => setOnTop(!onTop)} disabled={disabled}>
+      <Icon name="layers" />
+    </button>
+  );
   const changed = (
     <button className={`btn solid ${pending > 0 ? 'attention' : ''}`} onClick={keyChanged} disabled={disabled} title="Key what you changed (Shift+Enter)">
       Key changes{pending > 0 ? <span className="badge">{pending}</span> : null}
@@ -306,7 +313,7 @@ export function TransportBar() {
       <PathsGhostsSync />
       <OverlaySync />
       <button className={`btn play ${tl?.playing ? 'on' : ''}`} title="Play / Pause (Space)" onClick={togglePlay} disabled={disabled}>
-        <Icon name={tl?.playing ? 'pause' : 'play'} />
+        <Icon key={String(!!tl?.playing)} name={tl?.playing ? 'pause' : 'play'} />
       </button>
       {!narrow && navigation}
       <TimeField />
@@ -315,6 +322,7 @@ export function TransportBar() {
       {viewInline && viewOptions}
       {viewInline && <span className="sep" />}
       {!narrow && snapButton}
+      {!narrow && topButton}
       {!narrow && changed}
       <div className="split-btn">
         <button className={`btn ${autoKey ? 'rec' : 'solid'}`} onClick={() => setAutoKey(!autoKey)} disabled={disabled} title="Auto-key (R)">
@@ -336,10 +344,11 @@ export function TransportBar() {
             </div>
             <CheckRow on={autoKey} label={<>On <span className="kbd">R</span></>} onChange={(v) => setAutoKey(v)} />
             <CheckRow on={autoKeyNew} label="Also animate things that aren't animated yet" hint="Creates tracks as needed" onChange={(v) => setAutoKey(autoKey, v)} />
+            <CheckRow on={onTop} label="Key on top of the motion" onChange={(v) => setOnTop(v)} />
           </div>
         </Popover>
       </div>
-      <button className="btn primary" onClick={() => window.dispatchEvent(new CustomEvent('studioex:key'))} disabled={disabled} title="Key selected tracks at playhead (K)">
+      <button className="btn primary" data-tick="key" onClick={() => window.dispatchEvent(new CustomEvent('studioex:key'))} disabled={disabled} title="Key selected tracks at playhead (K)">
         <Icon name="key" size={13} /> Key
       </button>
       <Popover

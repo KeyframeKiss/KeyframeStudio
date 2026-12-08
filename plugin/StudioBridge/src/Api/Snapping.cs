@@ -628,7 +628,7 @@ namespace StudioEX.Bridge.Api
             finally
             {
                 End();
-                if (changed) UndoStack.Push(undo);
+                if (changed) UndoStack.PushStep(undo);
             }
             return new Dictionary<string, object> { { "moved", moved }, { "nothingBelow", stayed } };
         }

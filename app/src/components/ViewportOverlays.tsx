@@ -196,7 +196,7 @@ export function HandlesOptions() {
           <CheckRow on={!!g.surface} label="Snap to surfaces (Alt)" onChange={(v) => set({ gizmo: { surface: v } })} />
           <CheckRow on={!!g.align} label="Turn to match the surface" disabled={!g.surface} onChange={(v) => set({ gizmo: { align: v } })} />
           <CheckRow on={!!g.edges} label="Snap to edges" onChange={(v) => set({ gizmo: { edges: v } })} />
-          <button className="btn vo-drop" onClick={async () => toast(await dropSelected(), 'info')} title="Ctrl B in Studio">
+          <button className="btn solid vo-drop" onClick={async () => toast(await dropSelected(), 'info')} title="Ctrl B in Studio">
             Drop to the surface below
           </button>
         </>

@@ -22,6 +22,7 @@ namespace StudioEX.Bridge.Api
             public string Id, Label, ModName, Guid;
             public string[] Tested;            // versions verified with Keyframe Studio
             public Func<string> Probe;         // null = usable, otherwise why not
+            public Func<string> Without;       // works without the mod (our own version): what's lost then; null = it doesn't
             public string[] Commands = new string[0];
             public string[] Prefixes = new string[0];
             // evaluated
@@ -44,37 +45,37 @@ namespace StudioEX.Bridge.Api
             new Feature
             {
                 Id = "attachments", Label = "Prop attachments", ModName = "NodesConstraints", Guid = Attachments.Guid,
-                Tested = new string[0], Probe = Attachments.Probe, Prefixes = new[] { "attachment." },
+                Tested = new[] { "1.3.2", "1.7" }, Probe = Attachments.Probe, Prefixes = new[] { "attachment." },
             },
             new Feature
             {
                 Id = "timeline", Label = "Animation (dope sheet, graph, keys, auto-key, ghosts)",
-                ModName = "Timeline", Guid = StudioBridgePlugin.TimelineGuid, Tested = new[] { "1.3.0" },
+                ModName = "Timeline", Guid = StudioBridgePlugin.TimelineGuid, Tested = new[] { "1.3.0", "1.6" },
                 Probe = TimelineApi.Probe, Prefixes = new[] { "timeline.", "motion." },
             },
             new Feature
             {
                 Id = "faceParts", Label = "Face shape: face parts and saved faces",
-                ModName = "KKPE", Guid = "com.joan6694.kkplugins.kkpe", Tested = new[] { "2.17.0" },
+                ModName = "KKPE", Guid = "com.joan6694.kkplugins.kkpe", Tested = new[] { "2.17.0", "2.22" },
                 Probe = FaceApi.ProbeBones,
                 Commands = new[] { "face.get", "face.set", "face.reset", "face.savePreset", "face.applyPreset" },
             },
             new Feature
             {
                 Id = "faceShapes", Label = "Face shape: shapes (blendshapes)",
-                ModName = "KKPE", Guid = "com.joan6694.kkplugins.kkpe", Tested = new[] { "2.17.0" },
+                ModName = "KKPE", Guid = "com.joan6694.kkplugins.kkpe", Tested = new[] { "2.17.0", "2.22" },
                 Probe = FaceApi.ProbeShapes, Commands = new[] { "face.shapes", "face.setShape", "face.resetShapes" },
             },
             new Feature
             {
                 Id = "abmx", Label = "Body sliders (ABMX): Character › Body",
-                ModName = "KKABMX", Guid = "KKABMX.Core", Tested = new[] { "5.2" },
+                ModName = "KKABMX", Guid = "KKABMX.Core", Tested = new[] { "5.2", "5.4" },
                 Probe = () => JitProbe(typeof(AbmxApi)), Prefixes = new[] { "abmx." },
             },
             new Feature
             {
                 Id = "materials", Label = "Look: material tweaks and material rules in presets",
-                ModName = "Material Editor", Guid = "com.deathweasel.bepinex.materialeditor", Tested = new[] { "3.7.0" },
+                ModName = "Material Editor", Guid = "com.deathweasel.bepinex.materialeditor", Tested = new[] { "3.7.0", "4.1" },
                 Probe = () => JitProbe(typeof(MaterialLookApi)), Prefixes = new[] { "material." },
             },
             new Feature
@@ -86,8 +87,8 @@ namespace StudioEX.Bridge.Api
             new Feature
             {
                 Id = "render", Label = "Render & export (video, frames)",
-                ModName = "VideoExport", Guid = RenderApi.Guid, Tested = new[] { "1.3.0" },
-                Probe = RenderApi.Probe, Prefixes = new[] { "render." },
+                ModName = "VideoExport", Guid = RenderApi.Guid, Tested = new[] { "1.3.0", "2.1.1" },
+                Probe = RenderApi.Probe, Without = RenderApi.WithoutIt, Prefixes = new[] { "render." },
             },
             new Feature
             {
@@ -140,10 +141,27 @@ namespace StudioEX.Bridge.Api
             foreach (var f in Features)
             {
                 if (f.Status == "ok" || f.Status == "untested") continue;
-                if (f.Commands.Contains(cmd) || f.Prefixes.Any(p => cmd.StartsWith(p)))
-                    return f.Label + " is unavailable: " + f.Reason;
+                if (!(f.Commands.Contains(cmd) || f.Prefixes.Any(p => cmd.StartsWith(p))) || f.Without?.Invoke() != null) continue;
+                return f.Label + " is unavailable: " + f.Reason;
             }
             return null;
+        }
+
+        /// <summary>
+        /// A command failed because its mod no longer has something it calls (the probe can't see everything):
+        /// that feature goes off and the app is told, instead of failing again and again. → the reason, or null.
+        /// </summary>
+        public static string Broke(string cmd, Exception e)
+        {
+            if (cmd == null || !(e is MissingMemberException || e is TypeLoadException)) return null;
+            // Timeline carries most of the app: one missing call doesn't take all of it away
+            var f = Features.FirstOrDefault(x => x.Id != "timeline" && x.Status != "off" && x.Status != "missing" && (x.Commands.Contains(cmd) || x.Prefixes.Any(p => cmd.StartsWith(p))));
+            if (f == null) return null;
+            f.Status = "off";
+            if (f.Id == "render") RenderApi.GiveUp();
+            f.Reason = f.ModName + " " + f.Version + " works differently from the version Keyframe Studio supports (" + string.Join(", ", f.Tested) + "): " + e.Message;
+            StudioBridgePlugin.Instance?.Broadcast("compat.changed", null);
+            return f.Label + " is unavailable: " + f.Reason;
         }
 
         public static bool On(string id) => Features.Any(f => f.Id == id && (f.Status == "ok" || f.Status == "untested"));
@@ -158,6 +176,7 @@ namespace StudioEX.Bridge.Api
             { "tested", f.Tested.ToList<object>() },
             { "status", f.Status },
             { "reason", f.Reason },
+            { "without", f.Status == "off" || f.Status == "missing" ? f.Without?.Invoke() : null },
         }).ToList();
 
         /// <summary>

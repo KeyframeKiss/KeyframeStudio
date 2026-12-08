@@ -38,7 +38,9 @@ export function Group({ ws, id, title, icon, extra, defaultOpen = true, pinned =
     }
   });
   const ref = useRef<HTMLDivElement>(null);
+  const [eased, setEased] = useState(false); // only a group you open yourself eases in, not every new selection
   const toggle = () => {
+    setEased(true);
     setOpen(!open);
     try {
       localStorage.setItem(key, open ? '0' : '1');
@@ -68,7 +70,7 @@ export function Group({ ws, id, title, icon, extra, defaultOpen = true, pinned =
           </span>
         )}
       </div>
-      {open && <div className="group-content">{children}</div>}
+      {open && <div className={`group-content ${eased ? 'eased' : ''}`}>{children}</div>}
     </div>
   );
 }

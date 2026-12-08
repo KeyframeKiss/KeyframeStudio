@@ -102,6 +102,13 @@ namespace StudioEX.Bridge.Api
             }
         }
 
+        /// <summary>A button press: a step of its own, however quickly it follows the last one.</summary>
+        public static void PushStep(IUndoEntry e)
+        {
+            if (_group == null) _lastPush = -10f;
+            Push(e);
+        }
+
         public static void Push(IUndoEntry e)
         {
             if (e == null) return;
@@ -148,6 +155,7 @@ namespace StudioEX.Bridge.Api
 
         private static object Swap(List<IUndoEntry> from, List<IUndoEntry> to)
         {
+            CharaSwap.RequireSettled();
             if (from.Count == 0) return false;
             var e = from[from.Count - 1];
             from.RemoveAt(from.Count - 1);

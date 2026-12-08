@@ -70,6 +70,7 @@ export function MotionPage() {
   const [zoom, setZoom] = useState(1);
   const zoomAnchor = useRef<{ t: number; px: number } | null>(null);
   const drag = useRef<Drag | null>(null);
+  const laidPps = useRef(0);
   const wrap = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(800);
 
@@ -99,6 +100,9 @@ export function MotionPage() {
 
   const span = Math.max(duration, ...Object.values(seqs).map(seqEnd), 1) + 0.5;
   const pps = (w / span) * zoom;
+  useLayoutEffect(() => {
+    laidPps.current = pps;
+  });
   const xOf = (t: number) => t * pps;
   const snapT = (t: number) => Math.max(0, Math.round(t * fps) / fps);
   const step = tickStep(pps);
@@ -421,7 +425,8 @@ export function MotionPage() {
         <Help text="Clips and poses in a row, built into keys. Shift: drag without snapping · ← / →: nudge a frame" />
       </div>
 
-      <div className="mo-lanes" ref={wrap} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}>
+      {/* blocks glide to their place; not while zooming or trimming (those follow the pointer) */}
+      <div className={`mo-lanes ${pps !== laidPps.current || (drag.current && drag.current.kind !== 'move') ? '' : 'glide'}`} ref={wrap} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}>
        <div className="mo-content" style={{ width: LABEL_W + span * pps }}>
         <div className="mo-row mo-ruler-row">
           <div className="mo-label" />
@@ -449,7 +454,7 @@ export function MotionPage() {
                   return (
                     <div
                       key={b.id}
-                      className={`mo-block ${b.kind} ${mine && isPicked(c.id, b.id) ? 'sel' : ''}`}
+                      className={`mo-block ${b.kind} ${drag.current?.id === b.id ? 'held' : ''} ${mine && isPicked(c.id, b.id) ? 'sel' : ''}`}
                       style={{ left: xOf(b.start), width: Math.max(6, xOf(b.len)) }}
                       onPointerDown={(e) => onDown(e, c.id, b)}
                       onDoubleClick={() => setPicker({ kind: b.kind, replace: b.id })}

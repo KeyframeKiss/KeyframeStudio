@@ -25,7 +25,7 @@ namespace StudioEX.Bridge.Api
             r.Add("timeline.groupMove", a => Undoable("Move to folder", () => GroupMove(a)));
 
             r.Add("timeline.changes", a => ChangesSummary(Changes(a.GetBool("includeNew", true))));
-            r.Add("timeline.keyChanged", a => KeyChanged(a.Has("t") ? a.GetFloat("t") : TL.playbackTime, a.GetBool("includeNew", true), a.GetBool("restKey", true)));
+            r.Add("timeline.keyChanged", a => EditsOnTop ? KeyOnTop(a.Has("t") ? a.GetFloat("t") : TL.playbackTime, a.GetBool("includeNew", true), false) : KeyChanged(a.Has("t") ? a.GetFloat("t") : TL.playbackTime, a.GetBool("includeNew", true), a.GetBool("restKey", true)));
             r.Add("timeline.rebase", a => { Rebase(); return true; });
             r.Add("timeline.setAutoKey", a =>
             {
@@ -524,6 +524,7 @@ namespace StudioEX.Bridge.Api
 
         public static void ResetVolatility()
         {
+            ForgetMoved();
             GoLast.Clear(); GoConsec.Clear(); GoVolatile.Clear();
             TrackLast.Clear(); TrackConsec.Clear(); TrackVolatile.Clear();
             Stable.Clear();

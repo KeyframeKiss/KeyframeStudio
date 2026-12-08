@@ -36,7 +36,7 @@ namespace StudioEX.Bridge.Api
         private static readonly HashSet<string> TimelineReads = new HashSet<string>
         {
             "timeline.get", "timeline.state", "timeline.changes", "timeline.models", "timeline.keyInfo", "timeline.keyValues",
-            "timeline.groupExpand", "timeline.setUiVisible", "timeline.jointTracks",
+            "timeline.groupExpand", "timeline.setUiVisible", "timeline.jointTracks", "timeline.edits", "timeline.activity",
         };
 
         public static string BlockReason(string cmd)

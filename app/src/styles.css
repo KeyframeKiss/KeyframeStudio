@@ -4059,7 +4059,8 @@ select.input {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
+  height: 30px;
+  flex: none;
   padding: 2px 10px;
   background: var(--bg-1);
   border-bottom: 1px solid var(--line);
@@ -6326,30 +6327,9 @@ html.frameless .tooltip {
   font-size: 12px;
   z-index: 1;
 }
-/* the audio lanes folded into one row */
-.sheet-audio-row.folded {
-  cursor: pointer;
-  font-size: 11px;
-  color: var(--text-2);
-}
-.sheet-audio-row.folded:hover {
-  background: var(--bg-2);
-}
-.sheet-audio-row.folded .name {
-  color: var(--text-1);
-}
-.sheet-audio-row .count {
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-}
-.sheet-audio-fold {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  font-size: var(--fs-sm);
-}
-.sheet-head-btn:has(.sheet-audio-fold) {
-  width: 28px;
+/* the Audio folder above the lanes: a track folder's look, in the fixed part of the sheet */
+.sheet-audio-folder {
+  z-index: 1;
 }
 .sheet-audio-row .name {
   flex: 1;
@@ -7133,10 +7113,88 @@ html.frameless .tooltip {
     0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
     0 6px 18px -6px color-mix(in srgb, var(--accent) 60%, transparent);
 }
-/* the active tab's marker slides in rather than snapping */
-.ws-subtab.active,
-.ws-tab.active {
-  transition-duration: var(--t-med);
+/* the marker of the tab or choice that's on slides to the next one. Where several can be on, each keeps its own. */
+.ws-tabs,
+.center-tabs,
+.seg {
+  position: relative;
+  isolation: isolate;
+  anchor-scope: --kf-on;
+}
+.ws-tabs > .ws-tab.active,
+.center-tabs > .ws-subtab.active,
+.seg > button.on {
+  anchor-name: --kf-on;
+}
+.ws-tabs:has(> .ws-tab.active)::before,
+.center-tabs:has(> .ws-subtab.active)::before,
+.seg:has(> button.on):not(:has(> button.on ~ button.on))::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  position-anchor: --kf-on;
+  top: anchor(top);
+  left: anchor(left);
+  width: anchor-size(width);
+  height: anchor-size(height);
+  border-radius: 4px;
+  background: var(--bg-4);
+  pointer-events: none;
+}
+.ws-tabs:has(> .ws-tab.active)::before {
+  border-radius: 6px;
+  background: var(--bg-3);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.center-tabs:has(> .ws-subtab.active)::before {
+  border-radius: 6px 6px 0 0;
+  background: var(--bg-0);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.ws-tabs > .ws-tab.active,
+.center-tabs > .ws-subtab.active,
+.seg:not(:has(> button.on ~ button.on)) > button.on {
+  background: transparent;
+  box-shadow: none;
+}
+/* a choice slides while you're on it; a panel being resized doesn't leave its markers behind */
+.ws-tabs::before,
+.center-tabs:is(:hover, :focus-within)::before,
+.seg:is(:hover, :focus-within)::before {
+  transition:
+    left var(--t-med) var(--ease-out),
+    top var(--t-med) var(--ease-out),
+    width var(--t-med) var(--ease-out),
+    height var(--t-med) var(--ease-out);
+}
+/* open / closed arrows turn */
+.icon-arrow {
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.icon-arrow.right {
+  transform: rotate(-90deg);
+}
+.group-content.eased {
+  animation: kf-page-in var(--t-med) var(--ease-out) both;
+}
+.btn.play svg {
+  animation: kf-tick 160ms var(--ease-out);
+}
+/* a number dragged to its limit shows the wall */
+.dragnum.at-min {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.dragnum.at-max {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+/* blocks and shots make room, and settle where they're dropped */
+.mo-lanes.glide .mo-block:not(.held),
+.sq-track.glide .sq-shot:not(.held) {
+  transition:
+    left 180ms var(--ease-out),
+    width 180ms var(--ease-out),
+    border-color var(--t-fast),
+    box-shadow var(--t-fast);
 }
 .switch {
   transition: background-color var(--t-med) var(--ease-out);
@@ -7220,6 +7278,12 @@ input[type='range']:hover {
 }
 .toast {
   animation: kf-pop-in var(--t-med) var(--ease-out) both;
+}
+.toast.leaving {
+  opacity: 0;
+  transform: translateY(4px);
+  animation: none;
+  transition: opacity 130ms ease-in, transform 130ms ease-in;
 }
 
 /* ---- big moments: work that finished says so ---- */
@@ -14571,4 +14635,53 @@ button.audio-file-row {
 }
 .hc-mods .hc-more {
   justify-self: start;
+}
+
+/* ---------- Object › Arrange, copy and paste ---------- */
+.arr-axes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 6px;
+}
+.arr-axis {
+  display: flex;
+  align-items: center;
+}
+.arr-axis .btn.icon {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+}
+.arr-axis b {
+  width: 14px;
+  font-size: 11px;
+}
+.arr-axis .upright svg {
+  transform: rotate(-90deg);
+}
+.arr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.arr-row .btn {
+  height: 24px;
+  font-size: 11px;
+}
+.arr-from {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+/* dope sheet: the edits on top of a motion */
+.sheet-row.edits {
+  cursor: default;
+}
+.sheet-row.edits .icon,
+.sheet-row.edits svg {
+  color: var(--accent);
 }

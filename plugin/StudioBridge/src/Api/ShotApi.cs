@@ -812,7 +812,7 @@ namespace StudioEX.Bridge.Api
             if (!TimelineApi.Available) throw new BridgeException("The render queue needs Timeline");
             if (TimelineApi.Pending() > 0) throw new BridgeException("Key or reset your unkeyed changes first — rendering plays the timeline");
             // VideoExport must be usable before we start moving the playhead around
-            if (RenderApi.Probe() != null) throw new BridgeException("Render needs VideoExport");
+            if (RenderApi.Standalone && RenderApi.Ffmpeg() == null) throw new BridgeException("Render needs VideoExport");
             RenderApi.ApplySpeed(a);
             _renderShots = true; // one video per shot: through the shots' cameras
             _queue = _i.StartCoroutine(_i.RunQueue(Jobs(shots, Versions(a), true), RenderApi.Warmups()));
@@ -826,7 +826,7 @@ namespace StudioEX.Bridge.Api
             if ((bool)QueueState["running"]) throw new BridgeException("A render is already running");
             if (!TimelineApi.Available) throw new BridgeException("Rendering the animation needs Timeline");
             if (TimelineApi.Pending() > 0) throw new BridgeException("Key or reset your unkeyed changes first — rendering plays the timeline");
-            if (RenderApi.Probe() != null) throw new BridgeException("Render needs VideoExport");
+            if (RenderApi.Standalone && RenderApi.Ffmpeg() == null) throw new BridgeException("Render needs VideoExport");
             if (seconds <= 0.01f) throw new BridgeException("Nothing to render: the playhead is at the end of the timeline");
             var range = new Dictionary<string, object> { { "name", "Timeline" }, { "start", (double)start }, { "end", (double)(start + seconds) } };
             _renderShots = useShots && _shots.Count > 0;
@@ -899,7 +899,7 @@ namespace StudioEX.Bridge.Api
                     // this version's picture size (rendered at that size, never stretched) and camera framing
                     if (version != null) RenderApi.UseSize(version);
                     // (only when a video is wanted: "keep the frames, no video" is image files by definition)
-                    bool direct = DirectRender.Frames == "direct" && DirectRender.Supports(RenderApi.Format()) && RenderApi.AutoEncode();
+                    bool direct = RenderApi.Standalone || DirectRender.Frames == "direct" && DirectRender.Supports(RenderApi.Format()) && RenderApi.AutoEncode();
                     size = direct ? null : RenderApi.PrepareSize(); // straight to video renders at the size itself
                     RenderFraming.Active = RenderFraming.From(version?.ContainsKey("framing") == true ? version["framing"] as Dictionary<string, object> : null);
                     // warm-up, so hair and clothes physics have settled: quick — the 1.5 s leading into the start played
@@ -953,9 +953,10 @@ namespace StudioEX.Bridge.Api
                     else
                     {
                         RenderSpeed.Begin(); // JPG frames, Draft, the encoder choice (Screencap's settings come back after)
+                        bool follows = RenderSpeed.OnFirstFrame(TimelineApi.Play);
                         string err = RenderApi.StartSeconds(end - start);
                         if (err != null) { RenderSpeed.End(); QueueState["error"] = err; break; }
-                        TimelineApi.Play();
+                        if (!follows) TimelineApi.Play();
                         // VideoExport takes over the frame clock while recording; wait for recording and encoding
                         yield return null;
                         while (RenderApi.Busy()) yield return null;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Text.RegularExpressions;
@@ -30,7 +31,8 @@ namespace StudioEX.Bridge.Api
 
         private static bool _patched;
         private static string _patchError;
-        private static MethodInfo _capture;
+        private static MethodInfo _capture, _captureTexture;
+        private static Action _firstFrame;
         private static bool _active; // inside one of our renders: the encoder choice applies
 
         private static int _frames;
@@ -53,8 +55,10 @@ namespace StudioEX.Bridge.Api
                 var routine = AccessTools.Method(t, "RecordVideo_Routine") ?? throw new Exception("RecordVideo_Routine not found");
                 var moveNext = AccessTools.EnumeratorMoveNext(routine) ?? throw new Exception("its MoveNext not found");
                 h.Patch(moveNext, transpiler: new HarmonyMethod(typeof(RenderSpeed), nameof(Transpiler)));
-                var mp4 = AccessTools.Method(AccessTools.TypeByName("VideoExport.Extensions.MP4Extension"), "GetArguments");
-                if (mp4 != null) h.Patch(mp4, postfix: new HarmonyMethod(typeof(RenderSpeed), nameof(Mp4Arguments)));
+                // (VideoExport 2 has its formats elsewhere, and gives the codec part of the line on its own)
+                var type = AccessTools.TypeByName("VideoExport.Extensions.MP4Extension") ?? AccessTools.TypeByName("VideoExport.VideoExtensions.MP4Extension");
+                var mp4 = type?.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly).FirstOrDefault(m => m.Name == "GetArguments");
+                if (mp4 != null) h.Patch(mp4, postfix: new HarmonyMethod(typeof(RenderSpeed), mp4.ReturnType == typeof(string) ? nameof(Mp4Arguments) : nameof(Mp4Codec)));
             }
             catch (Exception e)
             {
@@ -67,23 +71,42 @@ namespace StudioEX.Bridge.Api
         {
             foreach (var i in instructions)
             {
-                if ((i.opcode == OpCodes.Callvirt || i.opcode == OpCodes.Call) && i.operand is MethodInfo m && m.DeclaringType?.Name == "IScreenshotPlugin" && m.Name == "Capture")
+                if ((i.opcode == OpCodes.Callvirt || i.opcode == OpCodes.Call) && i.operand is MethodInfo m && m.DeclaringType?.Name == "IScreenshotPlugin" && (m.Name == "Capture" || m.Name == "CaptureTexture"))
                 {
-                    _capture = m;
+                    if (m.Name == "Capture") _capture = m;
+                    else _captureTexture = m; // VideoExport 2 takes most pictures this way
                     i.opcode = OpCodes.Call;
-                    i.operand = AccessTools.Method(typeof(RenderSpeed), nameof(Capture));
+                    i.operand = AccessTools.Method(typeof(RenderSpeed), m.Name);
                 }
                 yield return i;
             }
         }
 
-        public static byte[] Capture(object plugin, string path)
+        /// <summary>
+        /// Runs `then` once VideoExport has taken the next recording's first picture (1 takes it at once, 2 some frames
+        /// after starting), so the timeline starts from that picture. False when its captures can't be followed.
+        /// </summary>
+        public static bool OnFirstFrame(Action then)
+        {
+            EnsurePatched();
+            _firstFrame = _capture != null ? then : null;
+            return _capture != null;
+        }
+
+        public static byte[] Capture(object plugin, string path) => (byte[])Timed(_capture, plugin, new object[] { path });
+
+        public static Texture2D CaptureTexture(object plugin) => (Texture2D)Timed(_captureTexture, plugin, null);
+
+        private static object Timed(MethodInfo capture, object plugin, object[] args)
         {
             var sw = Stopwatch.StartNew();
-            var bytes = (byte[])_capture.Invoke(plugin, new object[] { path });
+            var picture = capture.Invoke(plugin, args);
             _captureMs += sw.Elapsed.TotalMilliseconds;
             _frames++;
-            return bytes;
+            var first = _firstFrame;
+            _firstFrame = null;
+            first?.Invoke();
+            return picture;
         }
 
         /// <summary>VideoExport's MP4 command line, with the encoder chosen here (only in our renders).</summary>
@@ -91,6 +114,22 @@ namespace StudioEX.Bridge.Api
         {
             if (!_active || __result == null) return;
             try { __result = EncoderArgs(__result); }
+            catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Render: encoder choice not applied: " + e.Message); }
+        }
+
+        /// <summary>VideoExport 2: the codec part of its MP4 line ("-c:v libx264 -tune animation -preset medium -crf 18 …").</summary>
+        private static void Mp4Codec(ref string codecArgs)
+        {
+            if (!_active || codecArgs == null || !Regex.IsMatch(codecArgs, @"-c:v libx26[45]")) return; // (its own GPU or AV1 choice stays)
+            try
+            {
+                if (Encode == "balanced") codecArgs = Regex.Replace(codecArgs, @"-preset \S+", "-preset medium");
+                else if (Encode == "gpu" && GpuWorks == true)
+                {
+                    var m = Regex.Match(codecArgs, @"-crf (\d+)");
+                    codecArgs = "-c:v h264_nvenc -preset p6 -tune hq -rc vbr -cq " + (m.Success ? int.Parse(m.Groups[1].Value) + 1 : 19) + " -b:v 0 -pix_fmt yuv420p";
+                }
+            }
             catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Render: encoder choice not applied: " + e.Message); }
         }
 
@@ -146,6 +185,7 @@ namespace StudioEX.Bridge.Api
         public static void End()
         {
             _active = false;
+            _firstFrame = null;
             if (_saved == null) return;
             if (_saved[0] != null) Screencap("UseJpg", _saved[0]);
             if (_saved[1] != null) Screencap("JpgQuality", _saved[1]);
@@ -161,6 +201,24 @@ namespace StudioEX.Bridge.Api
         {
             var t = AccessTools.TypeByName("Screencap.ScreenshotManager");
             return t == null ? null : AccessTools.Property(t, name)?.GetValue(null, null);
+        }
+
+        /// <summary>Screencap's picture size (VideoExport 2 records at it): sets it without saving, returns the old one.</summary>
+        internal static int[] ScreencapSize(int[] set = null)
+        {
+            if (!(Screencap("ResolutionX") is int x) || !(Screencap("ResolutionY") is int y)) return null;
+            if (set == null) return new[] { x, y };
+            var cfg = Entry("ResolutionX").GetType().GetProperty("ConfigFile")?.GetValue(Entry("ResolutionX"), null);
+            var save = cfg?.GetType().GetProperty("SaveOnConfigSet");
+            var was = save?.GetValue(cfg, null);
+            if (save != null) save.SetValue(cfg, false, null);
+            try
+            {
+                Screencap("ResolutionX", set[0]);
+                Screencap("ResolutionY", set[1]);
+            }
+            finally { if (save != null) save.SetValue(cfg, was, null); }
+            return new[] { x, y };
         }
 
         private static object Screencap(string name, object value = null)

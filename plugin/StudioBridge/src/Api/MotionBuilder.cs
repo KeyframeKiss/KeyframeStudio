@@ -47,6 +47,7 @@ namespace StudioEX.Bridge.Api
         {
             public Dictionary<string, object> Seq;
             public string Label;
+            public Dictionary<string, object> Along; // {from, start, scale}: the whole motion moved or stretched, its edits on top go with it
             public object Token; // the app's number for this edit, echoed in its events
         }
 
@@ -103,7 +104,7 @@ namespace StudioEX.Bridge.Api
             ResolvePoses(seq);
             Validate(seq);
             int id = c.objectInfo.dicKey;
-            BuildQueue[id] = new Job { Seq = seq, Label = a.GetString("label") ?? "Edit motion", Token = a.TryGetValue("token", out var tk) ? tk : null };
+            BuildQueue[id] = new Job { Seq = seq, Label = a.GetString("label") ?? "Edit motion", Along = a.GetObject("along"), Token = a.TryGetValue("token", out var tk) ? tk : null };
             if (!_building) StudioBridgePlugin.Instance.StartCoroutine(BuildLoop());
             return new Dictionary<string, object> { { "queued", true } };
         }
@@ -220,6 +221,7 @@ namespace StudioEX.Bridge.Api
                 UndoStack.Push(new SeqUndo(id, Seqs[id]));
                 Seqs.Remove(id);
                 var tracks = MotionTracks(c);
+                ClearEdits(tracks);
                 History.Record(tracks);
                 foreach (var ip in tracks) M_removeInterpolable.Invoke(Ready, new object[] { ip });
             }
@@ -483,8 +485,11 @@ namespace StudioEX.Bridge.Api
             if ((ClearCount.TryGetValue(id, out var cn) ? cn : 0) != cleared) throw new BuildCancelled();
 
             var ctx = new BuildCtx { C = c, Bones = bones, Rate = rate, WantNow = wantNow, HipsNow = hipsNow, RootInv = rootInv, Rt = rt, PoseKeys = poseKeys, MClips = mclips, OwnClip = own };
+            List<IUndoEntry> lifted = null;
+            bool written = false;
             try
             {
+                lifted = LiftEdits(c); // edits on top aren't hand edits to the keys
                 // hand edits to the last build's keys: kept with their blocks, so they survive this rebuild
                 int tweaked = 0;
                 // only when the last build was made the way this one is: after an update to the builder its keys differ
@@ -525,6 +530,9 @@ namespace StudioEX.Bridge.Api
                 UndoStack.BeginGroup();
                 try
                 {
+                    foreach (var u in lifted ?? new List<IUndoEntry>()) UndoStack.Push(u);
+                    written = true;
+                    if (lifted != null && job.Along != null) MoveEdits(id, job.Along.GetFloat("from"), job.Along.GetFloat("start"), job.Along.GetFloat("scale", 1f));
                     UndoStack.Push(new SeqUndo(id, before));
                     seq["builder"] = BuilderVersion;
                     Seqs[id] = seq;
@@ -540,6 +548,7 @@ namespace StudioEX.Bridge.Api
                         if (b.GetFloat("blend") > 0f) edges.Add(nearest(BStart(b) + b.GetFloat("blend")));
                     }
                     result = WriteMotion(c, times, bones, o.Local, pos, end, edges.Distinct().ToList(), rootRot);
+                    PutEditsBack(c);
                 }
                 catch
                 {
@@ -561,7 +570,8 @@ namespace StudioEX.Bridge.Api
             }
             catch
             {
-                // put the character back the way it was
+                // put the character back the way it was (a failed write already did it with its undo group)
+                if (lifted != null && !written) for (int i = lifted.Count - 1; i >= 0; i--) { try { lifted[i].Restore(); } catch { } }
                 try { animeUndo.Restore(); } catch { }
                 try { kinRestore(); } catch { }
                 throw;

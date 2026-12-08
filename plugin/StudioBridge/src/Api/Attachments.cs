@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Xml;
 using BepInEx.Bootstrap;
 using Studio;
 using StudioEX.Bridge.Net;
@@ -42,6 +44,62 @@ namespace StudioEX.Bridge.Api
             r.Add("attachment.get", a => State(Item(a)));
             r.Add("attachment.create", Create);
             r.Add("attachment.edit", Edit);
+        }
+
+        /// <summary>Every attachment as NodesConstraints saves it, and those that involve one character.</summary>
+        internal sealed class Kept
+        {
+            public XmlElement Xml;
+            public List<object> Touching = new List<object>();
+            public Dictionary<object, XmlElement> Nodes = new Dictionary<object, XmlElement>();
+            public Dictionary<object, string> Names = new Dictionary<object, string>();
+        }
+
+        private static bool Live(object link) => Links.Contains(link) && Read<Transform>(link, "parentTransform") != null && Read<Transform>(link, "childTransform") != null;
+
+        internal static Kept Keep(Transform root)
+        {
+            var links = Links.Cast<object>().ToList();
+            var kept = new Kept();
+            if (links.Count == 0) return kept;
+            var sw = new StringWriter();
+            using (var w = new XmlTextWriter(sw))
+                Mod.GetType().GetMethod("OnSceneSave", Members, null, new[] { typeof(string), typeof(XmlTextWriter) }, null).Invoke(Mod, new object[] { "", w });
+            var doc = new XmlDocument();
+            doc.LoadXml(sw.ToString());
+            kept.Xml = doc.DocumentElement;
+            // each is written with its place in the list
+            var nodes = kept.Xml.ChildNodes.OfType<XmlElement>().ToDictionary(n => n.GetAttribute("uniqueLoadId"));
+            for (int i = 0; i < links.Count; i++)
+            {
+                Transform parent = Read<Transform>(links[i], "parentTransform"), child = Read<Transform>(links[i], "childTransform");
+                if (!parent.IsChildOf(root) && !child.IsChildOf(root) || !nodes.TryGetValue(i.ToString(), out var node)) continue;
+                kept.Touching.Add(links[i]);
+                kept.Nodes[links[i]] = node;
+                var item = SceneApi.Studio.dicObjectCtrl.Values.FirstOrDefault(o => o.guideObject?.transformTarget == child);
+                kept.Names[links[i]] = (item != null ? SceneApi.DisplayName(item) : child.name) + " / " + parent.name;
+            }
+            return kept;
+        }
+
+        /// <summary>The kept attachments that are gone, made again. → the names of those whose part doesn't exist.</summary>
+        internal static List<string> Put(Kept kept)
+        {
+            var missing = kept.Touching.Where(l => !Live(l)).ToList();
+            var lost = new List<string>();
+            if (missing.Count == 0) return lost;
+            foreach (var link in Links) Field("uniqueLoadId").SetValue(link, null); // left from loading the scene
+            var objects = new SortedDictionary<int, ObjectCtrlInfo>(SceneApi.Studio.dicObjectCtrl).ToList();
+            var load = Mod.GetType().GetMethod("LoadSceneGeneric", Members);
+            foreach (var link in missing)
+            {
+                var one = (XmlElement)kept.Xml.CloneNode(false);
+                one.AppendChild(kept.Nodes[link].CloneNode(true));
+                int before = Links.Count;
+                load.Invoke(Mod, new object[] { one, objects });
+                if (Links.Count == before) lost.Add(kept.Names[link]);
+            }
+            return lost;
         }
 
         private static Transform Item(Dictionary<string, object> a)

@@ -43,7 +43,7 @@ namespace StudioEX.Bridge.Api
             int ss = RenderSpeed.Draft ? 1 : RenderSpeed.Supersampling();
             int n = Mathf.Max(1, Mathf.RoundToInt(seconds * fps));
             var ffmpeg = RenderApi.Ffmpeg();
-            if (ffmpeg == null) { done(null, "VideoExport's ffmpeg wasn't found"); yield break; }
+            if (ffmpeg == null) { done(null, "ffmpeg wasn't found"); yield break; }
             if ((long)w * ss * h * ss > 8192L * 8192L) ss = 1;
 
             string dir = RenderApi.OutputFolder();
@@ -234,17 +234,15 @@ namespace StudioEX.Bridge.Api
 
         // ---------------- the picture ----------------
 
-        private const string ScreencapGuid = "com.bepis.bepinex.screenshotmanager";
-
         private static Texture2D Capture(int w, int h, int ss)
         {
-            if (Chainloader.PluginInfos.TryGetValue(ScreencapGuid, out var info))
+            if (ScreencapShim.Installed)
             {
                 try
                 {
-                    var m = AccessTools.Method(info.Instance.GetType(), "Capture", new[] { typeof(int), typeof(int), typeof(int), typeof(bool) });
-                    if (m?.Invoke(info.Instance, new object[] { w, h, ss, false }) is Texture2D t) { Provider = "Screencap " + t.format; return t; }
-                    if (Provider == null) StudioBridgePlugin.Logger.LogWarning("Render: Screencap gave no picture (" + (m == null ? "no Capture method" : "null") + "), using Studio's camera");
+                    var t = ScreencapShim.Capture(w, h, ss, false);
+                    if (t != null) { Provider = "Screencap " + t.format; return t; }
+                    if (Provider == null) StudioBridgePlugin.Logger.LogWarning("Render: Screencap gave no picture, using Studio's camera");
                 }
                 catch (Exception e) { if (Provider == null) StudioBridgePlugin.Logger.LogWarning("Render: Screencap capture failed, using Studio's camera: " + (e.InnerException ?? e)); }
             }

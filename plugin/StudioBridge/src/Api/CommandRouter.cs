@@ -22,12 +22,13 @@ namespace StudioEX.Bridge.Api
         public string Handle(string raw)
         {
             object id = null;
+            string cmd = null;
             try
             {
                 var req = Json.Parse(raw) as Dictionary<string, object>;
                 if (req == null) throw new BridgeException("Request must be a JSON object");
                 req.TryGetValue("id", out id);
-                string cmd = req.GetString("cmd");
+                cmd = req.GetString("cmd");
                 // a feature switched off for compatibility answers with the reason (not "unknown command")
                 var blocked = cmd == null ? null : Compat.BlockReason(cmd);
                 if (blocked != null) throw new BridgeException(blocked);
@@ -48,9 +49,9 @@ namespace StudioEX.Bridge.Api
                 if (!(e is BridgeException))
                     StudioBridgePlugin.Logger.LogWarning("Command failed: " + (raw.Length > 500 ? raw.Substring(0, 500) + "..." : raw) + "\n" + e);
                 // .NET's own words for a value of the wrong kind mean nothing to a user
-                string msg = e is FormatException || e is InvalidCastException || e is OverflowException ? "A value had the wrong type"
+                string msg = Compat.Broke(cmd, e) ?? (e is FormatException || e is InvalidCastException || e is OverflowException ? "A value had the wrong type"
                     : e is NullReferenceException ? "Something this needs isn't there any more. Try again; if it keeps happening, Copy diagnostics has the details"
-                    : e.Message;
+                    : e.Message);
                 return Json.Serialize(new Dictionary<string, object> { { "id", id }, { "ok", false }, { "error", msg } });
             }
         }

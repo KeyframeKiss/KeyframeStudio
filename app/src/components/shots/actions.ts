@@ -3,6 +3,7 @@
 import { call, displayName, liveTime, renderShots, saveShots, seekNow, setLiveCuts, showTab, toast, togglePlay, useStore, type Shot } from '../../state/store';
 import { duplicateShot, newShotAt, newShotId, splitShot, swapWith } from '../../lib/shots';
 import type { MenuItem } from '../ContextMenu';
+import { featureWorks } from '../../bridge/types';
 
 const st = () => useStore.getState();
 const duration = () => st().tl?.duration ?? 10;
@@ -144,7 +145,7 @@ export function workOn(id: string) {
 }
 
 export function canRender() {
-  return !!st().hello?.features?.some((f) => f.id === 'render' && (f.status === 'ok' || f.status === 'untested'));
+  return !!st().hello?.features?.some((f) => f.id === 'render' && featureWorks(f));
 }
 
 /** The right-click menu for a shot. */

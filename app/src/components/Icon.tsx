@@ -21,6 +21,7 @@ const paths: Record<string, string> = {
   unlock: 'M4 7.5h8v6H4zM5.8 7.5V5.2a2.2 2.2 0 014.3-.8',
   trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5',
   search: 'M7 12A5 5 0 107 2a5 5 0 000 10zM10.6 10.6L14 14',
+  layers: 'M8 2.5l6 3-6 3-6-3zM2 8.3l6 3 6-3M2 11l6 3 6-3',
   magnet: 'M4 2v6a4 4 0 008 0V2M4 5h2.5M9.5 5H12M6.5 2v6a1.5 1.5 0 003 0V2',
   pin: 'M9.5 2l4.5 4.5-2 1-2.5 2.5.5 3-1.5 1-3-3L2 14.5M6 7l3 3',
   undo: 'M5.5 3L2.5 6l3 3M2.5 6H10a3.5 3.5 0 010 7H7',
@@ -54,6 +55,9 @@ const paths: Record<string, string> = {
   move: 'M8 2v12M2 8h12M6.2 3.8L8 2l1.8 1.8M6.2 12.2L8 14l1.8-1.8M3.8 6.2L2 8l1.8 1.8M12.2 6.2L14 8l-1.8 1.8',
   rotate: 'M13 8a5 5 0 11-1.46-3.54M13.2 2.2v2.6h-2.6',
   scale: 'M2.5 6.5v-4h4M2.5 2.5l5 5M13.5 9.5v4h-4M13.5 13.5l-5-5',
+  alignMin: 'M2.5 2v12M5 4h8v2.8H5zM5 9.2h5V12H5z',
+  alignMid: 'M8 2v2M8 6.8v2.4M8 12v2M3.5 4h9v2.8h-9zM5.5 9.2h5V12h-5z',
+  alignMax: 'M13.5 2v12M3 4h8v2.8H3zM6 9.2h5V12H6z',
   funnel: 'M2.5 3h11L9.5 8v4.5l-3 1.5V8z',
   target: 'M8 13A5 5 0 108 3a5 5 0 000 10zM8 1v3M8 12v3M1 8h3M12 8h3',
   follow: 'M3 8h8M8 5l3 3-3 3M13 3v10',
@@ -82,11 +86,13 @@ const paths: Record<string, string> = {
 const filled = new Set(['play', 'pause', 'stop', 'prevFrame', 'nextFrame', 'prevKey', 'nextKey', 'toStart', 'key', 'record', 'bolt']);
 
 export function Icon({ name, size = 16 }: { name: keyof typeof paths | string; size?: number }) {
-  const d = paths[name];
+  // open / closed arrows are one arrow that turns
+  const arrow = name === 'chevronDown' || name === 'chevronRight';
+  const d = paths[arrow ? 'chevronDown' : name];
   if (!d) return null;
   const fill = filled.has(name);
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+    <svg className={arrow ? `icon-arrow ${name === 'chevronRight' ? 'right' : ''}` : undefined} width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
       <path
         d={d}
         fill={fill ? 'currentColor' : 'none'}

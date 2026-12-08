@@ -1,8 +1,10 @@
+import { swapLost } from '../lib/swapReport';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { bridge, type ConnectionStatus } from '../bridge/client';
 import type { Hello, KeyRef, SceneData, SceneNode, TimelineData, TimelineState, TrackModel, WireGroup, WireTrack } from '../bridge/types';
 import { wavPathFor } from '../lib/audioFile';
+import { tick } from '../lib/feel';
 import { log } from '../lib/log';
 import { perfRecord } from '../lib/perf';
 import { snapToFrame } from '../lib/time';
@@ -1127,6 +1129,8 @@ export function initBridge() {
     }
     set({ tl: { ...(get().tl ?? {}), ...tick }, tickAt: performance.now() });
   });
+  // a mod turned out to lack something while in use: its feature is off now
+  bridge.on('compat.changed', () => void call<Hello>('hello').then((hello) => hello && set({ hello })));
   bridge.on('timeline.changed', () => {
     scheduleTimelineRefresh();
     if (get().shots.length) refreshShots(); // camera keys added or removed: which shots play their keys
@@ -1143,6 +1147,11 @@ export function initBridge() {
   bridge.on('shots.changed', () => {
     window.clearTimeout(shotsTimer);
     shotsTimer = window.setTimeout(refreshShots, 60);
+  });
+  bridge.on('cards.swapped', (d) => {
+    const { name, undo, lost } = d as { name: string; undo: boolean; lost: { kind: string; name: string }[] };
+    if (undo) return;
+    toast(`Now ${name.trim()}${lost.length ? `. Didn't fit: ${swapLost(lost)}` : ''}`, 'done');
   });
   bridge.on('scene.busy', (d) => applySceneBusy(d as SceneBusyState));
   bridge.on('scene.file', (name) => set({ sceneName: typeof name === 'string' ? name : null }));
@@ -1435,6 +1444,7 @@ export async function duplicateSelectedToPlayhead() {
 // Undo covers timeline, character, ABMX and object edits (one shared history in the plugin).
 export async function undo() {
   const r = await call<string | false>('undo');
+  tick('undo', r === false ? 'no' : 'undo');
   if (r === false) toast('Nothing to undo');
   else if (r) toast(`Undid: ${r}`);
   window.dispatchEvent(new Event('kf:history'));
@@ -1442,6 +1452,7 @@ export async function undo() {
 }
 export async function redo() {
   const r = await call<string | false>('redo');
+  tick('redo', r === false ? 'no' : 'redo');
   if (r === false) toast('Nothing to redo');
   else if (r) toast(`Redid: ${r}`);
   window.dispatchEvent(new Event('kf:history'));

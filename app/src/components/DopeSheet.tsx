@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { onThemeChange, tokenColor, tokenRgba } from '../lib/theme';
 import type { WireTrack } from '../bridge/types';
 import { curveKind, PRESETS, toFlat } from '../lib/curve';
 import { niceStep, snapToFrame } from '../lib/time';
+import { EASE_OUT, easeOut, Glide, reducedMotion } from '../lib/feel';
 import { moveShot, snapTime, trimShot } from '../lib/shots';
 import {
   applyCurveToSelected,
@@ -66,6 +67,11 @@ import { pressable } from '../lib/pressable';
 import { clipSpan, fadeAt, fileTimeAt, keyAt, laneRgb, loopStarts, loudest, timelineTimeAt } from '../lib/audioLanes';
 import { AUDIO_EXT } from '../lib/audioFile';
 import { perfRecord } from '../lib/perf';
+import { boneLabel } from '../lib/boneNames';
+import { denseRuns, dragSpan, keyRadius, lanes, nearestAt, RUN_PX, runOf, sameSel, type EditGrip, type EditSpan } from '../lib/keyRuns';
+import { cutClip, deleteEdit, folderTracks, listenLayers, mapClip, mergeEdit, motionOf, repeatClip, setEdit, useLayers, type KeyEdit } from '../lib/keyLayers';
+import { blockEnd, blockName, listenMotion, loadAll, useMotion } from '../lib/motionSeq';
+import { DragNumber } from './DragNumber';
 // Row height is user-adjustable (S/M/L); module-level so the rAF draw loop always reads the latest.
 const ROW_SIZES = { S: 18, M: 24, L: 32 } as const;
 type RowSize = keyof typeof ROW_SIZES;
@@ -82,15 +88,19 @@ let followPlayhead = true;
 const RULER_H = 28;
 /** The shots' band along the top of the ruler: drag a shot to move it, its edge to trim it. */
 const SHOT_BAND = 6;
-/** The system's "reduce animations" setting: no key pops then. */
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** How long a new key's ring takes to fade (ms). */
 const POP_MS = 380;
+/** How long a deleted key takes to go (ms). */
+const GONE_MS = 200;
+/** Rows sliding to their new place when a folder opens or closes (ms). */
+const SLIDE_MS = 180;
 
 /** One audio lane per clip, under the ruler. */
 const AUDIO_H = 36;
-/** The audio lanes folded into one row: every clip as a bar (remembered per machine). */
-const AUDIO_FOLD_H = 20;
+/** The Audio folder above the lanes: every clip as a bar. Open or closed is remembered per machine. */
+const AUDIO_FOLDER_H = 26;
+/** Top of the first lane. */
+const LANES_Y = RULER_H + AUDIO_FOLDER_H;
 let audioFolded = (() => {
   try {
     return localStorage.getItem('kf.audioFolded') === '1';
@@ -115,19 +125,19 @@ export const setAudioFolded = (on: boolean) => {
   foldSubs.forEach((l) => l());
 };
 const useAudioFolded = () => useSyncExternalStore(subscribeFold, () => audioFolded);
-/** How tall the audio lanes are: one per clip, or one row for all of them folded. */
-const audioH = (n: number) => (!n ? 0 : audioFolded ? AUDIO_FOLD_H : n * AUDIO_H);
+/** How tall the audio part is: its folder, and one lane per clip while it's open. */
+const audioH = (n: number) => (!n ? 0 : AUDIO_FOLDER_H + (audioFolded ? 0 : n * AUDIO_H));
 /** Top of the track rows: the ruler, plus the audio lanes. */
 const headH = () => RULER_H + audioH(useStore.getState().audio.length);
 /** The clip whose lane is at y (canvas or names column), if any (none while they're folded). */
 const laneAt = (y: number) => {
   if (audioFolded) return null;
   const clips = useStore.getState().audio;
-  const i = Math.floor((y - RULER_H) / AUDIO_H);
-  return y >= RULER_H && i >= 0 && i < clips.length ? { clip: clips[i], index: i } : null;
+  const i = Math.floor((y - LANES_Y) / AUDIO_H);
+  return y >= LANES_Y && i >= 0 && i < clips.length ? { clip: clips[i], index: i } : null;
 };
-/** y is on the folded audio row. */
-const onFoldedAudio = (y: number) => audioFolded && useStore.getState().audio.length > 0 && y >= RULER_H && y < RULER_H + AUDIO_FOLD_H;
+/** y is on the Audio folder's row. */
+const onAudioFolder = (y: number) => useStore.getState().audio.length > 0 && y >= RULER_H && y < RULER_H + AUDIO_FOLDER_H;
 const PAD = 14;
 const KEY_HIT = 7;
 
@@ -152,14 +162,91 @@ function firstAtOrAfter(ts: number[], t: number) {
   }
   return lo;
 }
-/** Merged key times of a summary (object/folder) row, for a given selection and drag offset. */
-const summaryCache = new WeakMap<object, { sel: Set<string>; drag: number; ts: number[]; sels: boolean[] }>();
+/** A row's keys, ready to draw and to hit: their times, which are selected (null: none), how much each moves (0…1). */
+interface Line {
+  ts: number[];
+  sel: Uint8Array | null;
+  act: Float32Array | null;
+}
+const trackLines = new WeakMap<WireTrack['keys'], { sel: Set<string>; act: string | undefined; line: Line }>();
+const rowLines = new WeakMap<object, { sel: Set<string>; act: object; line: Line }>();
+
+function trackLine(tr: WireTrack): Line {
+  const sel = useStore.getState().selKeys;
+  const act = useLayers.getState().activity[tr.id];
+  const had = trackLines.get(tr.keys);
+  if (had && had.sel === sel && had.act === act) return had.line;
+  const ts = had?.line.ts ?? tr.keys.map((k) => k[0]);
+  let flags: Uint8Array | null = null;
+  if (sel.size) ts.forEach((t, i) => sel.has(keyId(tr.id, t)) && ((flags ??= new Uint8Array(ts.length))[i] = 1));
+  const line: Line = { ts, sel: flags, act: !act || act.length !== ts.length ? null : had?.act === act && had.line.act ? had.line.act : Float32Array.from(act, (c) => parseInt(c, 36) / 35) };
+  trackLines.set(tr.keys, { sel, act, line });
+  return line;
+}
+
+/** A row's line: its track's, or everything in the object, part or folder put together. */
+function lineOf(row: Row): Line {
+  if (row.kind === 'track') return trackLine(row.track);
+  const sel = useStore.getState().selKeys;
+  const act = useLayers.getState().activity;
+  const had = rowLines.get(row);
+  if (had && had.sel === sel && had.act === act) return had.line;
+  const at = new Map<number, number>(); // time → how much moves there, +2 when selected
+  for (const tr of row.tracks) {
+    const l = trackLine(tr);
+    for (let i = 0; i < l.ts.length; i++) {
+      const t = Math.round(l.ts[i] * 10000) / 10000;
+      const was = at.get(t) ?? 0;
+      at.set(t, Math.max(was % 2, l.act ? Math.min(0.999, l.act[i]) : 0) + (was >= 2 || l.sel?.[i] ? 2 : 0));
+    }
+  }
+  const ts = [...at.keys()].sort((a, b) => a - b);
+  const line: Line = {
+    ts,
+    sel: sel.size ? Uint8Array.from(ts, (t) => (at.get(t)! >= 2 ? 1 : 0)) : null,
+    act: row.tracks.some((t) => act[t.id]) ? Float32Array.from(ts, (t) => at.get(t)! % 2) : null,
+  };
+  rowLines.set(row, { sel, act, line });
+  return line;
+}
+
+const runCache = new WeakMap<number[], { gap: number; runs: number[] }>();
+/** The stretches of a row's keys too dense to tell apart at this zoom. */
+function runsOf(ts: number[], pps: number): number[] {
+  const gap = RUN_PX / pps;
+  let c = runCache.get(ts);
+  if (!c || c.gap !== gap) runCache.set(ts, (c = { gap, runs: denseRuns(ts, gap) }));
+  return c.runs;
+}
+
+/** How far a clip's block reaches past its first and last key (its grips). */
+const CLIP_PAD = 7;
 
 type Row =
   | { kind: 'obj'; key: string; oci: number; label: string; type: string; sex?: number; tracks: WireTrack[] }
-  | { kind: 'grp'; key: string; gid: number; label: string; depth: number; expanded: boolean; tracks: WireTrack[] }
-  | { kind: 'part'; key: string; oci: number; part: Part; open: boolean; tracks: WireTrack[] }
+  // a folder: its keys are one clip (all: its tracks the filter hides too — the clip moves as a whole)
+  | { kind: 'grp'; key: string; gid: number; label: string; depth: number; expanded: boolean; tracks: WireTrack[]; all: WireTrack[]; openKey?: string }
+  | { kind: 'part'; key: string; oci: number; part: Part; open: boolean; tracks: WireTrack[]; depth?: number }
+  | { kind: 'edits'; key: string; oci: number; label: string; edits: KeyEdit[]; tracks: WireTrack[] }
   | { kind: 'track'; key: string; track: WireTrack; depth?: number; showObject?: boolean; label?: string | null };
+type ClipRow = Extract<Row, { kind: 'grp' }>;
+
+/** A clip's first and last moment (a built motion: its blocks'), or null when there's nothing to move as one. */
+function spanOf(row: ClipRow): { a: number; b: number; motion: number | null } | null {
+  const motion = motionOf(row.label, row.all);
+  const blocks = motion !== null ? useMotion.getState().seqs[motion].blocks : null;
+  let a = Infinity,
+    b = -Infinity;
+  if (blocks) for (const x of blocks) (a = Math.min(a, x.start)), (b = Math.max(b, blockEnd(x)));
+  else for (const t of row.all) if (t.keys.length) (a = Math.min(a, t.keys[0][0])), (b = Math.max(b, t.keys[t.keys.length - 1][0]));
+  return b - a > 0.02 ? { a, b, motion } : null;
+}
+
+type Hit =
+  | { kind: 'key'; row: number; from: number; to: number }
+  | { kind: 'bar'; row: number; from: number; to: number }
+  | { kind: 'clip'; row: number; grip: 'move' | 'start' | 'end' }
+  | { kind: 'edit'; row: number; edit: KeyEdit; grip: EditGrip };
 
 interface View {
   t0: number;
@@ -172,6 +259,8 @@ type Interaction =
   | { mode: 'pan'; startX: number; startT0: number }
   | { mode: 'box'; ta: number; ca: number; x1: number; y1: number; additive: boolean; toggle: boolean }
   | { mode: 'drag'; startX: number; grabT: number; dt: number; active: boolean; clickedId: KeyId; collapseOnClick: boolean }
+  | { mode: 'clip'; row: ClipRow; grip: 'move' | 'start' | 'end'; a: number; b: number; startX: number; start: number; scale: number; active: boolean; add: boolean }
+  | { mode: 'edit'; id: string; grip: EditGrip; startX: number; orig: KeyEdit; now: EditSpan; active: boolean }
   | { mode: 'audio'; id: number; startX: number; startOffset: number; offset: number; active: boolean }
   | { mode: 'shot'; id: string; kind: 'move' | 'start' | 'end'; startX: number; orig: Shot[]; moved: boolean; label: string };
 
@@ -206,7 +295,7 @@ function buildFolderRows(vis: WireTrack[], groups: WireGroup[]): Row[] {
       if (it.g) {
         const inside = deep(it.g.id);
         if (!inside.length) continue;
-        out.push({ kind: 'grp', key: `g${it.g.id}`, gid: it.g.id, label: it.g.name, depth, expanded: it.g.expanded, tracks: inside });
+        out.push({ kind: 'grp', key: `g${it.g.id}`, gid: it.g.id, label: it.g.name, depth, expanded: it.g.expanded, tracks: inside, all: folderTracks(it.g.id, groups, useStore.getState().tracks) });
         if (it.g.expanded) walk(it.g.id, depth + 1);
       } else if (it.t) out.push({ kind: 'track', key: `t${it.t.id}`, track: it.t, depth, showObject: true });
     }
@@ -258,6 +347,15 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       /* not remembered; fine */
     }
   }, [openParts]);
+  // clips, edits on top and the shapes inside the bars
+  const layers = useLayers();
+  const seqs = useMotion((s) => s.seqs);
+  const status = useStore((s) => s.status);
+  useEffect(() => {
+    listenLayers();
+    listenMotion();
+    if (status === 'open') void loadAll();
+  }, [status]);
   // a folder just made from the toolbar opens straight into naming it
   useEffect(() => {
     const on = (e: Event) => setRenamingGroup((e as CustomEvent<number>).detail);
@@ -321,12 +419,14 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const size = useRef({ w: 0, h: 0 });
   const view = useRef<View>({ t0: 0, pps: 80 });
+  const glide = useRef(new Glide());
   const inter = useRef<Interaction>({ mode: 'none' });
   const dirty = useRef(true);
   // the key under the pointer (row and time), drawn a little bigger
-  const hover = useRef<{ row: number; t: number } | null>(null);
+  const hover = useRef<{ row: number; from: number; to: number; clip?: boolean; grip?: string } | null>(null);
   // keys that just appeared (key id → when), drawn with a short ring
   const pops = useRef(new Map<string, number>());
+  const gone = useRef<{ track: number; t: number; at: number }[]>([]);
   const seenKeys = useRef<Set<string> | null>(null);
   useEffect(() => {
     const now = new Set<string>();
@@ -336,6 +436,12 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     if (!before || reducedMotion()) return;
     const born: string[] = [];
     for (const id of now) if (!before.has(id)) born.push(id);
+    // keys deleted (not moved: those appear somewhere else)
+    if (!born.length && now.size < before.size && before.size - now.size <= 40) {
+      const at = performance.now();
+      for (const id of before) if (!now.has(id)) gone.current.push({ ...parseKeyId(id), at });
+      dirty.current = true;
+    }
     // a few keys keyed by hand pop; bulk writes (lip-sync, pasting a clip) don't flash the whole sheet
     if (born.length === 0 || born.length > 40) return;
     const t = performance.now();
@@ -359,7 +465,21 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
   // ---------------- rows ----------------
   const rows = useMemo<Row[]>(() => {
     const vis = visibleTracks();
-    if (groupMode === 'folders') return buildFolderRows(vis, groups);
+    const editRows = (oci: number, prefix = ''): Row[] =>
+      lanes(layers.edits.filter((e) => e.oci === oci)).map((edits, n) => ({ kind: 'edits', key: `e${oci}|${n}`, oci, label: n ? '' : `${prefix}Edits on top`, edits, tracks: [] }));
+    if (groupMode === 'folders')
+      return [...[...new Set(layers.edits.map((e) => e.oci))].filter((oci) => vis.some((t) => t.oci === oci)).flatMap((oci) => editRows(oci, nodes[oci] ? `${displayName(nodes[oci])} › ` : '')), ...buildFolderRows(vis, groups)];
+    // a folder holding one object's tracks shows there too, as a clip
+    const parents = new Map(groups.map((g) => [g.id, g.parent]));
+    const topOf = (g: number) => {
+      while (g !== -1 && (parents.get(g) ?? -1) !== -1) g = parents.get(g)!;
+      return g;
+    };
+    const owners = new Map<number, number>(); // top folder → its one object (-2: several)
+    for (const t of tracks) {
+      const g = topOf(t.group);
+      if (g !== -1) owners.set(g, owners.has(g) && owners.get(g) !== t.oci ? -2 : t.oci);
+    }
     const byObj = new Map<number, WireTrack[]>();
     for (const t of vis) {
       let list = byObj.get(t.oci);
@@ -379,21 +499,68 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
         tracks: list,
       });
       if (collapsed.has(oci)) continue;
+      out.push(...editRows(oci));
       // a character with many tracks: its body parts, closed, each with its keys on one row (open while searching)
-      if (node?.type === 'Char' && list.length >= PARTS_FROM) {
-        for (const { part, tracks: inPart } of splitParts(list)) {
-          const pk = `${oci}|${part}`;
-          const open = openParts.has(pk) || !!search.trim();
-          out.push({ kind: 'part', key: `p${pk}`, oci, part, open, tracks: inPart });
-          if (open) for (const t of inPart) out.push({ kind: 'track', key: `t${t.id}`, track: t, depth: 1, label: trackPartLabel(t) });
-        }
-      } else for (const t of list) out.push({ kind: 'track', key: `t${t.id}`, track: t });
+      const addTracks = (l: WireTrack[], depth: number, inClip = '') => {
+        if (node?.type === 'Char' && l.length >= PARTS_FROM) {
+          for (const { part, tracks: inPart } of splitParts(l)) {
+            const pk = `${oci}|${part}`;
+            const open = openParts.has(pk) || !!search.trim();
+            out.push({ kind: 'part', key: `p${pk}${inClip}`, oci, part, open, tracks: inPart, depth });
+            if (open) for (const t of inPart) out.push({ kind: 'track', key: `t${t.id}`, track: t, depth: depth + 1, label: trackPartLabel(t) });
+          }
+        } else for (const t of l) out.push({ kind: 'track', key: `t${t.id}`, track: t, depth });
+      };
+      for (const g of groups) {
+        if (g.parent !== -1 || owners.get(g.id) !== oci) continue;
+        const mine = list.filter((t) => topOf(t.group) === g.id);
+        if (!mine.length) continue;
+        const openKey = `${oci}|clip|${g.name}`;
+        const open = openParts.has(openKey) || !!search.trim();
+        out.push({ kind: 'grp', key: `g${g.id}`, gid: g.id, label: g.name, depth: 1, expanded: open, tracks: mine, all: folderTracks(g.id, groups, tracks), openKey });
+        if (open) addTracks(mine, 1, `|${g.id}`);
+      }
+      addTracks(list.filter((t) => owners.get(topOf(t.group)) !== oci), 0);
     }
     return out;
-  }, [tracks, nodes, filter, studioSelection, search, collapsed, showEnglish, groupMode, groups, trackKinds, openParts]);
+  }, [tracks, nodes, filter, studioSelection, search, collapsed, showEnglish, groupMode, groups, trackKinds, openParts, layers.edits, seqs]);
+
+  const openClip = (row: ClipRow, open = !row.expanded) => (row.openKey ? togglePart(row.openKey, open) : setFolderExpanded(row.gid, open));
 
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+
+  // a folder opened or closed: the rows under it slide to their new place, the new ones fade in (names and keys alike).
+  // Only then: a search, a filter or a new selection just shows its rows.
+  const namesRef = useRef<HTMLDivElement>(null);
+  const slide = useRef<{ at: number; by: Map<string, number> } | null>(null);
+  const laid = useRef<{ rows: Row[]; head: number; what: unknown[] } | null>(null);
+  useLayoutEffect(() => {
+    const what = [tracks.length, search, filter, groupMode, trackKinds, filter === 'all' ? null : studioSelection, rowSize, audioInfo.length, layers.edits.length];
+    const was = laid.current;
+    laid.current = { rows, head: HEAD, what };
+    if (!was || (was.rows === rows && was.head === HEAD) || was.what.some((x, i) => x !== what[i]) || reducedMotion()) return;
+    const before = new Map(was.rows.map((r, i) => [r.key, i]));
+    const by = new Map<string, number>();
+    const far = 6 * ROW_H;
+    let any = false;
+    rows.forEach((r, i) => {
+      const j = before.get(r.key);
+      if (j === undefined) any = true;
+      else {
+        const d = Math.max(-far, Math.min(far, (j - i) * ROW_H + was.head - HEAD));
+        if (d) any = true;
+        by.set(r.key, d);
+      }
+    });
+    if (!any) return;
+    slide.current = { at: performance.now(), by };
+    dirty.current = true;
+    for (const el of namesRef.current?.children ?? []) {
+      const d = by.get((el as HTMLElement).dataset.row ?? '');
+      if (d !== 0) el.animate(d === undefined ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: SLIDE_MS, easing: EASE_OUT });
+    }
+  }, [rows, HEAD]); // eslint-disable-line react-hooks/exhaustive-deps
   const contentH = rows.length * ROW_H;
   const maxScroll = Math.max(0, contentH - (viewH - HEAD) + ROW_H);
 
@@ -410,19 +577,19 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
   /** Zoom around the playhead when it's on screen, otherwise around the view centre. */
   const zoomBy = useCallback((factor: number) => {
     autoView.current = false;
-    const v = view.current;
+    const v = glide.current.target(view.current);
     const w = size.current.w;
     const px = PAD + (liveTime() - v.t0) * v.pps;
     const ax = px >= PAD && px <= w ? px : PAD + (w - PAD) / 2;
     const tAt = v.t0 + (ax - PAD) / v.pps;
     v.pps = Math.max(2, Math.min(4000, v.pps * factor));
     v.t0 = tAt - (ax - PAD) / v.pps;
+    glide.current.to(view.current, v, 160);
     dirty.current = true;
   }, []);
   const fitDuration = useCallback(() => {
     const dur = Math.max(0.5, useStore.getState().tl?.duration ?? 10);
-    view.current.pps = Math.max(2, (size.current.w - PAD * 2 - 14) / dur);
-    view.current.t0 = 0;
+    glide.current.to(view.current, { t0: 0, pps: Math.max(2, (size.current.w - PAD * 2 - 14) / dur) });
     dirty.current = true;
   }, []);
   const setRowSize = (s: RowSize) => {
@@ -477,7 +644,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     let lo = Infinity;
     let hi = -Infinity;
     const sel = st.selKeys;
-    const useSel = sel.size > 1;
+    const useSel = !automatic && sel.size > 1; // a refit on its own (a panel resized) never jumps to the selection
     for (const tr of visibleTracks())
       for (const k of tr.keys) {
         if (useSel && !sel.has(keyId(tr.id, k[0]))) continue;
@@ -491,8 +658,11 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     if (automatic && full) { lo = 0; hi = Math.max(0.5, dur); }
     if (shot) { lo = shot.start; hi = shot.end; }
     const w = Math.max(1, size.current.w - PAD * 2 - 20);
-    view.current.pps = w / (hi - lo);
-    view.current.t0 = lo;
+    if (automatic) {
+      glide.current.stop();
+      view.current.pps = w / (hi - lo);
+      view.current.t0 = lo;
+    } else glide.current.to(view.current, { t0: lo, pps: w / (hi - lo) });
     dirty.current = true;
   }, [shot?.id, shot?.start, shot?.end, full]);
 
@@ -570,7 +740,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       const playing = !!st.tl?.playing;
       // a seek from anywhere (Home, the frame/key buttons, another panel) moves the playhead too
       const timeMoved = st.tl?.time !== drawnTime;
-      if (!dirty.current && !playing && !timeMoved && inter.current.mode === 'none' && pops.current.size === 0) return;
+      if (!dirty.current && !playing && !timeMoved && inter.current.mode === 'none' && pops.current.size === 0 && !gone.current.length && !glide.current.on && !slide.current) return;
       drawnTime = st.tl?.time;
       dirty.current = false;
       const perfT0 = performance.now();
@@ -580,6 +750,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       const ctx = c.getContext('2d')!;
       const dpr = window.devicePixelRatio || 1;
       const { w, h } = size.current;
+      glide.current.step(view.current);
       const v = view.current;
       const fps = st.tl?.fps ?? 60;
       const duration = st.tl?.duration ?? 10;
@@ -588,7 +759,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       // follow playhead while playing
       if (playing && followPlayhead && inter.current.mode === 'none') {
         const px = xOf(now);
-        if (px > w - 30 || px < PAD) {
+        if (!glide.current.on && (px > w - 30 || px < PAD)) {
           v.t0 = now - 10 / v.pps;
         }
       }
@@ -602,14 +773,19 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       const head = headH();
       const first = Math.max(0, Math.floor(sy / ROW_H));
       const last = Math.min(rowsNow.length - 1, Math.ceil((sy + h - head) / ROW_H));
-      const selKeys = st.selKeys;
       const selTr = st.selTracks;
       const drag = inter.current.mode === 'drag' && inter.current.active ? inter.current.dt : 0;
+
+      // a folder just opened or closed: rows on their way to their new place, new ones fading in
+      const sl = slide.current;
+      const slideP = sl ? easeOut((performance.now() - sl.at) / SLIDE_MS) : 1;
+      if (sl && performance.now() - sl.at >= SLIDE_MS) slide.current = null;
+      const rowOff = (i: number) => (slideP < 1 ? (sl!.by.get(rowsNow[i].key) ?? 0) * (1 - slideP) : 0);
 
       // rows background
       for (let i = first; i <= last; i++) {
         const row = rowsNow[i];
-        const y = head + i * ROW_H - sy;
+        const y = head + i * ROW_H - sy + rowOff(i);
         if (row.kind !== 'track') {
           ctx.fillStyle = colors.bg2;
           ctx.fillRect(0, y, w, ROW_H);
@@ -663,13 +839,49 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
         ctx.strokeStyle = selected ? tokenColor('--glint') : tokenRgba('--bg-0', 0.85); // a rim in the ground colour keeps dense keys apart in either theme
         ctx.stroke();
       };
+      const inkBar = tokenRgba('--ink', 0.09),
+        inkWave = tokenRgba('--ink', 0.42),
+        inkDim = tokenRgba('--ink', 0.16),
+        selBar = tokenRgba('--accent', 0.22);
+      /** Keys s…e of a line as one bar, the movement as a shape inside. */
+      const drawBar = (L: Line, s: number, e: number, at: (t: number) => number, cy: number, o: { sel: boolean; dim: boolean; hot: boolean; bare?: boolean }) => {
+        const xa = xOf(at(L.ts[s])) - 2,
+          xb = xOf(at(L.ts[e])) + 2;
+        if (xb < 0 || xa > w) return;
+        const half = Math.min(ROW_H - 8, 18) / 2;
+        if (!o.bare) {
+          ctx.fillStyle = o.sel ? selBar : inkBar;
+          ctx.beginPath();
+          ctx.roundRect(xa, cy - half, xb - xa, half * 2, 3);
+          ctx.fill();
+        }
+        // the busiest moment in every couple of pixels
+        const pts: number[] = [];
+        let px = -Infinity;
+        for (let k = s; k <= e; k++) {
+          const x = xOf(at(L.ts[k]));
+          if (x < -4) continue;
+          const v = L.act ? L.act[k] : 0.25;
+          if (x - px >= 2 || k === s) pts.push((px = x), v);
+          else if (v > pts[pts.length - 1]) pts[pts.length - 1] = v;
+          if (x > w + 4) break;
+        }
+        if (pts.length < 2) return;
+        const hh = (v: number) => 0.75 + v * (half - 2);
+        ctx.beginPath();
+        ctx.moveTo(pts[0], cy - hh(pts[1]));
+        for (let k = 2; k < pts.length; k += 2) ctx.lineTo(pts[k], cy - hh(pts[k + 1]));
+        for (let k = pts.length - 2; k >= 0; k -= 2) ctx.lineTo(pts[k], cy + hh(pts[k + 1]));
+        ctx.closePath();
+        ctx.fillStyle = o.sel ? colors.accent : o.hot ? colors.text1 : o.dim ? inkDim : inkWave;
+        ctx.fill();
+      };
 
       // Only keys inside the visible time range are looked at (keys are sorted by time; selected keys may be
       // shifted by a drag, so the range is widened by it), and selection lookups (string keys) are skipped
       // entirely when nothing is selected — large scenes otherwise allocate per key per frame while playing.
-      const anySel = selKeys.size > 0;
-      const isSel = (id: number, t: number) => anySel && selKeys.has(keyId(id, t));
       const hv = hover.current;
+      const ia = inter.current;
       const tNow = performance.now();
       for (const [id, at] of pops.current) if (tNow - at > POP_MS) pops.current.delete(id);
       const anyPop = pops.current.size > 0;
@@ -691,81 +903,166 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       };
       const tLo = tOf(-10) - Math.abs(drag),
         tHi = tOf(w + 10) + Math.abs(drag);
+      /** A row's keys: single ones as keys, dense stretches as bars. */
+      const drawLine = (i: number, L: Line, cy: number, full: number, o: { dim: boolean; track?: WireTrack; at?: (t: number) => number; bare?: boolean }) => {
+        const { ts, sel } = L;
+        if (!ts.length) return;
+        const place = o.at;
+        const at = place ?? ((t: number) => t);
+        const moved = (t: number) => t + drag;
+        // one key either side of the window, so lines crossing the edges still draw
+        const k0 = place ? 0 : Math.max(0, firstAtOrAfter(ts, tLo) - 1);
+        const k1 = place ? ts.length - 1 : Math.min(ts.length - 1, firstAtOrAfter(ts, tHi));
+        const runs = runsOf(ts, v.pps);
+        for (let k = k0; k <= k1; k++) {
+          const r = runOf(runs, k);
+          const on = !!sel?.[k];
+          const hot = !!hv && hv.row === i && ts[k] >= hv.from - 1e-4 && ts[k] <= hv.to + 1e-4 && drag === 0;
+          if (r >= 0) {
+            const [s, e] = sameSel(sel, Math.max(runs[r], k), Math.min(runs[r + 1], k1), k);
+            if (e - s >= 2) {
+              const f = { sel: on, dim: o.dim, hot, bare: o.bare };
+              if (on && drag !== 0) {
+                ctx.globalAlpha = 0.28;
+                drawBar(L, s, e, at, cy, { ...f, sel: false });
+                ctx.globalAlpha = 1;
+                drawBar(L, s, e, moved, cy, f);
+              } else drawBar(L, s, e, at, cy, f);
+              k = e;
+              continue;
+            }
+          }
+          const x = xOf(on && drag ? moved(ts[k]) : at(ts[k]));
+          if (o.track && k < k1 && runOf(runs, k + 1) < 0) {
+            ctx.fillStyle = o.dim ? tokenRgba('--ink', 0.04) : inkBar;
+            ctx.fillRect(x, cy - 2, xOf(ts[k + 1] + (sel?.[k + 1] ? drag : 0)) - x, 4);
+          }
+          if (x < -10 || x > w + 10) continue;
+          const space = Math.min(k > 0 ? ts[k] - ts[k - 1] : Infinity, k < ts.length - 1 ? ts[k + 1] - ts[k] : Infinity) * v.pps;
+          const size = on ? Math.max(4, keyRadius(space, full)) : keyRadius(space, full);
+          const kind = o.track ? curveKind(o.track.keys[k][1]) : 'linear';
+          // while dragging, a faint ghost stays where the key was
+          if (on && drag !== 0) {
+            ctx.globalAlpha = 0.28;
+            drawKey(xOf(ts[k]), cy, size, kind, false, true);
+            ctx.globalAlpha = 1;
+          }
+          if (on) halo(x, cy, size);
+          drawKey(x, cy, hot ? size + 1.5 : size, kind, on, o.dim && !hot);
+          if (anyPop && o.track) {
+            const born = pops.current.get(keyId(o.track.id, ts[k]));
+            if (born !== undefined) ring(x, cy, tNow - born);
+          }
+        }
+      };
+      const clipText = (text: string, xa: number, xb: number, cy: number, color: string) => {
+        if (xb - xa < 24) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(xa, cy - ROW_H / 2, xb - xa - 4, ROW_H);
+        ctx.clip();
+        ctx.font = '600 10px Segoe UI, system-ui, sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = color;
+        ctx.fillText(text, Math.max(xa + 7, 6), cy + 0.5);
+        ctx.restore();
+      };
+      const block = (xa: number, xb: number, cy: number, fill: string, line: string) => {
+        ctx.beginPath();
+        ctx.roundRect(xa + 0.5, cy - ROW_H / 2 + 2.5, Math.max(3, xb - xa - 1), ROW_H - 6, 4);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = line;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      };
       for (let i = first; i <= last; i++) {
         const row = rowsNow[i];
-        const cy = head + i * ROW_H - sy + ROW_H / 2;
-        if (row.kind === 'track') {
-          const tr = row.track;
-          const keys = tr.keys;
-          const dim = !tr.enabled;
-          if (!keys.length) continue;
-          // one key either side of the window, so segment bars crossing the edges still draw
-          const k0 = Math.max(0, firstKeyAtOrAfter(keys, tLo) - 1);
-          const k1 = Math.min(keys.length - 1, firstKeyAtOrAfter(keys, tHi));
-          // segment bars
-          ctx.fillStyle = dim ? tokenRgba('--ink', 0.04) : tokenRgba('--ink', 0.09);
-          let prevSel = isSel(tr.id, keys[k0][0]);
-          for (let k = k0; k < k1; k++) {
-            const nextSel = isSel(tr.id, keys[k + 1][0]);
-            const xa = xOf(keys[k][0] + (prevSel ? drag : 0));
-            const xb = xOf(keys[k + 1][0] + (nextSel ? drag : 0));
-            prevSel = nextSel;
+        const cy = head + i * ROW_H - sy + ROW_H / 2 + rowOff(i);
+        if (slideP < 1) ctx.globalAlpha = 1;
+        if (row.kind === 'track') drawLine(i, lineOf(row), cy, 5.5, { dim: !row.track.enabled, track: row.track });
+        else if (row.kind === 'edits') {
+          for (const e of row.edits) {
+            const n = ia.mode === 'edit' && ia.id === e.id ? ia.now : e;
+            const xa = xOf(n.start),
+              xb = xOf(n.end);
             if (xb < 0 || xa > w) continue;
-            ctx.fillRect(xa, cy - 2, xb - xa, 4);
+            const picked = useLayers.getState().sel === e.id;
+            ctx.globalAlpha = e.on ? 1 : 0.4;
+            block(xa, xb, cy, tokenRgba('--accent', picked ? 0.2 : 0.1), picked ? colors.accent : tokenRgba('--accent', 0.45));
+            // how it eases in and out, as high as it's strong
+            const top = cy + ROW_H / 2 - 4 - (ROW_H - 8) * Math.min(1, e.strength),
+              low = cy + ROW_H / 2 - 4;
+            ctx.beginPath();
+            ctx.moveTo(xa + 1, low);
+            ctx.lineTo(xOf(n.start + n.in), top);
+            ctx.lineTo(xOf(n.end - n.out), top);
+            ctx.lineTo(xb - 1, low);
+            ctx.closePath();
+            ctx.fillStyle = tokenRgba('--accent', picked ? 0.4 : 0.28);
+            ctx.fill();
+            clipText(editName(e), xa, xb, cy, colors.text0);
+            ctx.globalAlpha = 1;
           }
-          for (let k = k0; k <= k1; k++) {
-            const key = keys[k];
-            const sel = isSel(tr.id, key[0]);
-            const x = xOf(key[0] + (sel ? drag : 0));
-            if (x < -10 || x > w + 10) continue;
-            const kind = curveKind(key[1]);
-            // while dragging, a faint ghost stays where the key was
-            if (sel && drag !== 0) {
-              ctx.globalAlpha = 0.28;
-              drawKey(xOf(key[0]), cy, 5.5, kind, false, true);
-              ctx.globalAlpha = 1;
-            }
-            const hot = !!hv && hv.row === i && Math.abs(hv.t - key[0]) < 1e-4 && drag === 0;
-            if (sel) halo(x, cy, 5.5);
-            drawKey(x, cy, hot ? 7 : 5.5, kind, sel, dim && !hot);
-            if (anyPop) {
-              const at = pops.current.get(keyId(tr.id, key[0]));
-              if (at !== undefined) ring(x, cy, tNow - at);
-            }
+        } else if (row.kind === 'grp') {
+          const sp = spanOf(row);
+          const dim = row.all.every((t) => !t.enabled);
+          const L = lineOf(row);
+          if (!sp) {
+            drawLine(i, L, cy, 4.5, { dim: true });
+            continue;
           }
-        } else {
-          // summary keys: merged once per (row, selection, drag), then reused every frame
-          let sum = summaryCache.get(row);
-          if (!sum || sum.sel !== selKeys || sum.drag !== drag) {
-            const times = new Map<number, boolean>();
-            for (const tr of row.tracks)
-              for (const k of tr.keys) {
-                const sel = isSel(tr.id, k[0]);
-                const t = Math.round((k[0] + (sel ? drag : 0)) * 10000) / 10000;
-                times.set(t, (times.get(t) ?? false) || sel);
-              }
-            const ts = [...times.keys()].sort((a, b) => a - b);
-            sum = { sel: selKeys, drag, ts, sels: ts.map((t) => times.get(t)!) };
-            summaryCache.set(row, sum);
+          const moving = ia.mode === 'clip' && ia.active && ia.row.gid === row.gid ? ia : null;
+          const at = moving ? (t: number) => moving.start + (t - sp.a) * moving.scale : (t: number) => t;
+          const hot = !!hv && hv.row === i && hv.clip;
+          const fill = tokenRgba('--accent-2', dim ? 0.05 : hot || moving ? 0.22 : 0.14),
+            edge = tokenRgba('--accent-2', dim ? 0.25 : hot || moving ? 0.9 : 0.5);
+          if (sp.motion !== null) {
+            const blocks = useMotion.getState().seqs[sp.motion].blocks;
+            for (const b of blocks) block(xOf(at(b.start)), xOf(at(blockEnd(b))), cy, fill, edge);
+            ctx.globalAlpha = 0.45;
+            if (L.ts.length) drawBar(L, 0, L.ts.length - 1, at, cy, { sel: false, dim, hot: false, bare: true });
+            ctx.globalAlpha = 1;
+            for (const b of blocks) clipText(blockName(b), xOf(at(b.start)), xOf(at(blockEnd(b))), cy, dim ? colors.text3 : colors.text0);
+          } else {
+            block(xOf(at(sp.a)) - CLIP_PAD, xOf(at(sp.b)) + CLIP_PAD, cy, fill, edge);
+            drawLine(i, L, cy, 4.5, { dim, at: moving ? at : undefined, bare: true });
           }
-          const { ts, sels } = sum;
-          for (let k = Math.max(0, firstAtOrAfter(ts, tLo)); k < ts.length && ts[k] <= tHi; k++) {
-            const x = xOf(ts[k]);
-            if (x < -10 || x > w + 10) continue;
-            const hot = !!hv && hv.row === i && Math.abs(hv.t - ts[k]) < 1e-4 && drag === 0;
-            if (sels[k]) halo(x, cy, 4.5);
-            drawKey(x, cy, hot ? 6 : 4.5, 'linear', sels[k], !sels[k] && !hot);
+        } else drawLine(i, lineOf(row), cy, 4.5, { dim: true });
+      }
+
+      if (slideP < 1)
+        for (let i = first; i <= last; i++)
+          if (!sl!.by.has(rowsNow[i].key)) {
+            ctx.fillStyle = tokenRgba('--bg-0', 1 - slideP);
+            ctx.fillRect(0, head + i * ROW_H - sy, w, ROW_H - 1);
           }
+
+      // keys just deleted: they shrink away
+      if (gone.current.length) {
+        gone.current = gone.current.filter((k) => tNow - k.at < GONE_MS);
+        const left = new Map<number, number>();
+        for (let i = first; i <= last; i++) {
+          const row = rowsNow[i];
+          if (row.kind === 'track') left.set(row.track.id, head + i * ROW_H - sy + ROW_H / 2);
+        }
+        for (const k of gone.current) {
+          const y = left.get(k.track);
+          if (y === undefined) continue;
+          const p = easeOut((tNow - k.at) / GONE_MS);
+          ctx.globalAlpha = 1 - p;
+          drawKey(xOf(k.t), y, 5.5 * (1 - p) + 0.5, '', true, false);
+          ctx.globalAlpha = 1;
         }
       }
 
-      // audio lanes folded: one row, each clip a bar in its lane's colour
-      if (audioFolded && st.audio.length) {
+      // the Audio folder: each clip a bar in its lane's colour
+      if (st.audio.length) {
         const y0 = RULER_H;
         ctx.fillStyle = colors.bg1;
-        ctx.fillRect(0, y0, w, AUDIO_FOLD_H);
+        ctx.fillRect(0, y0, w, AUDIO_FOLDER_H);
         const n = st.audio.length;
-        const bh = Math.max(2, Math.floor((AUDIO_FOLD_H - 6) / n));
+        const bh = Math.max(2, Math.floor((AUDIO_FOLDER_H - 6) / n));
         st.audio.forEach((au, li) => {
           const xa = xOf(au.offset),
             xb = xOf(au.offset + clipSpan(au));
@@ -774,11 +1071,11 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
           ctx.fillRect(Math.round(xa), y0 + 3 + li * bh, Math.max(2, Math.round(xb - xa)), Math.max(1, bh - 1));
         });
         ctx.fillStyle = colors.lineSoft;
-        ctx.fillRect(0, y0 + AUDIO_FOLD_H - 1, w, 1);
+        ctx.fillRect(0, y0 + AUDIO_FOLDER_H - 1, w, 1);
       }
       // audio lanes: one per clip, with its waveform; drag a clip to move where it starts
       if (!audioFolded) st.audio.forEach((au, li) => {
-        const y0 = RULER_H + li * AUDIO_H;
+        const y0 = LANES_Y + li * AUDIO_H;
         const rgb = laneRgb(li);
         ctx.fillStyle = colors.bg1;
         ctx.fillRect(0, y0, w, AUDIO_H);
@@ -918,7 +1215,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       // what a drag / scrub snapped to
       const sh = snapHint.current;
       const mode = inter.current.mode;
-      if (sh && (mode === 'drag' || mode === 'scrub' || mode === 'audio')) {
+      if (sh && (mode === 'drag' || mode === 'scrub' || mode === 'audio' || mode === 'clip' || mode === 'edit')) {
         const sx = Math.round(xOf(sh.t)) + 0.5;
         ctx.save();
         ctx.strokeStyle = tokenRgba('--accent', 0.85);
@@ -977,6 +1274,13 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
         const frames = Math.round(it.dt * fps);
         ctx.fillText(`${it.dt >= 0 ? '+' : ''}${it.dt.toFixed(3)}s  (${frames >= 0 ? '+' : ''}${frames}f)`, PAD, h - 6);
       }
+      if (it.mode === 'clip' && it.active) {
+        ctx.fillStyle = colors.accent;
+        ctx.font = '600 11px Segoe UI, system-ui, sans-serif';
+        ctx.textBaseline = 'bottom';
+        const d = it.start - it.a;
+        ctx.fillText(it.grip === 'move' ? `${d >= 0 ? '+' : ''}${d.toFixed(3)}s` : `${((it.b - it.a) * it.scale).toFixed(2)}s  (${Math.round(it.scale * 100)}%)`, PAD, h - 6);
+      }
       perfRecord('dopeDraw', performance.now() - perfT0);
     };
     raf = requestAnimationFrame(draw);
@@ -988,26 +1292,57 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
   }, []);
 
   // ---------------- hit testing ----------------
-  const keysAt = (x: number, y: number): KeyId[] => {
-    const idx = rowIndexAt(y);
-    const row = rowsRef.current[idx];
-    if (!row || y < headH()) return [];
-    const list = row.kind === 'track' ? [row.track] : row.tracks;
-    let bestDx = KEY_HIT + 1;
-    let bestT: number | null = null;
-    for (const tr of list)
-      for (const k of tr.keys) {
-        const dx = Math.abs(xOf(k[0]) - x);
-        if (dx < bestDx) {
-          bestDx = dx;
-          bestT = k[0];
-        }
+  const hitAt = (x: number, y: number): Hit | null => {
+    const i = rowIndexAt(y);
+    const row = rowsRef.current[i];
+    if (!row || y < headH()) return null;
+    if (row.kind === 'edits') {
+      const cy = headH() + i * ROW_H - scrollRef.current + ROW_H / 2;
+      for (const e of row.edits) {
+        const xa = xOf(e.start),
+          xb = xOf(e.end);
+        if (x < xa - 3 || x > xb + 3) continue;
+        const wide = xb - xa > 24;
+        const grip: EditGrip = !wide ? 'move' : x - xa < 5 ? 'start' : xb - x < 5 ? 'end' : y > cy ? 'move' : Math.abs(x - xOf(e.start + e.in)) < 5 ? 'in' : Math.abs(x - xOf(e.end - e.out)) < 5 ? 'out' : 'move';
+        return { kind: 'edit', row: i, edit: e, grip };
       }
-    if (bestT === null) return [];
+      return null;
+    }
+    const clip = row.kind === 'grp' ? spanOf(row) : null;
+    if (clip && row.kind === 'grp') {
+      const pad = clip.motion === null ? CLIP_PAD : 0;
+      const xa = xOf(clip.a) - pad,
+        xb = xOf(clip.b) + pad;
+      if (x < xa - 2 || x > xb + 2) return null;
+      if (xb - xa > 30) {
+        if (x < xa + 5) return { kind: 'clip', row: i, grip: 'start' };
+        if (x > xb - 5) return { kind: 'clip', row: i, grip: 'end' };
+      }
+      if (clip.motion !== null) return { kind: 'clip', row: i, grip: 'move' };
+    }
+    const { ts, sel } = lineOf(row);
+    if (ts.length) {
+      const k = nearestAt(ts, tOf(x));
+      const runs = runsOf(ts, view.current.pps);
+      const r = runOf(runs, k);
+      if (Math.abs(xOf(ts[k]) - x) <= KEY_HIT) {
+        const [s, e] = r < 0 ? [k, k] : sameSel(sel, runs[r], runs[r + 1], k);
+        if (r < 0 || e - s < 2) return { kind: 'key', row: i, from: ts[k], to: ts[k] };
+        if (!clip) return { kind: 'bar', row: i, from: ts[s], to: ts[e] };
+      }
+    }
+    return clip ? { kind: 'clip', row: i, grip: 'move' } : null;
+  };
+  /** The keys a hit means: every key of the row's tracks in its stretch. */
+  const keysOf = (hit: Hit | null): KeyId[] => {
+    if (!hit || hit.kind === 'clip' || hit.kind === 'edit') return [];
+    const row = rowsRef.current[hit.row];
     const ids: KeyId[] = [];
-    for (const tr of list) for (const k of tr.keys) if (Math.abs(k[0] - bestT) < 1e-4) ids.push(keyId(tr.id, k[0]));
+    for (const tr of row.kind === 'track' ? [row.track] : row.tracks)
+      for (let k = firstKeyAtOrAfter(tr.keys, hit.from - 1e-4); k < tr.keys.length && tr.keys[k][0] <= hit.to + 1e-4; k++) ids.push(keyId(tr.id, tr.keys[k][0]));
     return ids;
   };
+  const keysAt = (x: number, y: number) => keysOf(hitAt(x, y));
 
   /** The box on screen now: its start where it was clicked (time and row, wherever they've scrolled to), its end at the pointer. */
   const boxRect = (it: { ta: number; ca: number; x1: number; y1: number }) => ({ x0: xOf(it.ta), y0: it.ca - scrollRef.current, x1: it.x1, y1: it.y1 });
@@ -1076,7 +1411,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
    * Snap: within a few pixels of something worth landing on — a key, the playhead, a ruler tick, the start or end,
    * an audio clip's edges — it lands exactly there; otherwise on a whole frame. Alt while dragging: no snapping.
    */
-  const snapT = (t: number, e: { altKey: boolean }, o?: { skipKeys?: Set<string>; noPlayhead?: boolean; skipClip?: number }) => {
+  const snapT = (t: number, e: { altKey: boolean }, o?: { skipKeys?: Set<string>; skipTracks?: Set<number>; noPlayhead?: boolean; skipClip?: number }) => {
     const st = useStore.getState();
     snapHint.current = null;
     if (!st.snap || e.altKey || !st.tl) return t;
@@ -1102,7 +1437,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
         else st.selTracks.forEach((id) => only!.add(id));
       }
       for (const tr of st.tracks) {
-        if (!tr.keys || (only && !only.has(tr.id))) continue;
+        if (!tr.keys || (only && !only.has(tr.id)) || o?.skipTracks?.has(tr.id)) continue;
         for (const k of tr.keys) if (!o?.skipKeys?.has(keyId(tr.id, k[0]))) near(k[0], 'key');
       }
     }
@@ -1146,6 +1481,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
     setMenu(null);
+    glide.current.stop(); // what's under the pointer stays there
     if (e.button === 1 || (e.button === 0 && e.nativeEvent.getModifierState?.('Space'))) {
       autoView.current = false;
       inter.current = { mode: 'pan', startX: x, startT0: view.current.t0 };
@@ -1174,8 +1510,8 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       seek(snapT(tOf(x), e, { noPlayhead: true }));
       return;
     }
-    if (onFoldedAudio(y)) {
-      // the folded audio row: it scrubs like the ruler
+    if (onAudioFolder(y)) {
+      // the Audio folder's row: it scrubs like the ruler
       inter.current = { mode: 'scrub' };
       seek(snapT(tOf(x), e, { noPlayhead: true }));
       dirty.current = true;
@@ -1194,7 +1530,22 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       return;
     }
 
-    const hit = keysAt(x, y);
+    const on = hitAt(x, y);
+    useLayers.setState({ sel: on?.kind === 'edit' ? on.edit.id : null });
+    if (on?.kind === 'edit') {
+      selectKeys([]);
+      inter.current = { mode: 'edit', id: on.edit.id, grip: on.grip, startX: x, orig: on.edit, now: on.edit, active: false };
+      dirty.current = true;
+      return;
+    }
+    if (on?.kind === 'clip') {
+      const row = rowsRef.current[on.row] as ClipRow;
+      const { a, b } = spanOf(row)!;
+      inter.current = { mode: 'clip', row, grip: on.grip, a, b, startX: x, start: a, scale: 1, active: false, add: e.ctrlKey || e.shiftKey };
+      dirty.current = true;
+      return;
+    }
+    const hit = keysOf(on);
     const st = useStore.getState();
     if (hit.length) {
       const anySel = hit.some((id) => st.selKeys.has(id));
@@ -1230,12 +1581,12 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
         cv.title = '';
         cv.style.cursor = '';
       }
-      const hit = e.buttons === 0 ? keysAt(x, y) : [];
-      const next = hit.length ? { row: rowIndexAt(y), t: parseKeyId(hit[0]).t } : null;
+      const hit = e.buttons === 0 ? hitAt(x, y) : null;
+      const next = !hit ? null : 'from' in hit ? { row: hit.row, from: hit.from, to: hit.to } : { row: hit.row, from: Infinity, to: -Infinity, clip: true, grip: hit.grip };
       const prev = hover.current;
-      if ((prev === null) !== (next === null) || (prev && next && (prev.row !== next.row || Math.abs(prev.t - next.t) > 1e-6))) {
+      if (JSON.stringify(prev) !== JSON.stringify(next)) {
         hover.current = next;
-        canvasRef.current!.style.cursor = next ? 'grab' : '';
+        cv.style.cursor = !next ? '' : next.grip && next.grip !== 'move' ? 'ew-resize' : 'grab';
         dirty.current = true;
       }
       return;
@@ -1264,6 +1615,25 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     } else if (it.mode === 'audio') {
       if (!it.active && Math.abs(x - it.startX) > 3) it.active = true;
       if (it.active) it.offset = Math.round(snapT(it.startOffset + (x - it.startX) / view.current.pps, e, { skipClip: it.id }) * 1000) / 1000;
+    } else if (it.mode === 'clip') {
+      if (!it.active && Math.abs(x - it.startX) > 3) it.active = true;
+      if (it.active) {
+        const skipTracks = new Set(it.row.all.map((t) => t.id));
+        const to = snapT((it.grip === 'end' ? it.b : it.a) + (x - it.startX) / view.current.pps, e, { skipTracks });
+        if (it.grip === 'move') it.start = Math.max(0, to);
+        else if (it.grip === 'end') it.scale = Math.max(0.05, to - it.a) / (it.b - it.a);
+        else {
+          it.start = Math.max(0, Math.min(it.b - 0.05, to));
+          it.scale = (it.b - it.start) / (it.b - it.a);
+        }
+      }
+    } else if (it.mode === 'edit') {
+      if (!it.active && Math.abs(x - it.startX) > 3) it.active = true;
+      if (it.active) {
+        const o = it.orig;
+        const from = it.grip === 'end' ? o.end : it.grip === 'in' ? o.start + o.in : it.grip === 'out' ? o.end - o.out : o.start;
+        it.now = dragSpan(o, it.grip, snapT(from + (x - it.startX) / view.current.pps, e) - from, useStore.getState().tl?.duration ?? 10);
+      }
     } else if (it.mode === 'pan') view.current.t0 = it.startT0 - (x - it.startX) / view.current.pps;
     else if (it.mode === 'box') {
       it.x1 = x;
@@ -1302,6 +1672,15 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     } else if (it.mode === 'audio') {
       if (it.active && Math.abs(it.offset - it.startOffset) > 1e-6) setAudio(it.id, { offset: it.offset });
       else if (!it.active) seek(snapT(tOf(it.startX), e));
+    } else if (it.mode === 'clip') {
+      if (it.active && (Math.abs(it.start - it.a) > 1e-6 || Math.abs(it.scale - 1) > 1e-6)) void mapClip(it.row.label, it.row.all, it.a, it.start, it.scale);
+      else if (!it.active) {
+        selectKeys([]);
+        selectTracks(it.row.all.map((t) => t.id), it.add ? 'add' : 'replace');
+      }
+    } else if (it.mode === 'edit') {
+      const { start, end, in: easeIn, out } = it.now;
+      if (it.active) void setEdit(it.id, { start, end, in: easeIn, out });
     } else if (it.mode === 'drag') {
       if (it.active && Math.abs(it.dt) > 1e-6) moveSelectedKeys(it.dt);
       else if (!it.active && it.collapseOnClick) {
@@ -1322,12 +1701,29 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     dirty.current = true;
   };
 
+  /** Zoom in on a bar at t until its keys stand apart. */
+  const zoomTo = (t: number, from: number, to: number, ts: number[]) => {
+    const n = Math.max(1, firstAtOrAfter(ts, to - 1e-4) - firstAtOrAfter(ts, from - 1e-4));
+    autoView.current = false;
+    const pps = Math.min(4000, (14 * n) / Math.max(1e-3, to - from));
+    glide.current.to(view.current, { pps, t0: t - (size.current.w - PAD) / 2 / pps }, 260);
+    dirty.current = true;
+  };
+  /** A built motion opens in the Motion builder, at the block under t; any other clip shows its tracks. */
+  const clipOpen = (row: ClipRow, t?: number) => {
+    const chara = motionOf(row.label, row.all);
+    if (chara === null) return openClip(row);
+    const b = t === undefined ? undefined : useMotion.getState().seqs[chara].blocks.filter((b) => t >= b.start && t <= blockEnd(b)).pop();
+    useMotion.setState({ sel: { chara, block: b?.id ?? null } });
+    showTab('animate', 'motion');
+  };
+
   const onDoubleClick = async (e: React.MouseEvent<HTMLCanvasElement>) => {
     const r = canvasRef.current!.getBoundingClientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
     if (y < RULER_H) return;
-    if (onFoldedAudio(y)) return setAudioFolded(false);
+    if (onAudioFolder(y)) return setAudioFolded(!audioFolded);
     const lane = laneAt(y);
     if (lane) {
       listenAudio(lane.clip.id, fileTimeAt(lane.clip, tOf(x)));
@@ -1335,6 +1731,11 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     }
     const row = rowsRef.current[rowIndexAt(y)];
     if (!row) return;
+    const hit = hitAt(x, y);
+    if (hit?.kind === 'edit') return void seekNow((hit.edit.start + hit.edit.in + hit.edit.end - hit.edit.out) / 2); // where it's full: pose there and key to change it
+    if (row.kind === 'edits') return;
+    if (hit?.kind === 'clip' && row.kind === 'grp') return clipOpen(row, tOf(x));
+    if (hit?.kind === 'bar') return zoomTo(tOf(x), hit.from, hit.to, lineOf(row).ts);
     const t = Math.max(0, snapT(tOf(x), e));
     const ids = row.kind === 'track' ? [row.track.id] : row.tracks.map((tr) => tr.id);
     await seekNow(t);
@@ -1352,8 +1753,15 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       setMenu({ x: e.clientX, y: e.clientY, items: audioMenu(lane.clip.id, tOf(x)) });
       return;
     }
-    const hasSel = st.selKeys.size > 0;
+    const on = hitAt(x, y);
+    if (on?.kind === 'edit') {
+      useLayers.setState({ sel: on.edit.id });
+      setMenu({ x: e.clientX, y: e.clientY, items: editMenu(on.edit) });
+      return;
+    }
     const row = rowsRef.current[rowIndexAt(y)];
+    if (on?.kind === 'clip' && row?.kind === 'grp') return folderMenu(e, row);
+    const hasSel = st.selKeys.size > 0;
     const t = Math.max(0, snapT(tOf(x), e));
     const items: MenuItem[] = [];
     if (hasSel) {
@@ -1363,10 +1771,11 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       items.push({ sep: true });
       items.push({ label: 'Copy', kbd: 'Ctrl+C', action: copySelected });
       items.push({ label: 'Save as a motion clip…', action: () => showTab('animate', 'clips') });
+      items.push({ label: 'Make a clip', action: () => newFolderFrom([...new Set([...st.selKeys].map((k) => parseKeyId(k).track))], 'New clip') });
       items.push({ label: 'Delete', kbd: 'Del', danger: true, action: deleteSelectedKeys });
       items.push({ sep: true });
     }
-    if (row) {
+    if (row && row.kind !== 'edits') {
       const ids = row.kind === 'track' ? [row.track.id] : row.tracks.map((tr) => tr.id);
       items.push({
         label: row.kind === 'track' ? 'Insert key here' : 'Key all tracks here',
@@ -1377,9 +1786,19 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       });
     }
     if (st.clipboard) items.push({ label: 'Paste at playhead', kbd: 'Ctrl+V', action: pasteAtPlayhead });
-    items.push({ label: 'Frame all', kbd: 'F', action: frameAll });
+    items.push({ label: 'Frame all', kbd: 'F', action: () => frameAll(false) });
     setMenu({ x: e.clientX, y: e.clientY, items });
   };
+
+  const editMenu = (ed: KeyEdit): MenuItem[] => [
+    { header: true, label: editName(ed) },
+    { label: ed.on ? 'Turn off' : 'Turn on', action: () => setEdit(ed.id, { on: !ed.on }) },
+    { label: 'Whole timeline', action: () => setEdit(ed.id, { start: 0, end: useStore.getState().tl?.duration ?? 10, in: 0, out: 0 }) },
+    { label: 'Rename…', action: () => setPrompt({ title: 'Rename this edit', value: ed.name, placeholder: editName({ ...ed, name: '' }), ok: (v) => void setEdit(ed.id, { name: v.trim() }) }) },
+    { sep: true },
+    { label: 'Merge into the keys', action: () => mergeEdit(ed.id) },
+    { label: 'Delete', kbd: 'Del', danger: true, action: () => deleteEdit(ed.id) },
+  ];
 
   /** A clip's lane menu (canvas and names column); `at` is a timeline time, or null for none. */
   const audioMenu = (id: number, at: number | null): MenuItem[] => {
@@ -1455,10 +1874,11 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       e.preventDefault();
       const r = c.getBoundingClientRect();
       const x = e.clientX - r.left;
-      const v = view.current;
-      if (e.ctrlKey || e.altKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) autoView.current = false;
+      const v = glide.current.target(view.current);
+      const across = e.ctrlKey || e.altKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (across) autoView.current = false;
       if (e.ctrlKey || e.altKey) {
-        const tAt = tOf(x);
+        const tAt = v.t0 + (x - PAD) / v.pps;
         const factor = Math.exp(-e.deltaY * 0.0015);
         v.pps = Math.max(2, Math.min(4000, v.pps * factor));
         v.t0 = tAt - (x - PAD) / v.pps;
@@ -1468,6 +1888,8 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
       } else {
         setScrollY((y) => clampScroll(y + e.deltaY));
       }
+      // a mouse wheel's notch glides; a trackpad's small steps are smooth already
+      if (across) glide.current.to(view.current, v, Math.max(Math.abs(e.deltaX), Math.abs(e.deltaY)) >= 50 ? 110 : 1);
       dirty.current = true;
     };
     c.addEventListener('wheel', onWheel, { passive: false });
@@ -1521,23 +1943,44 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
   const folderTargets = (exclude: number) => useStore.getState().groups.filter((g) => g.id !== exclude).slice(0, 10);
 
   /** Create a folder and immediately put its name in edit mode (folder view). */
-  const newFolderFrom = async (trackIds: number[]) => {
-    await createFolder('New folder', trackIds);
+  const newFolderFrom = async (trackIds: number[], name = 'New folder') => {
+    await createFolder(name, trackIds);
     const st = useStore.getState();
-    if (st.groupMode !== 'folders') {
+    // one object's tracks: the folder shows under that object too, as a clip
+    if (st.groupMode !== 'folders' && new Set(st.tracks.filter((t) => trackIds.includes(t.id)).map((t) => t.oci)).size > 1) {
       useStore.setState({ groupMode: 'folders' });
       lsSet('studioex.groupMode', 'folders');
     }
-    const created = st.groups.find((g) => g.name === 'New folder' && st.tracks.some((t) => t.group === g.id && trackIds.includes(t.id)));
+    const created = st.groups.find((g) => g.name === name && st.tracks.some((t) => t.group === g.id && trackIds.includes(t.id)));
     if (created) setRenamingGroup(created.id);
   };
 
   const folderMenu = (e: React.MouseEvent, row: Extract<Row, { kind: 'grp' }>) => {
     e.preventDefault();
+    const sp = spanOf(row);
+    const now = liveTime();
+    const inside = !!sp && now > sp.a + 0.01 && now < sp.b - 0.01;
     const items: MenuItem[] = [
       { label: row.label, header: true },
+      ...(sp && sp.motion !== null ? [{ label: 'Open in the Motion builder', action: () => clipOpen(row) }] : []),
+      ...(sp && sp.motion === null
+        ? [
+            { label: 'Repeat…', action: () => setPrompt({ title: 'Repeat this clip', hint: 'Times more', value: '1', ok: (v: string) => void (Number(v) >= 1 && repeatClip(row.all, Math.round(Number(v)))) }) },
+            ...(inside ? [{ label: 'Cut before the playhead', action: () => cutClip(row.all, { from: now }) }, { label: 'Cut after the playhead', action: () => cutClip(row.all, { to: now }) }] : []),
+          ]
+        : []),
+      ...(sp
+        ? [
+            { label: 'Start at the playhead', action: () => mapClip(row.label, row.all, sp.a, now, 1) },
+            {
+              label: 'Length…',
+              action: () => setPrompt({ title: 'Clip length', hint: 'Seconds', value: String(+(sp.b - sp.a).toFixed(3)), ok: (v: string) => void (Number(v) > 0.02 && mapClip(row.label, row.all, sp.a, sp.a, Number(v) / (sp.b - sp.a))) }),
+            },
+            { sep: true as const },
+          ]
+        : []),
       { label: 'Rename…', action: () => setRenamingGroup(row.gid) },
-      { label: row.expanded ? 'Collapse' : 'Expand', action: () => setFolderExpanded(row.gid, !row.expanded) },
+      { label: row.expanded ? 'Close' : 'Show its tracks', action: () => openClip(row) },
       { label: 'Select all tracks', action: () => selectTracks(row.tracks.map((t) => t.id)) },
       { label: 'Select all keys', action: () => selectKeys(row.tracks.flatMap((t) => t.keys.map((k) => keyId(t.id, k[0])))) },
       { label: 'Key all at playhead', kbd: 'K', action: () => keyTracks(row.tracks.map((t) => t.id)) },
@@ -1650,6 +2093,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                     if (!anyOpen) {
                       const keys = new Set(openParts);
                       for (const t of tracks) if (objs.includes(t.oci) && nodes[t.oci]?.type === 'Char') keys.add(`${t.oci}|${trackPart(t)}`);
+                      for (const r of rows) if (r.kind === 'grp' && r.openKey) keys.add(r.openKey);
                       setOpenParts(keys);
                     } else setOpenParts(new Set());
                   }
@@ -1659,34 +2103,27 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                 <Icon name={(groupMode === 'folders' ? groups.some((g) => g.expanded) : rows.some((r) => r.kind === 'track')) ? 'collapseAll' : 'expandAll'} size={12} />
               </button>
             )}
-            {audioInfo.length > 0 && (
-              <button
-                className="sheet-head-btn"
-                aria-pressed={!folded}
-                onClick={() => setAudioFolded(!folded)}
-                title={folded ? 'Show the audio lanes' : 'Fold the audio lanes'}
-                aria-label={folded ? 'Show the audio lanes' : 'Fold the audio lanes'}
-              >
-                <span className="sheet-audio-fold">
-                  ♪<Icon name={folded ? 'chevronRight' : 'chevronDown'} size={10} />
-                </span>
-              </button>
-            )}
             {window.studioEx?.openAudio && (
               <button className="sheet-add-audio" onClick={() => pickAudio(Math.round(liveTime() * 1000) / 1000)} title="Add audio at the playhead">
                 + Audio
               </button>
             )}
           </div>
-          {folded && audioInfo.length > 0 && (
+          {audioInfo.length > 0 && (
             <div
               {...pressable}
-              className="sheet-audio-row folded"
-              style={{ top: RULER_H, height: AUDIO_FOLD_H }}
-              onClick={() => setAudioFolded(false)}
-              title={`${audioInfo.length} audio clip${audioInfo.length > 1 ? 's' : ''}: ${audioInfo.map((au) => audioName(au)).join(', ')}`}
+              className="sheet-row obj folder sheet-audio-folder"
+              style={{ top: RULER_H, height: AUDIO_FOLDER_H, paddingLeft: 4 }}
+              aria-expanded={!folded}
+              onClick={() => setAudioFolded(!folded)}
+              title={audioInfo.map((au) => audioName(au)).join(', ')}
             >
-              <Icon name="chevronRight" size={11} />
+              <span className="toggle">
+                <Icon name={folded ? 'chevronRight' : 'chevronDown'} size={12} />
+              </span>
+              <span className="type-icon type-Folder">
+                <Icon name="folder" size={13} />
+              </span>
               <span className="name">Audio</span>
               <span className="count">{audioInfo.length}</span>
             </div>
@@ -1697,7 +2134,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
               <div
                 key={au.id}
                 className="sheet-audio-row"
-                style={{ top: RULER_H + li * AUDIO_H, height: AUDIO_H, ['--lane' as string]: `rgb(${laneRgb(li)})` }}
+                style={{ top: LANES_Y + li * AUDIO_H, height: AUDIO_H, ['--lane' as string]: `rgb(${laneRgb(li)})` }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setMenu({ x: e.clientX, y: e.clientY, items: audioMenu(au.id, null) });
@@ -1714,7 +2151,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
               </div>
             );
           })}
-          <div style={{ position: 'absolute', inset: `${HEAD}px 0 0 0`, overflow: 'hidden' }}>
+          <div ref={namesRef} style={{ position: 'absolute', inset: `${HEAD}px 0 0 0`, overflow: 'hidden' }}>
             {visibleRows.map(({ row, i }) => {
               const top = i * ROW_H - scrollY;
               if (row.kind === 'obj') {
@@ -1722,7 +2159,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                 const isSel = studioSelection.includes(row.oci);
                 return (
                   <div {...pressable}
-                    key={row.key}
+                    key={row.key} data-row={row.key}
                     className={`sheet-row obj ${isSel ? 'selected' : ''}`}
                     style={{ top, height: ROW_H, paddingLeft: 4 }}
                     onClick={() => (row.oci >= 0 ? studioSelect([row.oci]) : toggleCollapsed(row.oci))}
@@ -1751,9 +2188,9 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                 const selN = row.tracks.filter((t) => selTracks.has(t.id)).length;
                 return (
                   <div {...pressable}
-                    key={row.key}
+                    key={row.key} data-row={row.key}
                     className={`sheet-row obj part ${selN === row.tracks.length ? 'selected' : ''}`}
-                    style={{ top, height: ROW_H, paddingLeft: 18 }}
+                    style={{ top, height: ROW_H, paddingLeft: 18 + (row.depth ?? 0) * 14 }}
                     onClick={(e) => selectTracks(row.tracks.map((t) => t.id), e.ctrlKey ? 'add' : 'replace')}
                     onDoubleClick={() => togglePart(pk)}
                     title={`${row.part}: ${row.tracks.length} track${row.tracks.length > 1 ? 's' : ''}`}
@@ -1776,10 +2213,17 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                   </div>
                 );
               }
+              if (row.kind === 'edits')
+                return (
+                  <div key={row.key} data-row={row.key} className="sheet-row obj part edits" style={{ top, height: ROW_H, paddingLeft: 22 }}>
+                    {row.label && <Icon name="layers" size={13} />}
+                    <span className="name">{row.label}</span>
+                  </div>
+                );
               if (row.kind === 'grp') {
                 return (
                   <div {...pressable}
-                    key={row.key}
+                    key={row.key} data-row={row.key}
                     className={`sheet-row obj folder ${dropOn === row.gid ? 'drop-on' : ''}`}
                     style={{ top, height: ROW_H, paddingLeft: 4 + row.depth * 14 }}
                     onClick={(e) => selectTracks(row.tracks.map((t) => t.id), e.ctrlKey ? 'add' : 'replace')}
@@ -1794,7 +2238,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
                       className="toggle"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setFolderExpanded(row.gid, !row.expanded);
+                        openClip(row);
                       }}
                     >
                       <Icon name={row.expanded ? 'chevronDown' : 'chevronRight'} size={12} />
@@ -1835,7 +2279,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
               const objName = row.showObject ? (tr.oci === -1 ? 'Scene' : displayName(nodes[tr.oci])) : '';
               return (
                 <div {...pressable}
-                  key={row.key}
+                  key={row.key} data-row={row.key}
                   className={`sheet-row ${isSel ? 'selected' : ''} ${tr.enabled ? '' : 'disabled'}`}
                   style={{ top, height: ROW_H, paddingLeft: 10 + (row.depth ?? 0) * 14 }}
                   draggable={groupMode === 'folders' && renaming !== tr.id}
@@ -1923,6 +2367,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
             getView={() => ({ view: view.current, width: size.current.w })}
             setView={(v) => {
               autoView.current = false;
+              glide.current.stop();
               view.current = v;
               dirty.current = true;
             }}
@@ -2100,8 +2545,41 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
   );
 }
 
+/** An edit's own name, or the joints it changes. */
+function editName(e: KeyEdit): string {
+  if (e.name) return e.name;
+  const names = [...new Set(e.bones.map((b) => (b ? boneLabel(b.replace('(work)', '')) : 'Position')))];
+  return names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(', ');
+}
+
+/** The picked edit on top: how strong, on or off, and where it ends up. */
+function EditBar({ e }: { e: KeyEdit }) {
+  return (
+    <div className="sel-bar">
+      <Icon name="layers" size={13} />
+      <b>{editName(e)}</b>
+      <span className="sel-bar-sub">
+        {e.start.toFixed(2)}–{e.end.toFixed(2)} s
+      </span>
+      <span style={{ flex: 1 }} />
+      <DragNumber label="Strength" value={e.strength * 100} step={1} digits={0} unit="%" min={0} max={200} width={110} onCommit={(v) => void setEdit(e.id, { strength: v / 100 })} />
+      <button className="btn small" aria-pressed={e.on} onClick={() => setEdit(e.id, { on: !e.on })} title={e.on ? 'Turn off' : 'Turn on'}>
+        <Icon name={e.on ? 'eye' : 'eyeOff'} size={12} />
+      </button>
+      <button className="btn small" onClick={() => mergeEdit(e.id)}>
+        Merge into the keys
+      </button>
+      <button className="btn small danger" onClick={() => deleteEdit(e.id)} title="Delete (Del)" aria-label="Delete">
+        <Icon name="trash" size={12} />
+      </button>
+    </div>
+  );
+}
+
 /** What's selected in Studio and what keying will hit, right above the tracks. */
 function SelectionBar() {
+  const picked = useLayers((s) => s.edits.find((e) => e.id === s.sel));
+  const onTop = useLayers((s) => s.onTop);
   const sel = useStore((s) => s.studioSelection);
   const nodes = useStore((s) => s.nodes);
   const tracks = useStore((s) => s.tracks);
@@ -2111,11 +2589,12 @@ function SelectionBar() {
   const node = sel.length ? nodes[sel[0]] : undefined;
   const set = new Set(sel);
   const own = tracks.filter((t) => set.has(t.oci)).length;
-  const keyHint = selTracks
+  const keyHint = onTop ? (pending ? `K puts ${pending} change${pending > 1 ? 's' : ''} on top` : 'K puts changes on top') : selTracks
     ? `K keys the ${selTracks} selected track${selTracks > 1 ? 's' : ''}`
     : pending
       ? `K keys the ${pending} change${pending > 1 ? 's' : ''} made in Studio`
       : 'K keys what you change in Studio';
+  if (picked) return <EditBar e={picked} />;
   return (
     <div className="sel-bar">
       {node ? (

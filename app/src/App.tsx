@@ -1,3 +1,4 @@
+import { tick } from './lib/feel';
 import { useEffect } from 'react';
 import { CommandPalette } from './components/CommandPalette';
 import { DialogHost } from './components/Dialogs';
@@ -48,6 +49,8 @@ import {
   saveSceneFile,
 } from './state/store';
 import { bridge } from './bridge/client';
+import { ModNotices } from './components/ModNotices';
+import { deleteEdit, useLayers } from './lib/keyLayers';
 
 const WS_KEYS: Record<string, Workspace> = { '1': 'animate', '2': 'pose', '3': 'look', '4': 'shoot', '5': 'library' };
 
@@ -160,7 +163,7 @@ export function App() {
       else if (k === 'end') seek(st.tl?.duration ?? 0);
       else if ((k === 'k' || k === 'i') && e.shiftKey) keyAllOfSelectedObjects();
       else if (k === 'k' || k === 'i') {
-        if (st.selTracks.size || st.selKeys.size) keySelected();
+        if (!useLayers.getState().onTop && (st.selTracks.size || st.selKeys.size)) keySelected();
         else keyChanged();
       } else if (k === 'enter' && e.shiftKey) keyChanged();
       else if (k === 'r') setAutoKey(!st.autoKey);
@@ -168,9 +171,14 @@ export function App() {
       else if (k === 'm') {
         const ids = st.studioSelection.filter((id) => st.nodes[id]?.type === 'Char');
         if (ids.length) bridge.request('pose.mirror', { ids }).catch(() => {});
-      } else if (k === 'delete' || k === 'backspace') deleteSelectedKeys();
+      } else if (k === 'delete' || k === 'backspace') {
+        const picked = useLayers.getState().sel;
+        if (picked && !st.selKeys.size) void deleteEdit(picked);
+        else deleteSelectedKeys();
+      }
       else if (k === 'escape') {
         selectKeys([]);
+        useLayers.setState({ sel: null });
         useStore.setState({ selTracks: new Set(), helpOpen: false });
       } else if (k === 'f' && e.shiftKey) window.dispatchEvent(new CustomEvent('studioex:zoom', { detail: 'duration' }));
       else if (k === 'f') window.dispatchEvent(new CustomEvent('studioex:frame'));
@@ -183,7 +191,10 @@ export function App() {
       } else handled = false;
       if (handled) e.preventDefault();
     };
-    const onKeyEvt = () => keySelected();
+    const onKeyEvt = () => {
+      tick('key');
+      return useLayers.getState().onTop ? keyChanged() : keySelected();
+    };
     window.addEventListener('keydown', onKey);
     window.addEventListener('studioex:key', onKeyEvt);
     const offStudioKeys = installStudioHotkeys();
@@ -211,6 +222,7 @@ export function App() {
         </div>
       </div>
     )}
+    <ModNotices />
     {toasts.map((t) => (
       <ToastItem key={t.id} t={t} />
     ))}
