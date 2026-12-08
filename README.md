@@ -10,6 +10,7 @@
 
 <p align="center">
   <a href="../../releases"><img alt="Download" src="https://img.shields.io/badge/download-beta-ff4fa3?style=for-the-badge"></a>
+  <a href="https://youtu.be/uluHS2Eyxk4"><img alt="Watch the intro" src="https://img.shields.io/badge/watch-the%20intro-35c5e0?style=for-the-badge&logo=youtube&logoColor=white"></a>
   <a href="../../issues/new/choose"><img alt="Report a bug" src="https://img.shields.io/badge/report-a%20bug-7c5cff?style=for-the-badge"></a>
   <img alt="Windows" src="https://img.shields.io/badge/windows-10%20%7C%2011-3a3f4b?style=for-the-badge">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3a3f4b?style=for-the-badge">
