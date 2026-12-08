@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/app-animate.png" alt="Keyframe Studio: the Animate workspace with a character's tracks sorted into body parts, two parts open, and the selected track on the right" width="900">
+  <img src="docs/images/app-animate.png" alt="Keyframe Studio: the Animate workspace with music and a sound in the Audio folder, a walk, a run and a pose as clips, an edit raising the arm on top, and the character's tracks sorted into body parts" width="900">
 </p>
 
 > **Beta.** Keyframe Studio works and is tested against a live CharaStudio, but it's new — expect rough edges.
@@ -30,13 +30,14 @@ tiny gizmos and a lot of clicking. Keyframe Studio keeps Studio doing what it's 
 editor beside it — ideal on a second monitor:
 
 - **A real timeline.** Dope sheet and graph editor, keys you drag and snap, easing curves, folders, search, undo for everything.
+- **Change a motion without breaking it.** Move, stretch, trim and repeat whole clips, and lay edits on top of a motion that ease in and out and switch off again.
 - **Longer motions from Studio's own.** The Motion builder strings animations, poses and your clips together, blended, with feet that stay planted.
 - **Pose where you look.** A pose editor with a 3D stand-in of the character (its own camera) and joints named the way a body moves — Bend, Raise, Twist, finger curls and grips; or click a joint in Studio's view and turn it on its rings; drag IK targets, items, lights, cameras and accessories.
 - **Light like a 3D program.** Scene lights that really reach characters, rigs around a character, and a lighting maker where you drag lights and watch Studio follow.
 - **Sculpt in Studio's view.** Reshape a body, hair, clothes, items or the map with brushes, in layers that can come in as a joint bends, with masks to keep what's finished safe.
 - **Weather and atmosphere.** Fog that characters wade through, rain, snow and petals, wind, light beams, smoke, steam, underwater with caustics and bubbles, and projectors that cast shapes, gradients and rainbows.
 - **Sound that fits the scene.** Clips in any format, a real mix (groups, ducking, a limiter), sound effects and spaces — underwater, a tunnel, a cave, a phone — rain and fire that sound as they look, and voice-overs.
-- **Everything else in one place.** Faces and lip-sync, looks, grading and lens effects, maps and backgrounds, cameras and shots, videos and quality stills with several versions at once.
+- **Everything else in one place.** Faces and lip-sync, looks, grading and lens effects, maps and backgrounds, cameras and shots, videos and quality stills with several versions at once, and swapping a character while keeping its animation.
 - **Nothing locked in.** Animations are stored by the existing **Timeline** plugin, so scenes stay compatible with vanilla Timeline and other people's setups.
 
 ## A quick look
@@ -91,6 +92,10 @@ Dope sheet and graph editor (`Tab`), **Key changes** to key exactly what you mov
 to keys / the playhead / ruler ticks, easing presets and your own saved curves, values you can drag or type, motion
 paths and onion-skin ghosts, folders (an eye mutes a whole folder or object), search and a type filter — and one undo history for all of it.
 
+Dense motions stay readable: zoomed out, keys become bars that show how much is moving, and a motion's blocks are **clips**
+you move, stretch, trim and repeat. With **Edits on top** you raise an arm or turn a head over part of a motion; the keys
+underneath stay as they were.
+
 <table>
   <tr>
     <td width="50%"><img src="docs/images/app-face.png" alt="Animate › Face: expressions keyed at the playhead with a close-up"></td>
@@ -122,7 +127,7 @@ It's all built into ordinary keys you can edit, as one undo step.
 
 ### Lighting you can see and drag
 
-<p align="center"><img src="docs/images/app-lighting-maker.png" alt="Look › Lighting: Studio's lights, lights on characters and a three-point rig in one list; the rig open in the lighting maker, its lights drawn from above and from the side, and the key light's place, colour, strength, reach and cone below" width="860"></p>
+<p align="center"><img src="docs/images/app-lighting-maker.png" alt="Look › Lighting: Studio's lights, lights on characters and a three-point rig in one list; the rig open in the lighting maker, its lights drawn from above and from the side, and the key light's kind, colour, strength, reach and cone below" width="860"></p>
 
 **Look › Lighting** lists Studio's own lights, lights on characters and every light, rig and projector in the scene,
 each with a switch, and opens one editor for the one you pick. In the **lighting maker** a rig's lights are drawn
@@ -229,7 +234,7 @@ scene); **Ctrl+Shift+S** makes a new file, like Studio's Save. While a scene has
 | --- | --- |
 | **Viewport overlays** (bottom bar › View) | Drawn in Studio's own view, never in renders: skeleton with clickable joints (blue where FK poses them), IK targets (on their joint when idle), accessories, selection outline, lights (direction, cone, reach), scene cameras, the depth-of-field focus point, names on hover. Where markers overlap, rest the pointer and they fan out into labelled chips to pick from |
 | **Viewport handles** | Rings to turn a bone (its axes + a view ring), arrows / cubes / free-move to move and scale objects, lights, cameras, IK targets and accessories; Local or World axes; Ctrl snaps, Shift fine; click the middle (or rest on it) to switch Move / Rotate / Scale. **Snapping**: drag an object's middle onto any surface (items, the map, characters; Alt for one drag), turn it to match, line it up with its neighbours, or drop it onto what's below (`Ctrl+B` in Studio). Only the touched part goes to FK (a limb to IK) from the pose on screen — FK and IK work together per limb, and scenes reload that way. Studio's camera holds still over a handle; each drag is one undo. **Drag a hand or foot** and the limb bends to reach it while staying posed by its joints (nothing switches to IK); drag the elbow or knee to swing the limb with the hand or foot planted; Shift for depth, Esc to cancel |
-| **Dope sheet** | Tracks grouped per object with summary keys; a character's bone tracks sorted into body parts (Spine & head, Right arm, Face…), closed with their keys on one row and named in words ("Thigh 0"); drag/box select, drag/box select, copy/paste/duplicate, easing hotkeys, context menus, audio lanes, undo/redo. **Snap** lands on keys (this track only / all tracks / none), the playhead, ruler ticks and clip edges, with a line and tag saying what; Alt places freely |
+| **Dope sheet** | Tracks grouped per object with summary keys; a character's bone tracks sorted into body parts (Spine & head, Right arm, Face…), closed with their keys on one row and named in words ("Thigh 0"); drag/box select, copy/paste/duplicate, easing hotkeys, context menus, audio lanes in their own folder, undo/redo. **Snap** lands on keys (this track only / all tracks / none), the playhead, ruler ticks and clip edges, with a line and tag saying what; Alt places freely |
 | **Graph editor** (`Tab`) | Real value curves over time. Rotations shown as X/Y/Z degrees (Unity order, unwrapped). Drag keys ↕ to change values, ↔ to retime; double-click a curve to insert a key; normalise mode to overlay different units |
 | **Clips** | A folder's keys are one block on the timeline: drag to move, drag an end to stretch, repeat, cut, mute; open it for its tracks. A Motion builder motion shows its named blocks; your own keys become a clip with **Make a clip**. Keys too dense to tell apart show as bars with the movement inside |
 | **Edits on top** | Change a hand, a look or a step over part of a motion without touching its keys: an edit eases in and out, moves, trims, has a strength, switches off, or merges into the keys. Saved with the scene, and baked into ordinary Timeline keys so it plays without Keyframe Studio |
@@ -259,7 +264,7 @@ scene); **Ctrl+Shift+S** makes a new file, like Studio's Save. While a scene has
 | **Shots** (Shoot › Shots & camera) | A **shot track** along the timeline: drag shots to move them, drag an edge to trim, drag the edge two shots share to move the cut, drag past a neighbour to swap; split at the playhead, duplicate, snapping to frames, cuts and the playhead; gaps and overlaps shown (one click fixes overlaps). Or a **storyboard** of big pictures with notes, drag to reorder, saved as one picture to share. Each shot has a status (idea, blocked, framed, final), notes, a frame shape, and a camera type: **still** (Studio's view or an angle), **camera keys** (with a camera move across the shot), **first person** through a character's eyes, or **follow** a body part. A **monitor** shows the edit at the playhead through each shot's own camera (your Studio view isn't moved), with the shot's name, timecode, frame and guides. **Angles** keep camera setups to reuse: drag one onto a shot, or onto the empty track for a new shot; each is mirrored in one of Studio's saved views. **Play the edit**: the monitor and renders follow the shots — nothing keyed; a shot with camera keys plays its keys. Studio's own view stays your work camera unless you turn on **In Studio's view too**; a chip in the status bar says when first person or follow has Studio's camera, with Stop. **Transitions** per cut: a hard **cut**, a **glide** (the camera travels between the two shots' cameras; short = a whip pan), a **dip to black / white**, or a **dissolve** — centred on the cut, any length, smooth or linear; shown as a marker and a shaded window on the track, and played in Studio, on the monitor and in renders (Play the edit). **Bake cuts** writes cuts and glides as camera keys (dips and dissolves keep playing from Play the edit). Shots are also draggable on the dope sheet's ruler. Every change is one undo step |
 | **Camera & frame guides** (Shoot, on the right) | **Camera**: Studio's lens, **Key camera** / **Cut here**, camera moves (orbit, dolly, crane…), first person, follow, scene cameras. **Frame guides**: thirds, golden ratio, diagonals, spiral, safe areas, frame shapes — drawn on the monitor and in Studio's window, never in renders. **G** turns them all off and back on from anywhere (also the monitor's **Guides** button and the View menu) |
 | **Audio** (Shoot) | Any number of clips synced to the timeline, from WAV, MP3, OGG, FLAC, M4A and more, a **voice-over** recorded while the animation plays, or **Studio's own** music and character voices. Each with volume, balance, speed, trims, fades, **repeat**, **volume over time**, split, duplicate and crossfade, and a **voice, music or effects** group; **placed sound** from a character's mouth or any object, quieter away from the camera and heard from its side. **Mix**: a level for each group and everything, music **ducks** under voices, **even out loudness**, a limiter so renders never clip, and **Save the mix** as a WAV. **Sound effects** per clip — underwater, tunnel, cave, small room, bathroom, big hall, church, behind a wall, far away, echo, phone, radio, megaphone, dream — with amount, size and tone, and a **sound space** that puts the whole scene there (its amount keyable to dive in or walk into a tunnel). **Air sounds**: rain, wind, a campfire and steam made from the atmosphere as it plays. **Beats** marked on the timeline lanes, where keys and clips snap; **Drive a value** keys anything from a clip's loudness, beats or hits. Lanes in the dope sheet; headphone (Bluetooth) delay; everything in renders exactly as it plays; saved with the scene |
-| **Video** (Shoot › Output) | Through VideoExport: plays the timeline **through the shots** when Play the edit is on (their cameras, cuts and transitions; shots with camera keys play their keys), audio mixed in, other shapes framed (not squished), several **versions** (sizes and framings) from one render, render queue per shot. **Straight to video** sends frames into the encoder as they render (no image files, no encoding wait); a quick warm-up for physics; **Draft** for fast checks; MP4 encoding balanced, smallest, or on the GPU |
+| **Video** (Shoot › Output) | Through VideoExport, or MP4 and WEBM without it (needs `ffmpeg.exe`): plays the timeline **through the shots** when Play the edit is on (their cameras, cuts and transitions; shots with camera keys play their keys), audio mixed in, other shapes framed (not squished), several **versions** (sizes and framings) from one render, render queue per shot. **Straight to video** sends frames into the encoder as they render (no image files, no encoding wait); a quick warm-up for physics; **Draft** for fast checks; MP4 encoding balanced, smallest, or on the GPU |
 | **Pictures** (Shoot › Output) | Supersampled pictures, PNG/JPG, transparent background, one per saved view or shot, several versions in one press. **Quality**: 16-256 renders averaged in one frame (smooth edges and effects), **real lens blur** at an f-stop (focus on the eyes, the view centre or a distance; a second sharp distance — focus stacking; a tilted focus plane), **ray-traced shade** from the scene's real shapes, **16-bit PNG**, sizes up to what the graphics card holds |
 | **Templates** (Library) | A scene's staging without its characters — timeline, shots and cameras, look, lighting rigs, render settings, audio — applied to another scene |
 | **Library** | Scene browser (`Ctrl+O`), **Scene check** (missing mods, what slows the scene, each with its fix, and every mod the scene uses), character cards (add, or swap a character and keep its keys, bone edits and attachments), **Objects** (every item and mod with rendered pictures, big preview from any side, add with one click), **Maps** (every map and mod map with pictures taken in the game, load one, its sun and extras), **Backgrounds** (pictures behind the scene and frames over it, add your own), templates. Quick actions (record and replay steps) from `Ctrl+K` |
@@ -284,14 +289,14 @@ people); Keyframe Studio's own version fills in when it's missing.
 
 | Feature | Mod | Tested with |
 | --- | --- | --- |
-| Animation (dope sheet, graph, keys, auto-key, ghosts) | Timeline | 1.3.0 |
-| Face shape: face parts, saved faces, shapes | KKPE | 2.17.0 |
-| Bone sliders (ABMX) | KKABMX | 5.2 |
-| Look: material tweaks, material rules in presets | Material Editor | 3.7.0 |
+| Animation (dope sheet, graph, keys, auto-key, ghosts) | Timeline | 1.3.0, 1.6 |
+| Face shape: face parts, saved faces, shapes | KKPE | 2.17.0, 2.22 |
+| Bone sliders (ABMX) | KKABMX | 5.2, 5.4 |
+| Look: material tweaks, material rules in presets | Material Editor | 3.7.0, 4.1 |
 | Look: second colour LUT | KK_TwoLut | — |
 | Output: video (MP4 and WEBM also work without it when an `ffmpeg.exe` is found: in VideoExport's folder, `UserData\StudioEX\ffmpeg` or on the PATH) | VideoExport | 1.3.0, 2.1.1 |
 | Output: pictures with a transparent background | Screencap (BepisPlugins) | — |
-| Item attachments | NodesConstraints | — |
+| Item attachments | NodesConstraints | 1.3.2, 1.7 |
 | First person / follow / light aiming / clean window (used when installed) | RealPOV / LockOnPlugin / LightManager / HideAllUI | — |
 | FK and IK together on load (kept compatible) | KK_FKIK | — |
 | English names | XUnity AutoTranslator | — |
@@ -346,6 +351,7 @@ node tests/run.mjs face look  # suites whose name contains a word (or a number: 
 node tests/run.mjs --list     # what exists · --yes skips the question · --verbose prints every check
 node tests/run.mjs stress     # large-scene stress test (not in the default run)
 npm run test:unit             # the pure maths (no Studio needed)
+npm run check:mods            # mods with releases newer than the ones tested
 ```
 
 The viewport overlays and handles are tested with a simulated mouse (`gizmo.simulate`, suite 35).
