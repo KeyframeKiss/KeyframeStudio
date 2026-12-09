@@ -66,6 +66,12 @@ namespace StudioEX.Bridge.Api
         {
             if (_depth > 0) _depth--;
             if (_depth == 0 && Busy) _endAt = Time.realtimeSinceStartup + Settle;
+            if (_depth == 0)
+            {
+                try { ViewportGizmos.ForgetGone(); } catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Forget gone characters: " + e.Message); }
+                try { StaleHandlers.Sweep(); } // the old scene's characters are gone by now
+                catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Stale handlers: " + e.Message); }
+            }
         }
 
         /// <summary>Every frame: sends "finished" once the scene has settled, or gives up on a load that never ended.</summary>

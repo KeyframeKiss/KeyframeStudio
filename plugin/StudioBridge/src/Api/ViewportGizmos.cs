@@ -578,7 +578,7 @@ namespace StudioEX.Bridge.Api
         {
             var studio = Singleton<Studio.Studio>.Instance;
             if (studio == null) return;
-            if (_fkOwner.Count > 64) _fkOwner.Clear();
+            if (Time.frameCount % 300 == 0) ForgetGone();
             foreach (var oci in studio.dicObjectCtrl.Values)
             {
                 if (!(oci is OCIChar c) || c.charInfo == null) continue;
@@ -589,6 +589,24 @@ namespace StudioEX.Bridge.Api
                 }
                 if (c.oiCharInfo.enableIK) SyncPull(c);
             }
+        }
+
+        /// <summary>
+        /// Drops what these caches kept for characters that are gone (deleted, swapped, or the scene closed). They hold
+        /// Studio's FK bones and IK solver, and through them the whole character with its meshes: kept, every scene
+        /// opened left its characters in memory (about 30 MB each). After each scene load, and every few seconds.
+        /// </summary>
+        internal static void ForgetGone()
+        {
+            foreach (var fk in _fkLimbs.Keys.Where(k => k == null).ToList()) _fkLimbs.Remove(fk);
+            foreach (var fk in _fkOwner.Keys.Where(k => k == null).ToList()) _fkOwner.Remove(fk);
+            if (_pull0.Count == 0) return;
+            var studio = Singleton<Studio.Studio>.Instance;
+            var live = new HashSet<RootMotion.FinalIK.IKSolverFullBodyBiped>();
+            if (studio != null)
+                foreach (var oci in studio.dicObjectCtrl.Values)
+                    if (oci is OCIChar c && c.finalIK != null && c.finalIK.solver != null) live.Add(c.finalIK.solver);
+            foreach (var s in _pull0.Keys.Where(k => !live.Contains(k)).ToList()) _pull0.Remove(s);
         }
 
         private static readonly Dictionary<RootMotion.FinalIK.IKSolverFullBodyBiped, float[]> _pull0 = new Dictionary<RootMotion.FinalIK.IKSolverFullBodyBiped, float[]>();
@@ -603,7 +621,6 @@ namespace StudioEX.Bridge.Api
         {
             var solver = c.finalIK != null ? c.finalIK.solver : null;
             if (solver?.chain == null || solver.chain.Length < 5) return;
-            if (_pull0.Count > 64) _pull0.Clear();
             if (!_pull0.TryGetValue(solver, out var orig))
                 _pull0[solver] = orig = Enumerable.Range(0, 5).Select(i => solver.chain[i].pull).ToArray();
             bool body = IkOn(c, 0);
