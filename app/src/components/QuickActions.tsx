@@ -103,10 +103,10 @@ export function QuickActionsPage() {
                 <button className="btn small primary" onClick={() => runMacro(m)}>
                   Run
                 </button>
-                <button className="btn small" onClick={() => setOpen(open === m.name ? null : m.name)}>
+                <button className="btn small solid" onClick={() => setOpen(open === m.name ? null : m.name)}>
                   {open === m.name ? 'Hide' : 'Steps'}
                 </button>
-                <button className="btn small" onClick={async () => (await ask(`Delete “${m.name}”?`)) && deleteMacro(m.name)}>
+                <button className="btn small solid" onClick={async () => (await ask(`Delete “${m.name}”?`)) && deleteMacro(m.name)}>
                   ✕
                 </button>
               </div>

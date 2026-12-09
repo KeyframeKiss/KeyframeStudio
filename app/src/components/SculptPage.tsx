@@ -3,6 +3,8 @@ import { bridge } from '../bridge/client';
 import { displayName, toast, useStore } from '../state/store';
 import { ask } from './Dialogs';
 import { EmptyState, IconTile, NumRow, SwitchCard } from './EditorBits';
+import { FloatButton } from './FloatButton';
+import { useToolsOpen } from '../lib/floatingTools';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { SculptLayers, UNDO_KEYS, type SculptLayer } from './SculptLayers';
@@ -36,6 +38,8 @@ export interface SculptSettings {
   soft: number;
   pen: boolean;
   part: string | null;
+  tool?: 'sculpt' | 'wet';
+  on?: boolean;
 }
 export interface PartInfo {
   path: string;
@@ -62,7 +66,7 @@ interface State {
   hover: string | null;
 }
 
-const BRUSHES: { id: Brush; label: string; hint: string }[] = [
+export const BRUSHES: { id: Brush; label: string; hint: string }[] = [
   { id: 'inflate', label: 'Inflate', hint: 'Push out (Shift: in)' },
   { id: 'deflate', label: 'Deflate', hint: 'Pull in (Shift: out)' },
   { id: 'grab', label: 'Grab', hint: 'Drag the surface along' },
@@ -163,31 +167,30 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
 
   // this character (or item) takes the brush, with the others selected beside it; a change of selection keeps it on
   const idsKey = ids.join(',');
+  const floating = useToolsOpen((s) => s.open); // the floating tools choose between sculpting and wetting while they're open
   useEffect(() => {
     if (status !== 'open') return;
-    bridge.request<State>('shape.brush', { id, ids, tool: 'sculpt' }).then(setSt, (e) => setError(String(e?.message ?? e)));
-  }, [id, status, idsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    bridge.request<State>('shape.brush', { id, ids, ...(floating ? {} : { tool: 'sculpt' }) }).then(setSt, (e) => setError(String(e?.message ?? e)));
+  }, [id, status, idsKey, floating]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // leaving the page (or Studio closing) puts the brush away
   useEffect(() => {
     if (status !== 'open') return;
     load();
     const offChanged = bridge.on('shape.changed', (d) => {
       if ((d as { id: number }).id === id) load();
     });
-    const offSettings = bridge.on('shape.settings', (d) => setSt((s) => (s ? { ...s, settings: d as SculptSettings } : s)));
+    const offSettings = bridge.on('shape.settings', (d) => setSt((s) => (s ? { ...s, on: (d as SculptSettings).on ?? s.on, settings: d as SculptSettings } : s)));
     const offNotice = bridge.on('shape.notice', (d) => toast(String(d), 'info'));
     return () => {
       offChanged();
       offSettings();
       offNotice();
-      bridge.request('shape.brush', { on: false }).catch(() => {});
     };
   }, [id, status, load]);
 
   const set = (patch: Partial<SculptSettings> & { on?: boolean }) => {
     setSt((s) => (s ? { ...s, on: patch.on ?? s.on, settings: { ...s.settings, ...patch } } : s));
-    bridge.request<State>('shape.brush', { id, ...patch }).then(
+    bridge.request<State>('shape.brush', { id, ids, ...patch }).then(
       (s) => setSt((cur) => (cur ? { ...s, parts: s.parts ?? cur.parts } : s)),
       (e) => toast(String(e?.message ?? e), 'error'),
     );
@@ -274,7 +277,8 @@ export function SculptPage({ id, ids = [] }: { id: number; ids?: number[] }) {
             </span>
           </div>
           <span className="spacer" />
-          <SwitchCard on={st.on} label="Sculpting" help={KEYS_HELP} onChange={(on) => set({ on })} />
+          {id >= 0 && <FloatButton />}
+          <SwitchCard on={st.on && s.tool !== 'wet'} label="Sculpting" help={KEYS_HELP} onChange={(on) => set({ on, tool: 'sculpt' })} />
           <div className="seg" role="group" aria-label="Mode">
             <button className={!select ? 'on' : ''} onClick={() => set({ mode: 'brush' })}>
               Brush

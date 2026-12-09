@@ -126,7 +126,7 @@ namespace StudioEX.Bridge.Api
             return Studio.ImportScene(path);
         }
 
-        private static string SceneFolder =>
+        internal static string SceneFolder =>
             System.IO.Path.GetFullPath(System.IO.Path.Combine(UserData.Path, "studio/scene"));
 
         internal static string BackupRoot => System.IO.Path.GetFullPath(System.IO.Path.Combine(UserData.Path, "StudioEX/scene-backups"));
@@ -135,9 +135,8 @@ namespace StudioEX.Bridge.Api
         /// <summary>The open scene's file when it can be saved over: an existing scene under Studio's scene folder.</summary>
         private static string OverwriteTarget()
         {
-            if (string.IsNullOrEmpty(CurrentPath) || !System.IO.File.Exists(CurrentPath)) return null;
-            var root = SceneFolder.TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar;
-            return CurrentPath.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? CurrentPath : null;
+            return // an opened autosave isn't the scene's own file: the Autosave mod writes over and deletes those
+            SafePaths.IsInside(CurrentPath, SceneFolder) && !Hooks.IsAutosave(CurrentPath) && System.IO.File.Exists(CurrentPath) ? CurrentPath : null;
         }
 
         private static string BackupDir(string scene) =>

@@ -41,7 +41,6 @@ namespace StudioEX.Bridge.Api
                 return List();
             });
             // shader debug view: 0 off, 1 solid, 2 projected uv, 3 distance, 4 facing
-            r.Add("proj.debug", a => { foreach (var kv in ProjectorFolders()) ProjectorOf(kv.Value).Debug(a.GetFloat("mode")); return true; });
             r.Add("aim.list", a => AimList());
             r.Add("aim.set", SetAim);
             r.Add("light.charaList", a => CharaLightList());
@@ -227,14 +226,6 @@ namespace StudioEX.Bridge.Api
                 { "shader", _m != null && _m.shader != null ? _m.shader.name + (_m.shader.isSupported ? "" : " (unsupported)") : "none" },
                 { "layer", gameObject.layer },
             };
-
-            public void Debug(float mode)
-            {
-                if (_m == null) return;
-                _m.SetFloat("_KfDebug", mode);
-                if (mode > 0.5) { _m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One); _m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero); }
-                else Apply();
-            }
 
             public void Apply()
             {

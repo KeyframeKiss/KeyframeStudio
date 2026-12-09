@@ -37,7 +37,24 @@ namespace StudioEX.Bridge.Api
 
         /// <summary>Each character's clip lengths (block id → seconds) from its last build.</summary>
         private static readonly Dictionary<int, Dictionary<string, object>> LastLengths = new Dictionary<int, Dictionary<string, object>>();
-        private static readonly Dictionary<int, Dictionary<string, object>> Seqs = new Dictionary<int, Dictionary<string, object>>();
+        private static readonly Dictionary<int, Dictionary<string, object>> AllSeqs = new Dictionary<int, Dictionary<string, object>>();
+        private static readonly Dictionary<int, ObjectCtrlInfo> SeqOwner = new Dictionary<int, ObjectCtrlInfo>();
+
+        /// <summary>Each character's sequence, by its number. A deleted character's number can go to another one: its sequence goes first.</summary>
+        private static Dictionary<int, Dictionary<string, object>> Seqs
+        {
+            get
+            {
+                foreach (int id in SeqOwner.Keys.Where(k => !AllSeqs.ContainsKey(k)).ToList()) SeqOwner.Remove(id);
+                foreach (int id in AllSeqs.Keys.ToList())
+                {
+                    var o = SceneApi.FindOci(id);
+                    if (!SeqOwner.TryGetValue(id, out var owner)) SeqOwner[id] = o;
+                    else if (owner != o) { AllSeqs.Remove(id); SeqOwner.Remove(id); }
+                }
+                return AllSeqs;
+            }
+        }
         private static readonly Dictionary<int, Job> BuildQueue = new Dictionary<int, Job>();
         private static bool _building;
         /// <summary>Bumped by Clear: a build that started before it stops before writing anything.</summary>
@@ -48,6 +65,7 @@ namespace StudioEX.Bridge.Api
             public Dictionary<string, object> Seq;
             public string Label;
             public Dictionary<string, object> Along; // {from, start, scale}: the whole motion moved or stretched, its edits on top go with it
+            public IUndoEntry Joins; // the change this build comes from (a path's): undone with it
             public object Token; // the app's number for this edit, echoed in its events
         }
 
@@ -122,8 +140,10 @@ namespace StudioEX.Bridge.Api
                 if (pose == null) continue;
                 string path = pose.GetString("path");
                 string found = FindPose(path, pose.GetString("rel"));
-                if (found != null) pose["path"] = found;
-                string rel = ScenePackage.Rel(found ?? path);
+                // never a path that isn't on this PC's drives: it's looked at later (a \\server share gets the user's login)
+                path = found ?? (Net.SafePaths.IsLocal(path) ? path : "");
+                pose["path"] = path;
+                string rel = ScenePackage.Rel(path);
                 if (rel != null) pose["rel"] = rel;
             }
         }
@@ -143,7 +163,8 @@ namespace StudioEX.Bridge.Api
             {
                 string norm = path.Replace('\\', '/');
                 int at = norm.IndexOf("/UserData/", StringComparison.OrdinalIgnoreCase);
-                if (at >= 0) tries.Add(Path.Combine(game, norm.Substring(at + 1).Replace('/', Path.DirectorySeparatorChar)));
+                string there = at >= 0 ? Path.Combine(game, norm.Substring(at + 1).Replace('/', Path.DirectorySeparatorChar)) : null;
+                if (Net.SafePaths.IsInside(there, game)) tries.Add(there);
             }
             foreach (var t in tries) if (File.Exists(t)) return t;
             string name = string.IsNullOrEmpty(path) ? null : Path.GetFileName(path.Replace('\\', '/'));
@@ -212,7 +233,8 @@ namespace StudioEX.Bridge.Api
             var c = CharaApi.Chara(a.GetInt("id"));
             int id = c.objectInfo.dicKey;
             // an edit still waiting or building doesn't bring the motion back afterwards
-            bool queued = BuildQueue.Remove(id);
+            bool queued = BuildQueue.TryGetValue(id, out var waiting) && BuildQueue.Remove(id);
+            if (queued) BuildDone(id, waiting.Token, new Dictionary<string, object> { { "cancelled", true } }, null);
             ClearCount[id] = (ClearCount.TryGetValue(id, out var n) ? n : 0) + 1;
             if (!Seqs.ContainsKey(id)) return queued;
             UndoStack.BeginGroup();
@@ -238,11 +260,13 @@ namespace StudioEX.Bridge.Api
         {
             private readonly int _id;
             private readonly Dictionary<string, object> _seq;
-            public SeqUndo(int id, Dictionary<string, object> seq) { _id = id; _seq = seq; }
+            private readonly ObjectCtrlInfo _owner;
+            public SeqUndo(int id, Dictionary<string, object> seq) { _id = id; _seq = seq; _owner = SceneApi.FindOci(id); }
             public string Label => "Motion";
             public bool Absorbs(IUndoEntry newer) => false;
             public IUndoEntry Restore()
             {
+                if (_owner == null || SceneApi.FindOci(_id) != _owner) return null; // deleted since
                 var inverse = new SeqUndo(_id, Seqs.TryGetValue(_id, out var s) ? s : null);
                 if (_seq == null) Seqs.Remove(_id); else Seqs[_id] = _seq;
                 SeqChanged(_id);
@@ -257,6 +281,7 @@ namespace StudioEX.Bridge.Api
             _building = true;
             try
             {
+                yield return null; // never inside the edit that asked for it (its undo step is still open)
                 while (BuildQueue.Count > 0)
                 {
                     var next = BuildQueue.First();
@@ -547,6 +572,7 @@ namespace StudioEX.Bridge.Api
                         edges.Add(nearest(BEnd(b)));
                         if (b.GetFloat("blend") > 0f) edges.Add(nearest(BStart(b) + b.GetFloat("blend")));
                     }
+                    MakeRoom(end);
                     result = WriteMotion(c, times, bones, o.Local, pos, end, edges.Distinct().ToList(), rootRot);
                     PutEditsBack(c);
                 }
@@ -556,8 +582,7 @@ namespace StudioEX.Bridge.Api
                     UndoStack.AbortGroup();
                     throw;
                 }
-                finally { UndoStack.EndGroup(label); }
-                if (end > TL.duration + 1e-4f) F_duration.SetValue(s, end); // room for all of it
+                finally { UndoStack.EndGroup(label, job.Joins); }
                 RefreshView();
                 AfterEdit();
                 EventPump.RequestRebase();
@@ -1455,8 +1480,20 @@ namespace StudioEX.Bridge.Api
         {
             protected override void OnSceneSave()
             {
-                var live = Seqs.Where(kv => SceneApi.FindOci(kv.Key) is OCIChar).ToDictionary(kv => kv.Key.ToString(), kv => (object)kv.Value);
+                var live = Seqs.Where(kv => SceneApi.FindOci(kv.Key) is OCIChar).ToDictionary(kv => kv.Key.ToString(), kv => (object)ForSaving(kv.Value));
                 SetExtendedData(live.Count == 0 ? null : new PluginData { version = 1, data = new Dictionary<string, object> { { "json", Json.Serialize(live) } } });
+            }
+
+            /// <summary>A pose in the game folder is found again from its "rel": the full path (it can carry the Windows user's name) stays out of the scene.</summary>
+            private static Dictionary<string, object> ForSaving(Dictionary<string, object> seq)
+            {
+                var copy = (Dictionary<string, object>)Json.Parse(Json.Serialize(seq));
+                foreach (var b in copy.GetList("blocks").OfType<Dictionary<string, object>>())
+                {
+                    var pose = b.GetObject("pose");
+                    if (!string.IsNullOrEmpty(pose?.GetString("rel"))) pose.Remove("path");
+                }
+                return copy;
             }
 
             protected override void OnSceneLoad(SceneOperationKind operation, ReadOnlyDictionary<int, ObjectCtrlInfo> loadedItems)

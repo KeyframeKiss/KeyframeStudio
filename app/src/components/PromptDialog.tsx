@@ -27,7 +27,7 @@ export function PromptDialog({ p, onClose }: { p: PromptState; onClose: () => vo
         {p.hint && <p className="hint">{p.hint}</p>}
         <input className="input" autoFocus value={v} placeholder={p.placeholder} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onClose()} style={{ width: '100%', marginBottom: 12 }} />
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button className="btn" type="button" onClick={onClose}>
+          <button className="btn solid" type="button" onClick={onClose}>
             Cancel
           </button>
           <button className="btn primary" type="submit">

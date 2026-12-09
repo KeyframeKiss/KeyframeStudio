@@ -874,7 +874,7 @@ namespace StudioEX.Bridge.Api
             }
             if (_gizmo && !_hidAxis && Singleton<Studio.Studio>.Instance?.workInfo.visibleAxis == true) SyncStudioHandles();
             var m = Mouse;
-            bool overUi = !_simMouse.HasValue && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+            bool overUi = !_simMouse.HasValue && (StudioPointer.Elsewhere || EventSystem.current != null && EventSystem.current.IsPointerOverGameObject());
 
             if (_drag != H.None)
             {
@@ -1208,6 +1208,7 @@ namespace StudioEX.Bridge.Api
 
         private bool BlockCamera()
         {
+            if (_drag == H.None && !_simMouse.HasValue && StudioPointer.NotOurs) return true; // the press (or the wheel) is for a window over Studio
             if (ShapeApi.BlocksCamera) return true; // sculpting: the drag is the brush's
             if (_drag != H.None) return true;
             if (!Any || Time.captureFramerate > 0) return false;

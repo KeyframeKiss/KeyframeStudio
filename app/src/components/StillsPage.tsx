@@ -6,10 +6,8 @@ import { Help } from './Help';
 import { DragNumber } from './DragNumber';
 import { Switch } from './LookPanel';
 import { FramingCard } from './RenderFraming';
-import { lastVersions, sameSize, toWire, useRenderVersions, type RenderVersion } from '../lib/renderVersions';
-
-const STILL_NOTE = 'stills.versions',
-  STILL_LAST = 'kf.stills.versions';
+import { sameSize, toWire, useRenderVersions, type RenderVersion } from '../lib/renderVersions';
+import { captureStill, STILL_KEY, STILL_LAST, STILL_NOTE, STILL_SIZES, stillPrefs, stillSetup, type StillShot } from '../lib/stills';
 
 // Shoot › Output › Pictures: pictures of Studio's camera — supersampled, PNG / JPG, transparent background (Screencap),
 // one at a time or one per saved view / shot. Screencap (BepisPlugins) takes them when installed.
@@ -19,68 +17,39 @@ interface Status {
   useScreencap: boolean;
   folder: string;
   screen: [number, number];
-  batch: { running: boolean; done: number; total: number; current: string | null; error: string | null; results: Shot[] };
+  batch: { running: boolean; done: number; total: number; current: string | null; error: string | null; results: StillShot[] };
 }
-interface Shot {
-  path: string;
-  folder: string;
-  provider: string;
-  width: number;
-  height: number;
-  thumb: string | null;
-}
-
-const SIZES: { label: string; w?: number; h?: number; hint: string }[] = [
-  { label: 'Window', hint: "Studio's window size" },
-  { label: '1080p', w: 1920, h: 1080, hint: 'Full HD' },
-  { label: '1440p', w: 2560, h: 1440, hint: 'QHD' },
-  { label: '4K', w: 3840, h: 2160, hint: 'UHD' },
-  { label: 'Square', w: 2048, h: 2048, hint: 'Social posts' },
-  { label: 'Portrait', w: 1600, h: 2000, hint: '4:5 posts' },
-  { label: 'Vertical', w: 1080, h: 1920, hint: 'Phones, stories' },
-  { label: 'Wallpaper', w: 3440, h: 1440, hint: 'Ultrawide' },
-];
 const QUALITY = [
   { n: 1, label: 'Draft', hint: 'No supersampling' },
   { n: 2, label: 'Good', hint: '2× supersampled' },
   { n: 3, label: 'Best', hint: '3×, slower' },
   { n: 4, label: 'Max', hint: '4×, for small sizes' },
 ];
-const KEY = 'kf.stills';
-
-function prefs() {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<{ size: string; supersample: number; transparent: boolean; format: string; quality: number; samples: number; lens: boolean; fstop: number; bits16: boolean; focus2: number; tilt: number; rtshade: boolean }>;
-  } catch {
-    return {};
-  }
-}
-
 export function StillsPage() {
   const status = useStore((s) => s.status);
   const [st, setSt] = useState<Status | null>(null);
-  const [size, setSize] = useState(prefs().size ?? '1080p');
-  const [ss, setSs] = useState(prefs().supersample ?? 2);
-  const [transparent, setTransparent] = useState(prefs().transparent ?? false);
-  const [format, setFormat] = useState(prefs().format ?? 'png');
-  const [quality, setQuality] = useState(prefs().quality ?? 95);
+  const [size, setSize] = useState(stillPrefs().size);
+  const [ss, setSs] = useState(stillPrefs().supersample);
+  const [transparent, setTransparent] = useState(stillPrefs().transparent);
+  const [format, setFormat] = useState(stillPrefs().format);
+  const [quality, setQuality] = useState(stillPrefs().quality);
   // quality stills: many renders averaged, a real lens, 16 bits
-  const [samples, setSamples] = useState(prefs().samples ?? 1);
-  const [lens, setLens] = useState(prefs().lens ?? false);
-  const [fstop, setFstop] = useState(prefs().fstop ?? 2.8);
-  const [bits16, setBits16] = useState(prefs().bits16 ?? false);
-  const [focus2, setFocus2] = useState(prefs().focus2 ?? 0);
-  const [tilt, setTilt] = useState(prefs().tilt ?? 0);
-  const [rtshade, setRtshade] = useState(prefs().rtshade ?? false);
+  const [samples, setSamples] = useState(stillPrefs().samples);
+  const [lens, setLens] = useState(stillPrefs().lens);
+  const [fstop, setFstop] = useState(stillPrefs().fstop);
+  const [bits16, setBits16] = useState(stillPrefs().bits16);
+  const [focus2, setFocus2] = useState(stillPrefs().focus2);
+  const [tilt, setTilt] = useState(stillPrefs().tilt);
+  const [rtshade, setRtshade] = useState(stillPrefs().rtshade);
   const [busy, setBusy] = useState(false);
-  const [recent, setRecent] = useState<Shot[]>([]);
+  const [recent, setRecent] = useState<StillShot[]>([]);
   // the header glows once when pictures are saved
   const [glow, setGlow] = useState(0);
   const { versions: savedVersions, setVersions } = useRenderVersions(STILL_NOTE, STILL_LAST);
 
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ size, supersample: ss, transparent, format, quality, samples, lens, fstop, bits16, focus2, tilt, rtshade }));
+      localStorage.setItem(STILL_KEY, JSON.stringify({ size, supersample: ss, transparent, format, quality, samples, lens, fstop, bits16, focus2, tilt, rtshade }));
     } catch {
       /* private mode */
     }
@@ -114,20 +83,16 @@ export function StillsPage() {
 
   if (!st) return status === 'open' ? <div className="empty">Loading…</div> : <EmptyState title="Not connected">Start CharaStudio</EmptyState>;
 
-  const def = SIZES.find((x) => x.label === size) ?? SIZES[0];
-  const [w, h] = def.w ? [def.w, def.h!] : st.screen;
-  const fine = samples > 1 || lens || rtshade || (bits16 && format === 'png');
-  const opts = { width: w, height: h, supersample: ss, transparent: transparent && format === 'png' && !fine, format, quality, samples, lens, fstop, bits16: bits16 && format === 'png', focus2: lens ? focus2 : 0, tilt: lens ? tilt : 0, rtshade };
-  // versions: one picture each (its size and framing); a scene without its own starts from the ones used last
-  const current: RenderVersion = { label: def.label, w: def.w ?? 0, h: def.h ?? 0, framing: { mode: 'timeline' } };
-  const versions: RenderVersion[] = savedVersions ?? lastVersions(STILL_LAST) ?? [current];
+  const setup = stillSetup({ size, supersample: ss, transparent, format, quality, samples, lens, fstop, bits16, focus2, tilt, rtshade }, st.screen);
+  const { opts, fine } = setup;
+  const versions = setup.versions(savedVersions);
   const has = (x: { w?: number; h?: number }) => versions.some((v) => sameSize(v, x));
-  const pickOnly = (x: (typeof SIZES)[number]) => {
+  const pickOnly = (x: (typeof STILL_SIZES)[number]) => {
     const keep = versions.find((v) => sameSize(v, x));
     setVersions([keep ?? { label: x.label, w: x.w ?? 0, h: x.h ?? 0, framing: { mode: 'timeline' } }]);
     setSize(x.label);
   };
-  const toggle = (x: (typeof SIZES)[number]) => {
+  const toggle = (x: (typeof STILL_SIZES)[number]) => {
     if (has(x)) {
       if (versions.length > 1) setVersions(versions.filter((v) => !sameSize(v, x)));
     } else setVersions([...versions, { label: x.label, w: x.w ?? 0, h: x.h ?? 0, framing: { mode: 'timeline' } }]);
@@ -141,11 +106,9 @@ export function StillsPage() {
   const take = async () => {
     setBusy(true);
     try {
-      // many renders take a while: wait longer than for a plain picture
-      const got = await bridge.request<Shot | Shot[]>('still.capture', withVersions, fine ? 300000 : 10000);
-      const shots = Array.isArray(got) ? got : [got];
+      const { shots, text } = await captureStill(setup, versions);
       setRecent((x) => [...shots, ...x].slice(0, 24));
-      toast(shots.length === 1 ? `Saved ${shots[0].path.replace(/^.*[\\/]/, '')} (${shots[0].width}×${shots[0].height})` : `Saved ${shots.length} pictures (${versions.map((v) => v.label).join(', ')})`, 'done');
+      toast(text, 'done');
       setGlow(Date.now());
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -204,7 +167,7 @@ export function StillsPage() {
           </div>
           <div className="look-card-body">
             <div className="render-sizes">
-              {SIZES.map((x) => (
+              {STILL_SIZES.map((x) => (
                 <button key={x.label} className={`render-size ${has(x) ? 'on' : ''}`} disabled={running} onClick={() => pickOnly(x)} title={x.w ? `${x.w}×${x.h}` : `${st.screen[0]}×${st.screen[1]}`}>
                   <i style={x.w ? { aspectRatio: `${x.w} / ${x.h}` } : { aspectRatio: `${st.screen[0]} / ${st.screen[1]}`, borderStyle: 'dashed' }} />
                   <b>{x.label}</b>
@@ -227,7 +190,7 @@ export function StillsPage() {
             {versions.length > 1 && <div className="render-versions-hint">{versions.length} versions, one picture each</div>}
             <div className="cleanup-row" style={{ marginTop: 10 }}>
               <span>
-                Quality <Help text="Render bigger, then scale down." />
+                Supersampling <Help text="Render bigger, then scale down." />
               </span>
               <div className="seg">
                 {QUALITY.map((q) => (
@@ -305,7 +268,7 @@ export function StillsPage() {
               <span>
                 16 bits per colour <Help text="Smoother gradients, bigger files. PNG only." />
               </span>
-              <Switch on={bits16 && format === 'png'} onChange={(v) => (format === 'png' ? setBits16(v) : toast('16-bit pictures are PNG only', 'error'))} />
+              <Switch on={bits16 && format === 'png'} disabled={format !== 'png'} onChange={setBits16} />
             </div>
           </div>
         </div>
@@ -340,16 +303,8 @@ export function StillsPage() {
                 Transparent background{' '}
                 <Help text={canTransparent ? 'PNG only. Uses Screencap.' : 'Needs Screencap (BepisPlugins).'} />
               </span>
-              <Switch on={transparent && format === 'png' && canTransparent} onChange={(v) => (canTransparent ? setTransparent(v) : toast('Transparent pictures need Screencap (BepisPlugins)', 'error'))} />
+              <Switch on={transparent && format === 'png' && canTransparent} disabled={format !== 'png' || !canTransparent} onChange={setTransparent} />
             </div>
-            {st.screencap && (
-              <div className="cleanup-row">
-                <span>
-                  Use Screencap <Help text="Off uses Keyframe Studio's own capture." />
-                </span>
-                <Switch on={st.useScreencap} onChange={(v) => bridge.request<Status>('still.set', { useScreencap: v }).then(setSt)} />
-              </div>
-            )}
           </div>
         </div>
 

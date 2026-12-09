@@ -332,7 +332,6 @@ export function AtmospherePage() {
             <>
               <EditorHead
                 title={picked.name.replace(/^Smoke · /, '')}
-                sub={picked.values.type === 'volume' ? 'A volume of fog placed in the scene' : 'A plume of smoke or steam'}
               />
               <AtmosEditor key={picked.id} item={picked} onChanged={loadItems} onRemoved={() => (loadItems(), setPick(`add:${picked.values.type}`))} />
             </>

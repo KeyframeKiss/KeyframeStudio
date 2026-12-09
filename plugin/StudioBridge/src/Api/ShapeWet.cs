@@ -46,6 +46,8 @@ namespace StudioEX.Bridge.Api
         {
             name = (name ?? "").Trim();
             if (name.Length == 0) { int k = cs.WetLayers.Count + 1; while (cs.WetLayers.Any(x => x.Name == "Liquid " + k)) k++; name = "Liquid " + k; }
+            string plain = name;
+            for (int k = 2; cs.WetLayers.Any(x => x.Name == name); k++) name = plain + " " + k;
             var l = new WetLayer { Id = cs.NextWet++, Name = name };
             cs.WetLayers.Add(l);
             return l;

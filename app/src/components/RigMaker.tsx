@@ -412,7 +412,9 @@ function Stage(props: {
             );
           })}
         </svg>
-        <figcaption>From above: drag a light around the character (Shift keeps its distance)</figcaption>
+        <figcaption>
+          From above <Help text="Drag a light around the character. Shift keeps its distance." />
+        </figcaption>
       </figure>
       <figure>
         <svg viewBox={`0 0 ${SIDE.w} ${SIDE.h}`} className="lm-svg" onPointerMove={(e) => move(e, 'side')} onPointerUp={end} onPointerCancel={end}>
@@ -447,7 +449,9 @@ function Stage(props: {
             );
           })}
         </svg>
-        <figcaption>Height and distance: drag up, down, nearer or farther (Shift keeps its distance)</figcaption>
+        <figcaption>
+          From the side <Help text="Drag a light up, down, nearer or farther. Shift keeps its distance." />
+        </figcaption>
       </figure>
     </div>
   );

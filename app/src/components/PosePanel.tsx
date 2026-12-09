@@ -217,7 +217,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
       <div className={wide ? 'pose-head wide' : 'pose-head'} style={{ padding: wide ? '10px 14px' : 8, display: 'grid', gap: 6, borderBottom: '1px solid var(--line-soft)' }}>
         <div className={wide ? 'pose-actions' : ''} style={wide ? undefined : { display: 'grid', gap: 6 }}>
           <span style={{ color: chars.length ? 'var(--text-1)' : 'var(--text-3)' }}>
-            {chars.length ? `Target: ${chars.map((id) => displayName(nodes[id])).join(', ')}` : 'Select character(s) to pose'}
+            {chars.length ? `For ${chars.map((id) => displayName(nodes[id])).join(', ')}` : 'Select character(s) to pose'}
           </span>
           <button className="btn solid" title="Mirror left ↔ right (M)" onClick={() => need() && call('pose.mirror', { ids: chars }).then((n) => n && toast('Pose mirrored'))}>
             ⇋ Mirror pose
@@ -310,7 +310,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
                   <span style={{ width: `${(100 * job.done) / Math.max(1, job.total)}%` }} />
                 </span>
                 {job.done}/{job.total}
-                <button className="btn small" onClick={() => call('pose.thumbsCancel')}>
+                <button className="btn small solid" onClick={() => call('pose.thumbsCancel')}>
                   Stop
                 </button>
               </span>
@@ -344,7 +344,7 @@ export function PosePanel({ wide }: { wide?: boolean }) {
       {wide && compare.length === 1 && (
         <div className="pose-compare-bar">
           Comparing “{displayName(poses.find((p) => p.path === compare[0]) ?? { name: '…' })}”. Ctrl+click a second pose.
-          <button className="btn small" onClick={() => setCompare([])}>
+          <button className="btn small solid" onClick={() => setCompare([])}>
             Cancel
           </button>
         </div>

@@ -206,7 +206,6 @@ namespace StudioEX.Bridge.Api
             public int PosedFrame = -1;
             public PartData Data => Shapes.TryGetValue(Cha, out var s) && s.Data.TryGetValue(Key, out var d) && d.Vertices == Base.Length ? d : null;
             public CharaShape Shape => ShapeOf(Cha, false);
-            public bool Edited => Data?.Any() == true;
         }
 
         private static readonly Dictionary<Renderer, Part> Parts = new Dictionary<Renderer, Part>();
@@ -1641,6 +1640,8 @@ namespace StudioEX.Bridge.Api
         {
             if (Time.unscaledTime < _nextKeep) return;
             _nextKeep = Time.unscaledTime + 0.5f;
+            if (_on && !_simMouse.HasValue && StudioBridgePlugin.Instance?.ClientCount == 0) _on = false; // the app is gone: so is the brush
+            if (_on && _cha == null) { _on = false; SendSettings(); } // who was sculpted is deleted
             BindMap();
             foreach (var p in Parts.Values.ToList())
                 if (p.Renderer == null || p.Cha == null) { if (p.Copy != null) Destroy(p.Copy); p.Copy = null; Forget(p); }
@@ -1732,7 +1733,7 @@ namespace StudioEX.Bridge.Api
                 if (_stroke == null && !CtrlKey && Repeat(KeyCode.Y)) { UndoStack.Redo(); Changed(_cha); }
             }
             var m = Mouse;
-            bool overUi = !_simMouse.HasValue && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+            bool overUi = !_simMouse.HasValue && (StudioPointer.Elsewhere || EventSystem.current != null && EventSystem.current.IsPointerOverGameObject());
             var ray = cam.ScreenPointToRay(new Vector3(m.x, m.y, 0f));
 
             if (Set.Mode == "select" && Set.Tool != "wet")
@@ -1944,6 +1945,8 @@ namespace StudioEX.Bridge.Api
         }
 
         private void SendSettings() => StudioBridgePlugin.Instance?.Broadcast("shape.settings", SettingsOut());
+
+        private static readonly string[] BrushArgs = { "id", "ids" };
 
         // ------------------------------------------------------------------ the brush ring
 

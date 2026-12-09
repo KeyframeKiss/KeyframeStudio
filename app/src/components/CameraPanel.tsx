@@ -38,7 +38,10 @@ export function useCamLoader() {
   const status = useStore((s) => s.status);
   const revision = useStore((s) => s.revision);
   useEffect(() => {
-    if (status === 'open') reloadCam();
+    if (status !== 'open') return;
+    reloadCam();
+    window.addEventListener('focus', reloadCam); // back from Studio or the floating camera tools
+    return () => window.removeEventListener('focus', reloadCam);
   }, [status, revision]);
 }
 
@@ -92,7 +95,6 @@ export function CameraMenu() {
           <CamKeyList keys={keys} fps={fps} />
         </>
       )}
-      <div className="cam-menu-h">Camera mode</div>
       <CameraModePanel />
       <>
         <div className="cam-menu-h">

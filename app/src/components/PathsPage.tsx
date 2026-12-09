@@ -100,8 +100,8 @@ export function PathsPage() {
       });
   };
 
-  const addPath = async () => {
-    const p = await send('path.add', {});
+  const addPath = async (route?: number) => {
+    const p = await (route == null ? send('path.add', {}) : send('path.fromRoute', { route }));
     if (p?.id) {
       setPaths((l) => (l.some((x) => x.id === p.id) ? l : [...l, p]));
       setPick(`path:${p.id}`);
@@ -135,10 +135,9 @@ export function PathsPage() {
         <section>
           <h3 className="pic-list-group">Add</h3>
           <div className="pic-item">
-            <button className="pic-item-btn" onClick={addPath}>
+            <button className="pic-item-btn" onClick={() => void addPath()}>
               <span className="pic-dot" />
               <span className="pic-item-name">A path</span>
-              <small className="pic-item-sum">From the selected character, or the view</small>
             </button>
           </div>
         </section>
@@ -169,10 +168,7 @@ export function PathsPage() {
               <span>Studio's route, not on the timeline</span>
               <button
                 className="btn small solid"
-                onClick={async () => {
-                  const p = await send('path.fromRoute', { route: route.id });
-                  if (p?.id) setPick(`path:${p.id}`);
-                }}
+                onClick={() => void addPath(route.id)}
               >
                 Make a path from it
               </button>
@@ -200,7 +196,7 @@ export function PathsPage() {
           <EmptyState
             title="No path selected"
             action={
-              <button className="btn solid" onClick={addPath}>
+              <button className="btn solid" onClick={() => void addPath()}>
                 New path
               </button>
             }

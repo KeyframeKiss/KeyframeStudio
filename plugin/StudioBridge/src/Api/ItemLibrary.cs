@@ -73,12 +73,6 @@ namespace StudioEX.Bridge.Api
         public static void Register(CommandRouter r)
         {
             r.Add("items.catalog", a => Catalog());
-            // diagnostics: build the item lists again and say where the time went
-            r.Add("items.catalogTimes", a =>
-            {
-                if (a.GetBool("rebuild")) { _catalog = null; Load(); }
-                return LastLoadTimes;
-            });
             // {keys: [...]} — make these pictures next (the ones on screen)
             r.Add("items.thumbs", a =>
             {
@@ -125,7 +119,6 @@ namespace StudioEX.Bridge.Api
                 Queued.Clear();
                 return Status();
             });
-            r.Add("items.thumbsStatus", a => Status());
             // {key, view: front|side|back|top} → path of a 512 px picture (made now if needed)
             r.Add("items.preview", a => _i.Preview(a));
             // add an item to the scene (Studio's own add), selected
@@ -142,7 +135,6 @@ namespace StudioEX.Bridge.Api
         private static object Status() => new Dictionary<string, object> { { "queued", Queue.Count }, { "made", _made }, { "failed", _failed } };
 
         /// <summary>How long the last item-list build took, by part (diagnostics).</summary>
-        internal static string LastLoadTimes = "";
 
         /// <summary>A group or category name with a mod's broken characters tidied; "Group 0083" when only a number is left.</summary>
         /// <summary>An item's name: a broken one takes its saved correction (Translations), else what's readable, else "Item N".</summary>
@@ -196,8 +188,8 @@ namespace StudioEX.Bridge.Api
                         }
                     }
                 }
-            LastLoadTimes = $"{list.Count} items in {total.ElapsedMilliseconds} ms: reading item fields {read.ElapsedMilliseconds} ms, keys {hash.ElapsedMilliseconds} ms, the rest {total.ElapsedMilliseconds - read.ElapsedMilliseconds - hash.ElapsedMilliseconds} ms";
-            if (total.ElapsedMilliseconds > 1000) StudioBridgePlugin.Logger.LogInfo("Objects catalog lists: " + LastLoadTimes);
+            string times = $"{list.Count} items in {total.ElapsedMilliseconds} ms: reading item fields {read.ElapsedMilliseconds} ms, keys {hash.ElapsedMilliseconds} ms, the rest {total.ElapsedMilliseconds - read.ElapsedMilliseconds - hash.ElapsedMilliseconds} ms";
+            if (total.ElapsedMilliseconds > 1000) StudioBridgePlugin.Logger.LogInfo("Objects catalog lists: " + times);
             if (list.Count == 0) throw new BridgeException("Studio hasn't read its item lists yet");
             _catalog = list;
             // a plain loop: LINQ's GroupBy over 40,000 keys took ~12 s on Studio's old Mono (freezing Studio)
@@ -205,7 +197,6 @@ namespace StudioEX.Bridge.Api
             foreach (var e in list)
                 if (!byKey.ContainsKey(e.Key)) byKey[e.Key] = e;
             _byKey = byKey;
-            LastLoadTimes += $", index {total.ElapsedMilliseconds} ms in all";
         }
 
         private static object Catalog()

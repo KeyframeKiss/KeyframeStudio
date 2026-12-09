@@ -24,11 +24,11 @@ interface Preset {
 }
 
 const GROUPS = [
-  { id: 'effects', label: 'Effects' },
+  { id: 'effects', label: 'Studio effects' },
   { id: 'toon', label: 'Toon' },
   { id: 'lights', label: 'Lights' },
   { id: 'materials', label: 'Materials' },
-  { id: 'fx', label: 'Built-in effects' },
+  { id: 'fx', label: 'Keyframe Studio effects' },
   { id: 'projectors', label: 'Projectors' },
   { id: 'xukmi', label: 'xukmi FX' },
   { id: 'atmos', label: 'Fog banks & smoke' },
@@ -246,7 +246,7 @@ export function LookPresets({ wide }: { wide?: boolean }) {
             {(close) => (
               <div className="layout-menu look-pic-menu">
                 <button className="menu-item" onClick={() => (close(), void call('look.resetDefault').then((r) => r && lookChanged()))}>
-                  Reset the scene to the default look
+                  Reset Studio's look
                 </button>
                 <div className="menu-sep" />
                 <button className="menu-item" onClick={() => (close(), void retakeAll())}>

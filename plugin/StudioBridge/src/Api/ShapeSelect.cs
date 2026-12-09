@@ -375,7 +375,7 @@ namespace StudioEX.Bridge.Api
 
         // ------------------------------------------------------------------ moving the picked points
 
-        private Transforming Start(string key)
+        private Transforming StartMove(string key)
         {
             var p = SelPartNow();
             if (p == null || _sel.Count == 0) throw new BridgeException("Pick some points first");
@@ -396,7 +396,7 @@ namespace StudioEX.Bridge.Api
 
         private void BeginTransform(Camera cam, Ray ray, int handle)
         {
-            try { _tf = Start(null); }
+            try { _tf = StartMove(null); }
             catch (BridgeException e) { Notice(e.Message); return; }
             _tf.Axis = handle;
             _tf.Plane = new Plane(-cam.transform.forward, _tf.Center);
@@ -521,7 +521,7 @@ namespace StudioEX.Bridge.Api
             ChaOf(a);
             string key = a.GetString("drag") ?? "cmd-" + Time.frameCount;
             if (_tf != null && (_tf.Key != key || !Live(_tf.Part))) EndTransform(true);
-            if (_tf == null) _tf = Start(key);
+            if (_tf == null) _tf = StartMove(key);
             var t = _tf;
             var move = a.Has("move") ? V3(a, "move") : Vector3.zero;
             Quaternion turn = Quaternion.identity;

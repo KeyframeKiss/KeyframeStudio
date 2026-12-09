@@ -79,7 +79,6 @@ namespace StudioEX.Bridge.Api
         {
             r.Add("pose.thumbs", a => Instance.Start(a));
             r.Add("pose.thumbsCancel", a => { Instance._cancel = true; return true; });
-            r.Add("pose.thumbsStatus", a => new Dictionary<string, object> { { "running", Running }, { "done", Instance._done }, { "total", Instance._total } });
         }
 
         private void Awake() => Instance = this;

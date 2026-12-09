@@ -20,7 +20,7 @@ namespace StudioEX.Bridge
             Try(PoseApi.ForgetPreview); // the previewed characters are gone with the old scene
             Try(AudioTrack.SceneReset); // a loaded scene brings its own audio and mix back afterwards (KKAPI scene data)
             Try(MapLibrary.SceneReset); // a map-pictures batch stops, leaving the new scene's map alone
-            Try(TimelineImpl.PathsReset); // a loaded scene brings its own paths back (KKAPI scene data)
+            Try(TimelineApi.PathsReset); // a loaded scene brings its own paths back (KKAPI scene data)
             Try(ShotApi.Clear);
             Try(FxApi.Clear);
             Try(() => CameraTools.Instance?.Clear()); // a loaded scene brings its own effects back afterwards (KKAPI scene data)
@@ -31,6 +31,10 @@ namespace StudioEX.Bridge
             if (!SceneBusy.Busy) Try(HealthApi.SceneReset); // a load clears it when it starts (SceneBusy)
             Try(() => StudioBridgePlugin.Instance?.Broadcast("scene.reset", null));
         }
+
+        /// <summary>Studio's own menus don't take a press meant for a window over them (the floating tools).</summary>
+        [HarmonyPrefix, HarmonyPatch(typeof(UnityEngine.EventSystems.StandaloneInputModule), "ProcessMouseEvent", new[] { typeof(int) })]
+        private static bool MenusUnderTools() => !StudioPointer.NotOurs;
 
         /// <summary>Every scene load (the app's, Studio's Load screen, a recovery backup): the app holds its input until it's done.</summary>
         [HarmonyPostfix, HarmonyPatch(typeof(Studio.Studio), nameof(Studio.Studio.LoadSceneCoroutine), new[] { typeof(string) })]
@@ -74,7 +78,7 @@ namespace StudioEX.Bridge
         }
 
         /// <summary>A save into a folder named _autosave (KK_Autosave writes studio/scene/_autosave every few minutes).</summary>
-        private static bool IsAutosave(string path)
+        internal static bool IsAutosave(string path)
         {
             try { return string.Equals(System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path)), "_autosave", System.StringComparison.OrdinalIgnoreCase); }
             catch { return false; }

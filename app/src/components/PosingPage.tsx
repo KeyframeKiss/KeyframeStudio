@@ -91,7 +91,7 @@ const VIEWS: { id: View; label: string; hint: string }[] = [
   { id: 'breathing', label: 'Breathing', hint: 'Breathing (AdvIK)' },
   { id: 'fit', label: 'Fit to body', hint: 'Fit the targets to another body size (AdvIK)' },
   { id: 'physics', label: 'Physics', hint: 'Bust, hair, skirt and accessories (KKPE)' },
-  { id: 'bones', label: 'Every bone', hint: 'Any bone by number (KKPE)' },
+  { id: 'bones', label: 'Every bone', hint: 'Any bone, by numbers (KKPE)' },
 ];
 
 export function PosingPage({ id, ids }: { id: number; ids: number[] }) {
@@ -659,7 +659,7 @@ function BonesSection({ id }: { id: number }) {
   return (
     <Section
       title="Every bone"
-      help="Offset any bone by number (KKPE)."
+      help="Move, turn or size any bone by numbers (KKPE)."
     >
       <div className="body-bar">
         <input className="input search" placeholder={bones ? `Find a bone (${bones.length})…` : 'Loading bones…'} value={q} onChange={(e) => setQ(e.target.value)} />

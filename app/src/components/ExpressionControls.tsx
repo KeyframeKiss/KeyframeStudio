@@ -125,8 +125,8 @@ export function ExpressionControls({ ids, onChanged, watch, badge }: { ids: numb
         <Row label="Open" badge={badge?.('mouthOpen')}>
           <Range value={st.mouthOpen} onChange={(v) => set({ mouthOpen: v })} />
         </Row>
-        <Row label="Lip sync">
-          <Toggle on={st.lipSync} onChange={(v) => set({ lipSync: v })} hint="Mouth follows the voice" />
+        <Row label="Follow voice">
+          <Toggle on={st.lipSync} onChange={(v) => set({ lipSync: v })} hint="The mouth moves with the character's voice" />
         </Row>
       </div>
 

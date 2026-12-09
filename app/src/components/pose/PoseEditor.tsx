@@ -1014,7 +1014,6 @@ export function PoseEditor(props: PoseEditorProps) {
       {picking && (
         <PosePicker
           title="Mix in a saved pose"
-          verb="mix it in"
           onClose={() => setPicking(false)}
           onPick={(p) => {
             setPicking(false);

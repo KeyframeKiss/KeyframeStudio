@@ -304,7 +304,7 @@ export function ItemLibrary() {
           {job ? (
             <>
               <span className="pn-note">Making pictures… {job.queued.toLocaleString()} to go</span>
-              <button className="btn small" onClick={cancelAll}>
+              <button className="btn small solid" onClick={cancelAll}>
                 Stop
               </button>
             </>

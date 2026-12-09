@@ -41,6 +41,12 @@ export default async function (t) {
     }
     // a sharp zigzag still turns hardest at its points, but spread over the curve (a corner would be 1.57)
     check('smooth (no corners)', worst < 1.0, String(worst));
+    const was = JSON.stringify(p.points);
+    await ok('path.set', { id: p.id, points: [[0, 0, 0], [3, 0, 3], [4, 0, 0], [6, 0, 2]], preview: true });
+    p = await ok('path.set', { id: p.id, points: [[0, 0, 0], [3, 0, 4], [4, 0, 0], [6, 0, 2]] });
+    await ok('undo');
+    p = (await ok('path.list')).paths.find((x) => x.id === p.id);
+    check('undoing a drag goes back to where it began', JSON.stringify(p.points) === was, JSON.stringify(p.points));
     check('a path needs two points', !(await req('path.set', { id: p.id, points: [[0, 0, 0]] })).ok);
   });
 

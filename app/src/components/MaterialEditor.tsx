@@ -143,7 +143,7 @@ function summaryOf(cs: ColorProp[], fs: FloatProp[]) {
   if (sw.length) parts.push(`${on} of ${sw.length} on`);
   const n = fs.length - sw.length;
   if (n) parts.push(`${n} value${n > 1 ? 's' : ''}`);
-  if (cs.length) parts.push(`${cs.length} color${cs.length > 1 ? 's' : ''}`);
+  if (cs.length) parts.push(`${cs.length} colour${cs.length > 1 ? 's' : ''}`);
   return parts.join(', ');
 }
 

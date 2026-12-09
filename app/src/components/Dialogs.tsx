@@ -82,7 +82,7 @@ export function DialogHost() {
             </p>
           ))}
           <div className="ask-buttons">
-            <button className="btn" onClick={() => answer(false)}>
+            <button className="btn solid" onClick={() => answer(false)}>
               {cur.cancel ?? 'Cancel'}
             </button>
             <button ref={okRef} className={`btn ${cur.danger ? 'danger-solid' : 'primary'}`} onClick={() => answer(true)}>

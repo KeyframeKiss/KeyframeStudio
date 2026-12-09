@@ -191,7 +191,7 @@ export function CharacterLibrary() {
                       Add
                     </button>
                     {chars.length === 1 && (
-                      <button className="btn small" onClick={(e) => { e.stopPropagation(); swap(c); }} title="Swap the selected character for this one">
+                      <button className="btn small solid" onClick={(e) => { e.stopPropagation(); swap(c); }} title="Swap the selected character for this one">
                         Swap
                       </button>
                     )}

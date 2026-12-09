@@ -136,7 +136,6 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
         )}
         {has('vignette') && (
           <LookCard tag={tag} title="Vignette" desc="Darkened corners" on={e.vignette} onToggle={(v) => patch('effects', { vignette: v })}>
-            <div className="pn-note">On or off only</div>
           </LookCard>
         )}
       </LookGroup>
@@ -199,7 +198,7 @@ export function LookPanel({ cards: only }: { cards?: string[] } = {}) {
                     </option>
                   ))}
                 </select>
-                <label>Shadow color</label>
+                <label>Shadow colour</label>
                 <ColorInput value={t.ambientShadow} onChange={(c) => patch('toon', { ambientShadow: c })} />
                 <label>Shadow depth</label>
                 <Slider value={t.ambientShadowG} min={0} max={1} step={0.01} onChange={(v) => patch('toon', { ambientShadowG: v })} />
@@ -298,11 +297,12 @@ function ShadowToggle({ on, onChange }: { on: boolean; onChange: (v: boolean) =>
 }
 
 /** An on/off switch. `label` names what it switches (read out by screen readers; the hover text says it too). */
-export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
+export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
   return (
     <button
       className={`switch ${on ? 'on' : ''}`}
       role="switch"
+      disabled={disabled}
       aria-checked={on}
       aria-label={label}
       onClick={() => onChange(!on)}
@@ -335,8 +335,8 @@ function LightRows({ prefix, lights, onPatch }: { prefix: 'chara' | 'map'; light
         <span className="fx-tools" />
       </div>
       <NumRow label="Strength" value={intensity} min={0} max={2} step={0.01} digits={2} onChange={(v) => onPatch({ [`${prefix}Intensity`]: v })} />
-      <NumRow label="Pitch" help="Up and down." value={rot[0]} min={-90} max={90} step={1} onChange={(v) => onPatch({ [`${prefix}Rot`]: [v, rot[1]] })} />
-      <NumRow label="Yaw" help="Around." value={rot[1]} min={-180} max={180} step={1} onChange={(v) => onPatch({ [`${prefix}Rot`]: [rot[0], v] })} />
+      <NumRow label="Up and down" value={rot[0]} min={-90} max={90} step={1} onChange={(v) => onPatch({ [`${prefix}Rot`]: [v, rot[1]] })} />
+      <NumRow label="Around" value={rot[1]} min={-180} max={180} step={1} onChange={(v) => onPatch({ [`${prefix}Rot`]: [rot[0], v] })} />
     </>
   );
 }

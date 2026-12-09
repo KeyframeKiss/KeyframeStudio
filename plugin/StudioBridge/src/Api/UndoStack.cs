@@ -39,8 +39,6 @@ namespace StudioEX.Bridge.Api
         {
             r.Add("undo", a => Undo());
             r.Add("redo", a => Redo());
-            r.Add("timeline.undo", a => Undo());
-            r.Add("timeline.redo", a => Redo());
         }
 
         private static List<IUndoEntry> _group;
@@ -48,11 +46,20 @@ namespace StudioEX.Bridge.Api
         /// <summary>Collect everything pushed until <see cref="EndGroup"/> into one undo step (e.g. applying a look).</summary>
         public static void BeginGroup() => _group = new List<IUndoEntry>();
 
-        public static void EndGroup(string label)
+        /// <summary>`joins`: what comes from this earlier change is undone with it, when nothing else was done since.</summary>
+        public static void EndGroup(string label, IUndoEntry joins = null)
         {
             var g = _group;
             _group = null;
             if (g == null || g.Count == 0) return;
+            var last = joins != null && Undos.Count > 0 ? Undos[Undos.Count - 1] : null;
+            if (last != null && (last == joins || last is GroupUndo lg && lg.Has(joins)))
+            {
+                g.Insert(0, last);
+                Undos[Undos.Count - 1] = new GroupUndo(g, last.Label);
+                Redos.Clear();
+                return;
+            }
             _lastPush = -10f; // a group never merges into the step before it
             Push(g.Count == 1 ? g[0] : new GroupUndo(g, label));
         }
@@ -73,6 +80,17 @@ namespace StudioEX.Bridge.Api
             }
         }
 
+        /// <summary>Does it, and gives back what undoes it instead of putting that on the history.</summary>
+        public static IUndoEntry Collect(Action run, string label)
+        {
+            BeginGroup();
+            try { run(); }
+            catch { AbortGroup(); throw; }
+            var g = _group;
+            _group = null;
+            return new GroupUndo(g, label);
+        }
+
         private sealed class GroupUndo : IUndoEntry, IGestureEntry
         {
             private readonly List<IUndoEntry> _parts; // in the order they happened
@@ -83,6 +101,7 @@ namespace StudioEX.Bridge.Api
                 foreach (var p in parts) if (p is IGestureEntry ge && ge.Gesture != null) { Gesture = ge.Gesture; break; }
             }
             public string Label { get; }
+            public bool Has(IUndoEntry e) => _parts.Any(p => p == e || p is GroupUndo g && g.Has(e));
             /// <summary>A part's gesture (an audition that began with more to undo, e.g. a motion switched off): it goes on merging.</summary>
             public string Gesture { get; }
             // the part that began the gesture decides (an audition's character step only takes the same characters)
@@ -173,6 +192,7 @@ namespace StudioEX.Bridge.Api
             // ...unless there are unkeyed changes elsewhere: a rebase would quietly adopt them (and the next
             // timeline edit would then re-apply the keys over them). They stay pending; the undone value shows as one too.
             if (TimelineApi.Pending() == 0) EventPump.RequestRebase();
+            StudioBridgePlugin.Instance?.Broadcast("history", null);
             return e.Label;
         }
     }

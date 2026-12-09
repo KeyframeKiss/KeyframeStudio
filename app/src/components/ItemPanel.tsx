@@ -133,7 +133,7 @@ export function ItemSection({ id, item, edit }: { id: number; item: ItemState; e
           <div className="kv">
             {item.hasAnime && (
               <>
-                <label>Anim speed</label>
+                <label>Speed</label>
                 <Slider value={item.animeSpeed} min={0} max={3} step={0.01} onChange={(v) => edit({ animeSpeed: v }, (it) => ({ ...it, animeSpeed: v }))} />
               </>
             )}
@@ -306,7 +306,7 @@ interface PatternEntry {
   own: boolean;
   thumbFile?: string;
 }
-let patternList: Promise<PatternEntry[]> | null = null;
+let patternList: PatternEntry[] | null = null; // the last one read, shown while it's read again
 const patternThumbs = new Map<number, string>();
 const thumbUrl = (file: string) => `sximg://thumb/?p=${encodeURIComponent(file)}`;
 
@@ -336,16 +336,16 @@ function PatternPicker({ name, keyNow, onPick }: { name: string; keyNow: number;
 }
 
 function PatternGrid({ keyNow, onPick }: { keyNow: number; onPick: (key: number, name: string) => void }) {
-  const [list, setList] = useState<PatternEntry[] | null>(null);
+  const [list, setList] = useState<PatternEntry[] | null>(patternList);
   const [q, setQ] = useState('');
   const [, bump] = useState(0);
   useEffect(() => {
     let alive = true;
-    patternList ??= call<{ patterns: PatternEntry[] }>('item.patterns').then((r) => {
-      if (!r) patternList = null;
-      return (r?.patterns ?? []).filter((p) => p.key > 0);
+    void call<{ patterns: PatternEntry[] }>('item.patterns').then((r) => {
+      if (!r) return;
+      patternList = r.patterns.filter((p) => p.key > 0);
+      if (alive) setList(patternList);
     });
-    void patternList.then((l) => alive && setList(l));
     return () => {
       alive = false;
     };
@@ -358,7 +358,8 @@ function PatternGrid({ keyNow, onPick }: { keyNow: number; onPick: (key: number,
     void (async () => {
       for (let i = 0; i < want.length && alive; i += 40) {
         const r = await call<{ thumbs: Record<string, string> }>('item.patternThumbs', { keys: want.slice(i, i + 40) });
-        for (const k of want.slice(i, i + 40)) patternThumbs.set(k, r?.thumbs[String(k)] ?? '');
+        if (!r) return; // tried again the next time it's opened
+        for (const k of want.slice(i, i + 40)) patternThumbs.set(k, r.thumbs[String(k)] ?? '');
         if (alive) bump((n) => n + 1);
       }
     })();

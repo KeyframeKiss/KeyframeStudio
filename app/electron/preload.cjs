@@ -12,6 +12,15 @@ contextBridge.exposeInMainWorld('studioEx', {
   setTitleBarColors: (c) => ipcRenderer.invoke('window:titleBarColors', c),
   // interface size: the page's zoom factor
   setZoom: (f) => ipcRenderer.invoke('window:zoom', f),
+  // the floating Sculpt, Wet and Camera tools, kept on top of CharaStudio
+  tools: {
+    open: (on) => ipcRenderer.invoke('tools:open', on),
+    isOpen: () => ipcRenderer.invoke('tools:isOpen'),
+    onChange: (fn) => ipcRenderer.on('tools:changed', (_e, on) => fn(!!on)),
+    height: (h) => ipcRenderer.invoke('tools:height', h),
+    drag: (phase) => ipcRenderer.invoke('tools:drag', phase),
+    showApp: () => ipcRenderer.invoke('tools:showApp'),
+  },
   getBounds: () => ipcRenderer.invoke('window:getBounds'),
   setBounds: (b) => ipcRenderer.invoke('window:setBounds', b),
   log: {

@@ -61,6 +61,10 @@ export default async function (t) {
     await ok('undo');
     const back = await nodes();
     check('undo: no folder, each back where it was', !back.some((n) => n.id === id) && items.every((i, k) => home(back, i.id) === was[k]), JSON.stringify({ was, now: items.map((i) => home(back, i.id)) }));
+    await ok('redo');
+    const again = (await nodes()).find((n) => n.type === 'Folder' && n.name === 'Grouped');
+    check('redo: a folder with them in it again', items.every((i) => again?.children.includes(i.id)), JSON.stringify(again));
+    await ok('undo');
     const { id: empty } = await ok('object.group', {});
     check('an empty folder', (await nodes()).find((n) => n.id === empty)?.type === 'Folder');
     await ok('undo');

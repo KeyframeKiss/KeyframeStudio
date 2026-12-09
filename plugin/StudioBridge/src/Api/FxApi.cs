@@ -120,7 +120,6 @@ namespace StudioEX.Bridge.Api
             r.Add("fx.luts", a => new Dictionary<string, object> { { "folder", LutFiles.Folder }, { "files", LutFiles.List() } });
             r.Add("fx.dirts", a => new Dictionary<string, object> { { "folder", LensDirt.Folder }, { "files", LensDirt.List() } });
             // tests / diagnosis: motion blur shows even with the timeline stopped (one frame's move)
-            r.Add("fx.motionDebug", a => { KfEffects.MotionDebug = a.GetBool("on"); return KfEffects.MotionDebug; });
             r.Add("fx.set", Set);
             // tests / diagnosis: what the character-lights step saw last frame (its surface and colour pictures)
             r.Add("fx.charaLightDebug", a => Camera.main?.GetComponent<KfEffects>()?.CharaDebug(a.GetInt("width", 320)));
@@ -803,15 +802,12 @@ namespace StudioEX.Bridge.Api
             }
 
             // ---- motion blur: only while the timeline plays and in renders (scrubbing and moving the view stay sharp)
-            internal static bool MotionDebug;
             private void Motion(RenderTexture src, RenderTexture dst)
             {
-                bool moving = TimelineApi.Playing() || Time.captureFramerate > 0;
-                if (!moving && !MotionDebug) { Graphics.Blit(src, dst); return; }
+                if (!TimelineApi.Playing() && Time.captureFramerate <= 0) { Graphics.Blit(src, dst); return; }
                 // the motion vectors are this frame's move; the shutter is a share of one timeline frame
                 float frame = 1f / Mathf.Max(1, TimelineApi.Fps());
                 float scale = Mathf.Clamp(Mathf.Max(0f, F("motionBlur", "shutter")) * frame / Mathf.Max(1e-4f, Time.deltaTime), 0f, 4f);
-                if (MotionDebug && !moving) scale = 1f;
                 int q = Mathf.Clamp(Mathf.RoundToInt(F("motionBlur", "quality")), 0, 2);
                 _motion.SetVector("_KfMotion", new Vector4(scale, q == 0 ? 8 : q == 1 ? 16 : 32, 0.08f, 0f));
                 Graphics.Blit(src, dst, _motion);

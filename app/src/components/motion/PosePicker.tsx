@@ -15,7 +15,7 @@ export interface PoseItem {
 const canThumb = !!window.studioEx?.isElectron;
 
 /** Pick a pose from the pose library (the Motion builder, the pose editor's Mix). `verb`: what a click does ("add", "mix it in"). */
-export function PosePicker({ title, onPick, onClose }: { title: string; onPick: (p: PoseItem) => void; onClose: () => void; verb?: string }) {
+export function PosePicker({ title, onPick, onClose }: { title: string; onPick: (p: PoseItem) => void; onClose: () => void }) {
   const [poses, setPoses] = useState<PoseItem[] | null>(null);
   const [q, setQ] = useState('');
   useEffect(() => {

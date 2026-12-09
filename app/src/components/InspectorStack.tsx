@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { displayName, useStore } from '../state/store';
 import { Icon, TypeIcon } from './Icon';
 
@@ -15,16 +15,6 @@ export function Stack({ children, side = 'right' }: { children: ReactNode; side?
 }
 
 const groupKey = (ws: string, id: string) => `kf.group.${ws}.${id}`;
-
-/** Open (and scroll to) a group from elsewhere, e.g. a context menu. */
-export function revealGroup(ws: string, id: string) {
-  try {
-    localStorage.setItem(groupKey(ws, id), '1');
-  } catch {
-    /* storage unavailable */
-  }
-  requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('kf:reveal-group', { detail: { ws, id } })));
-}
 
 /** A collapsible group. `pinned`: stays at the bottom of the side panel, the other groups scroll behind it. */
 export function Group({ ws, id, title, icon, extra, defaultOpen = true, pinned = false, children }: { ws: string; id: string; title: ReactNode; icon?: string; extra?: ReactNode; defaultOpen?: boolean; pinned?: boolean; children: ReactNode }) {
@@ -48,19 +38,9 @@ export function Group({ ws, id, title, icon, extra, defaultOpen = true, pinned =
       /* storage unavailable */
     }
   };
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<{ ws: string; id: string }>).detail;
-      if (d.ws !== ws || d.id !== id) return;
-      setOpen(true);
-      requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-    };
-    window.addEventListener('kf:reveal-group', on);
-    return () => window.removeEventListener('kf:reveal-group', on);
-  }, [ws, id]);
   return (
     <div ref={ref} className={`group-box ${open ? 'open' : ''} ${pinned ? 'pinned' : ''}`} data-group={id}>
-      <div className="group-head" role="button" tabIndex={0} aria-expanded={open} onClick={toggle} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle())}>
+      <div className="group-head" role="button" tabIndex={0} aria-expanded={open} onClick={toggle} onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle())}>
         <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
         {icon && <Icon name={icon} size={13} />}
         <span className="group-title">{title}</span>

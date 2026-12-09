@@ -495,7 +495,6 @@ namespace StudioEX.Bridge.Api
 
         // ------------------------------------------------------------------ hair / skirt / accessory physics (DynamicBonesEditor)
 
-        private static readonly string[] DynFloats = { "weight", "damping", "elasticity", "stiffness", "inertia", "radius" };
 
         private static IEnumerable<DynamicBone> DynBones(object ed)
         {

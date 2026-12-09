@@ -3,19 +3,12 @@ import { Help } from './Help';
 import { blinkKeys } from '../lib/lipsync';
 import { trackFor } from '../lib/lipsyncRun';
 import { LipSyncCard, SpeakersCard } from './LipSync';
-import { call, displayName, editTimeline, liveTime, refreshAudio, selectedCharacters, toast, useStore } from '../state/store';
+import { call, displayName, editTimeline, refreshAudio, selectedCharacters, toast, useStore } from '../state/store';
 import { Slider } from './CharacterPanel';
 
-const FACE_MODELS = ['characterEyes', 'characterEyesOpen', 'characterEyebrows', 'characterMouth', 'characterMouthOpen', 'characterNeck'];
 
-
-export type AudioPart = 'track' | 'lipsync' | 'face';
-
-/**
- * Audio track synced to Timeline, lip-sync from it, and quick facial-animation helpers. `parts` picks the
- * sections: Shoot shows the audio track, Animate › Face shows lip-sync and the face helpers.
- */
-export function AudioPanel({ parts = ['track', 'lipsync', 'face'] }: { parts?: AudioPart[] }) {
+/** Lip-sync from the audio, and blinks (Animate › Face). */
+export function AudioPanel() {
   const status = useStore((s) => s.status);
   const tl = useStore((s) => s.tl);
   const selection = useStore((s) => s.studioSelection);
@@ -30,16 +23,6 @@ export function AudioPanel({ parts = ['track', 'lipsync', 'face'] }: { parts?: A
   }, [status]);
 
   // ---------------- face helpers ----------------
-  const keyFace = async () => {
-    if (!chars.length) return toast('Select a character');
-    const ids: number[] = [];
-    for (const m of FACE_MODELS) {
-      const id = await trackFor(chars[0], m);
-      if (id != null) ids.push(id);
-    }
-    const n = await editTimeline<number>('timeline.addKeys', { tracks: ids, t: liveTime() });
-    if (n) toast(`Keyed ${who}'s face at ${liveTime().toFixed(2)}s`);
-  };
   const blink = async () => {
     if (!chars.length) return toast('Select a character');
     const face = await call<{ face: { eyesOpen: number } }>('chara.get', { id: chars[0] });
@@ -53,23 +36,14 @@ export function AudioPanel({ parts = ['track', 'lipsync', 'face'] }: { parts?: A
 
   return (
     <div className="audio-panel">
-      {parts.includes('lipsync') && (
-        <>
-          <LipSyncCard charId={chars[0]} />
-          <SpeakersCard />
-        </>
-      )}
-
-      {parts.includes('face') && (
+      <LipSyncCard charId={chars[0]} />
+      <SpeakersCard />
       <div className="face-card">
         <div className="face-card-head">
-          <strong>Blinks &amp; face keys</strong>
+          <strong>Blinks</strong>
           <Help text="Turn off the character's own Blink before adding blinks." />
         </div>
-        <button className="btn solid wide" disabled={!chars.length} onClick={keyFace} title="Eyes, brows, mouth and neck">
-          Key face at playhead
-        </button>
-        <div className="cleanup-row" style={{ marginTop: 8 }}>
+        <div className="cleanup-row">
           <span>Blink every (s)</span>
           <Slider value={blinkEvery} min={2} max={8} step={0.5} onChange={setBlinkEvery} />
         </div>
@@ -77,7 +51,6 @@ export function AudioPanel({ parts = ['track', 'lipsync', 'face'] }: { parts?: A
           Add blinks
         </button>
       </div>
-      )}
     </div>
   );
 }

@@ -42,14 +42,40 @@ namespace StudioEX.Bridge.Api
             private readonly List<ObjectCtrlInfo> _made;
             private readonly Func<List<ObjectCtrlInfo>> _again;
             public string Label { get; }
-            public MadeUndo(List<ObjectCtrlInfo> made, Func<List<ObjectCtrlInfo>> again, string label) { _made = made; _again = again; Label = label; }
+            private readonly HashSet<TreeNodeObject> _own; // what came with them (a copied folder's contents)
+            public MadeUndo(List<ObjectCtrlInfo> made, Func<List<ObjectCtrlInfo>> again, string label)
+            {
+                _made = made;
+                _again = again;
+                Label = label;
+                _own = new HashSet<TreeNodeObject>(made.Where(o => o?.treeNodeObject != null).SelectMany(o => Inside(o.treeNodeObject)));
+            }
             public bool Absorbs(IUndoEntry newer) => false;
+
+            /// <summary>What was put inside since comes out, next to it: only what this step made is deleted.</summary>
+            private void KeepOthers(ObjectCtrlInfo made)
+            {
+                var node = made?.treeNodeObject;
+                if (node == null || !Studio.dicInfo.ContainsKey(node)) return;
+                foreach (var n in Inside(node).ToList())
+                {
+                    if (_own.Contains(n) || !Studio.dicInfo.TryGetValue(n, out var o) || o is OCIRoutePoint) continue;
+                    // still inside? (what it was in may have come out already)
+                    if (Ancestors(n).Contains(node)) Studio.treeNodeCtrl.SetParent(n, node.parent);
+                }
+                Studio.treeNodeCtrl.RefreshHierachy();
+            }
+
             public IUndoEntry Restore()
             {
+                foreach (var o in _made) KeepOthers(o);
                 DeleteAll(_made);
                 return new RemadeUndo(_again, Label);
             }
         }
+
+        private static IEnumerable<TreeNodeObject> Inside(TreeNodeObject n) =>
+            n.child.Where(c => c != null).SelectMany(c => new[] { c }.Concat(Inside(c)));
 
         private sealed class RemadeUndo : IUndoEntry
         {
@@ -58,6 +84,22 @@ namespace StudioEX.Bridge.Api
             public RemadeUndo(Func<List<ObjectCtrlInfo>> again, string label) { _again = again; Label = label; }
             public bool Absorbs(IUndoEntry newer) => false;
             public IUndoEntry Restore() => new MadeUndo(_again(), _again, Label);
+        }
+
+        /// <summary>Redo does it all again: the folder it was moved into is a new one then.</summary>
+        private sealed class RunUndo : IUndoEntry
+        {
+            private readonly Action _run;
+            private readonly IUndoEntry _done; // what it did (null: not done yet)
+            public string Label { get; }
+            public RunUndo(Action run, string label, IUndoEntry done = null) { _run = run; Label = label; _done = done; }
+            public bool Absorbs(IUndoEntry newer) => false;
+            public IUndoEntry Restore()
+            {
+                if (_done == null) return new RunUndo(_run, Label, UndoStack.Collect(_run, Label));
+                _done.Restore();
+                return new RunUndo(_run, Label);
+            }
         }
 
         private static void DeleteAll(IEnumerable<ObjectCtrlInfo> ocis)
@@ -69,10 +111,7 @@ namespace StudioEX.Bridge.Api
             {
                 if (o?.treeNodeObject == null || !studio.dicInfo.ContainsKey(o.treeNodeObject)) continue; // gone already
                 // not left selected: Studio's next copy or edit would act on what's gone
-                if (ctrl.selectNodes.Contains(o.treeNodeObject))
-                {
-                    try { DeselectNode.Invoke(ctrl, new object[] { o.treeNodeObject }); } catch { /* deleted anyway */ }
-                }
+                DeselectUnder(o.treeNodeObject);
                 ctrl.DeleteNode(o.treeNodeObject);
                 any = true;
             }
@@ -152,9 +191,10 @@ namespace StudioEX.Bridge.Api
             if (name.Length == 0) name = "Folder";
             if (name.Length > 80) name = name.Substring(0, 80);
             OCIFolder folder = null;
-            UndoStack.BeginGroup();
-            try
+            string label = picked.Count > 0 ? "Group into a folder" : "New folder";
+            void Run()
             {
+                picked.RemoveAll(o => o?.treeNodeObject == null || !Studio.dicInfo.ContainsKey(o.treeNodeObject)); // (redo: deleted since)
                 List<ObjectCtrlInfo> Make()
                 {
                     var f = AddObjectFolder.Add() ?? throw new BridgeException("Studio couldn't add a folder");
@@ -174,7 +214,7 @@ namespace StudioEX.Bridge.Api
                     Move(new Dictionary<string, object> { { "ids", Ids(picked) }, { "target", fid }, { "place", "inside" } });
                 }
             }
-            finally { UndoStack.EndGroup(picked.Count > 0 ? "Group into a folder" : "New folder"); }
+            UndoStack.PushStep(new RunUndo(Run, label).Restore());
             SelectOnly(new[] { folder });
             Broadcast();
             return new Dictionary<string, object> { { "id", folder.objectInfo.dicKey } };

@@ -419,11 +419,10 @@ namespace StudioEX.Bridge.Api
         internal static void Tick()
         {
             _scan++;
-            if (!TimelineApi.Available) return;
             try
             {
-                if (!Loaded() || !Usable) return;
-                if (_scan % 10 == 0) Settle();
+                if (_scan % 10 == 0 && Singleton<Studio.Studio>.IsInstance() && Usable) Settle();
+                if (!TimelineApi.Available || !Loaded() || !Usable) return;
                 TickInner();
             }
             catch (Exception e) { if (_scan % 600 == 0) StudioBridgePlugin.Logger.LogWarning("Breathing with the timeline: " + e.Message); }

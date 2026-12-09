@@ -5,7 +5,7 @@ import { Popover } from './Shell';
 import { AttachmentPanel } from './AttachmentPanel';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { ask } from './Dialogs';
-import { addRoute, addSceneCamera, addSceneLight, call, displayName, duplicateObjects, groupObjects, lsSet, moveNodes, refreshScene, setNodeVisible, setNodesVisible, setWorkspace, showPanel, studioSelect, toast, useStore } from '../state/store';
+import { addRoute, addSceneCamera, addSceneLight, call, displayName, duplicateObjects, groupObjects, lsSet, moveNodes, refreshScene, setNodeVisible, setNodesVisible, setWorkspace, showTab, studioSelect, toast, useStore } from '../state/store';
 import type { SceneNode } from '../bridge/types';
 
 import { pressable } from '../lib/pressable';
@@ -434,7 +434,7 @@ export function Outliner() {
     const charas = ids.filter((id) => nodes[id]?.type === 'Char');
     if (charas.length) {
       items.push({ label: charas.length > 1 ? `Change animation (${charas.length} characters)…` : 'Change animation…', action: () => openAnimations(charas) });
-      if (!many) items.push({ label: 'Open Character panel', action: () => showPanel('pose', 'character') });
+      if (!many) items.push({ label: 'Pose…', action: () => showTab('pose', 'posing') });
     }
     items.push({
       label: 'Add animation track…',
@@ -510,7 +510,7 @@ export function Outliner() {
               {TYPE_FILTERS.map((f) => (
                 <label key={f.key} className="filter-row" title="Alt+click: only this type">
                   <input type="checkbox" checked={types.has(f.key)} onChange={(e) => toggleType(f.key, (e.nativeEvent as MouseEvent).altKey === true)} />
-                  <TypeIcon type={f.key} sex={1} />
+                  <TypeIcon type={f.key} />
                   <span>{f.title}</span>
                   <small>{typeCounts[f.key] ?? 0}</small>
                 </label>
@@ -533,14 +533,14 @@ export function Outliner() {
               </label>
               <div className="menu-sep" />
               <div className="filter-actions">
-                <button className="btn small" onClick={expandAll}>
+                <button className="btn small solid" onClick={expandAll}>
                   Expand all
                 </button>
-                <button className="btn small" onClick={collapseAll}>
+                <button className="btn small solid" onClick={collapseAll}>
                   Collapse all
                 </button>
                 <span style={{ flex: 1 }} />
-                <button className="btn small" disabled={!activeFilters} onClick={clearFilters}>
+                <button className="btn small solid" disabled={!activeFilters} onClick={clearFilters}>
                   Clear
                 </button>
               </div>
@@ -595,7 +595,7 @@ export function Outliner() {
           <div className="filter-chips">
             {TYPE_FILTERS.filter((f) => types.has(f.key)).map((f) => (
               <button key={f.key} className="filter-chip" onClick={() => toggleType(f.key, false)} title="Remove this filter">
-                <TypeIcon type={f.key} sex={1} /> {f.title} <span>×</span>
+                <TypeIcon type={f.key} /> {f.title} <span>×</span>
               </button>
             ))}
             {animatedOnly && (
@@ -721,10 +721,8 @@ export function Outliner() {
       <div className="hint" style={{ padding: '4px 10px 6px', margin: 0, borderTop: '1px solid var(--line-soft)', display: 'flex', gap: 8 }}>
         <span>
           {selection.length ? `${selection.length} selected · ` : ''}
-          {rows.length} shown / {total} objects
+          {rows.length} of {total} shown
         </span>
-        <span className="spacer" style={{ flex: 1 }} />
-        <span title="↑↓ select, Alt+↑↓ move, ←→ collapse or expand, H hide, Ctrl+D duplicate, Ctrl+G folder">⌨ ↑↓←→</span>
       </div>
       {attachmentId !== null && nodes[attachmentId]?.type === 'Item' && (
         <AttachmentDialog key={attachmentId} id={attachmentId} name={displayName(nodes[attachmentId])} close={() => {

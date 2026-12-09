@@ -7,18 +7,17 @@ export interface StudioUi {
   clean: boolean;
   timeline: boolean; // keep Timeline's window while clean
   handles: boolean; // keep the move / rotate handles while clean
-  hideAllUi: boolean; // HideAllUI is installed
-  useHideAllUi: boolean; // …and does the hiding
   provider: string;
   hidden: number;
 }
 
 const KEY = 'kf.studioUi';
-type Prefs = Pick<StudioUi, 'clean' | 'timeline' | 'handles' | 'useHideAllUi'>;
+type Prefs = Pick<StudioUi, 'clean' | 'timeline' | 'handles'>;
 
 function prefs(): Partial<Prefs> {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const { clean, timeline, handles } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>;
+    return { clean, timeline, handles };
   } catch {
     return {};
   }

@@ -137,6 +137,11 @@ namespace StudioEX.Bridge.Api
 
         public static void PruneDeadTracks() { if (Available) PruneImpl(); }
 
+        public static void PathsReset() { if (Available) PathsResetImpl(); }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void PathsResetImpl() => TimelineImpl.PathsReset();
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void PruneImpl() => TimelineImpl.PruneDeadTracks();
 
@@ -165,11 +170,6 @@ namespace StudioEX.Bridge.Api
             var d = (Dictionary<string, object>)TimelineImpl.ChangesSummaryPublic();
             return new[] { (int)d["count"], 0 };
         }
-
-        public static void ClearHistory() { UndoStack.Clear(); }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void ClearHistoryImpl() => TimelineImpl.ClearHistory();
 
         /// <summary>Does Studio's camera move by Timeline keys between s and e?</summary>
         public static bool CameraAnimatedIn(float s, float e) => Available && CameraAnimatedInImpl(s, e);
@@ -212,7 +212,6 @@ namespace StudioEX.Bridge.Api
         private static readonly FieldInfo F_selectedKeyframes = AccessTools.Field(typeof(TL), "_selectedKeyframes");
         private static readonly MethodInfo M_addInterpolable = AccessTools.Method(typeof(TL), "AddInterpolable");
         private static readonly MethodInfo M_removeInterpolable = AccessTools.Method(typeof(TL), "RemoveInterpolable");
-        private static readonly MethodInfo M_updateGrid = AccessTools.Method(typeof(TL), "UpdateGrid");
         private static readonly MethodInfo M_updateView = AccessTools.Method(typeof(TL), "UpdateInterpolablesView");
         private static readonly MethodInfo M_updateKeyWindow = AccessTools.Method(typeof(TL), "UpdateKeyframeWindow");
         private static readonly MethodInfo M_interpolate = AccessTools.Method(typeof(TL), "Interpolate");
@@ -248,8 +247,6 @@ namespace StudioEX.Bridge.Api
         private static Dictionary<int, Interpolable> Interpolables => (Dictionary<int, Interpolable>)F_interpolables.GetValue(Ready);
         private static List<InterpolableModel> Models => (List<InterpolableModel>)F_models.GetValue(Ready);
         private static object Tree => F_tree.GetValue(Ready);
-
-        public static void ClearHistory() => History.Clear();
 
         private static float _loopStart = -1f, _loopEnd = -1f;
 
@@ -304,6 +301,8 @@ namespace StudioEX.Bridge.Api
             r.Add("timeline.deleteKeys", DeleteKeys);
             r.Add("timeline.moveKeys", MoveKeys);
             r.Add("timeline.copyKeys", CopyKeys);
+            r.Add("timeline.rememberKeys", RememberKeys);
+            r.Add("timeline.pasteKeys", PasteKeys);
             r.Add("timeline.setCurve", SetCurve);
 
             r.Add("timeline.keyValues", KeyValues);
@@ -429,8 +428,6 @@ namespace StudioEX.Bridge.Api
                 if (snap.Count == 0) return;
                 UndoStack.Push(new TimelineUndo(snap, label));
             }
-
-            public static void Clear() => UndoStack.Clear();
 
             public static void Restore(TrackSnapshot s)
             {
@@ -1103,6 +1100,35 @@ namespace StudioEX.Bridge.Api
             }
             AfterEdit();
             return refs.Count;
+        }
+
+        private static List<KeyValuePair<Interpolable, KeyValuePair<float, TLKeyframe>>> _copied = new List<KeyValuePair<Interpolable, KeyValuePair<float, TLKeyframe>>>();
+
+        /// <summary>args: {keys} — copied as they are now, for pasteKeys.</summary>
+        private static object RememberKeys(Dictionary<string, object> a)
+        {
+            _copied = KeyRefs(a).Select(r =>
+            {
+                var kf = r.Track.keyframes[r.Time];
+                return new KeyValuePair<Interpolable, KeyValuePair<float, TLKeyframe>>(r.Track, new KeyValuePair<float, TLKeyframe>(r.Time, new TLKeyframe(kf.value, r.Track, new AnimationCurve(kf.curve.keys))));
+            }).ToList();
+            return _copied.Count;
+        }
+
+        /// <summary>args: {dt} — the remembered keys at their times + dt (overwrites). → how many.</summary>
+        private static object PasteKeys(Dictionary<string, object> a)
+        {
+            float dt = a.GetFloat("dt");
+            var put = _copied.Where(c => Interpolables.TryGetValue(c.Key.GetHashCode(), out var ip) && ip == c.Key && c.Value.Key + dt > -1e-4f && c.Value.Key + dt < TL.duration + 1e-4f).ToList();
+            if (put.Count == 0) return 0;
+            History.Record(put.Select(c => c.Key));
+            foreach (var c in put)
+            {
+                FindKey(c.Key, Mathf.Clamp(c.Value.Key + dt, 0f, TL.duration), out var exact);
+                c.Key.keyframes[exact] = new TLKeyframe(c.Value.Value.value, c.Key, new AnimationCurve(c.Value.Value.curve.keys));
+            }
+            AfterEdit();
+            return put.Count;
         }
 
         /// <summary>args: {keys:[{track,t}], dt, toTracks?:[id per key]} — duplicates keys at t+dt (overwrites).</summary>

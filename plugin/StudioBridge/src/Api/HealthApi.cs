@@ -446,6 +446,9 @@ namespace StudioEX.Bridge.Api
             if (info.pattern != null)
                 foreach (var pt in info.pattern)
                     if (pt != null) look.Append('|').Append(pt.key).Append(',').Append(pt.clamp).Append(',').Append(pt.uv).Append(',').Append(pt.rot);
+            if (info.panel != null) look.Append('|').Append(info.panel.filePath);
+            if (info.enableFK && info.bones != null) foreach (var b in info.bones.OrderBy(b => b.Key, StringComparer.Ordinal)) look.Append('|').Append(b.Key).Append(V(b.Value.changeAmount.rot));
+            look.Append('|').Append(i.treeNodeObject == null || i.treeNodeObject.visible);
             return info.group + "/" + info.category + "/" + info.no + "|" + parent + "|" + V(ca.pos) + "|" + V(ca.rot) + "|" + V(ca.scale) + "|" + look;
         }
     }

@@ -72,6 +72,25 @@ export default async function (t) {
       backupDir = backups[0] ? path.dirname(backups[0].path) : null;
       check('the old version is in backups', backups.length === 1 && fs.existsSync(backups[0].path) && backups[0].size === size0, JSON.stringify(backups));
       check('the scene still loads', (await ok('scene.get')).nodes.length === names0 && (await ok('scene.get')).fileName === path.basename(own));
+      // an opened autosave is never written over: it isn't the scene's own file
+      const autoDir = path.join(sceneDir, '_autosave');
+      const hadDir = fs.existsSync(autoDir);
+      if (!hadDir) fs.mkdirSync(autoDir);
+      const auto = path.join(autoDir, 'kf_test_autosave.png');
+      fs.copyFileSync(own, auto);
+      const autoSize = fs.statSync(auto).size;
+      t.defer(() => {
+        fs.rmSync(auto, { force: true });
+        if (!hadDir && !fs.readdirSync(autoDir).length) fs.rmdirSync(autoDir);
+      });
+      await ok('scene.load', { path: auto });
+      await sleep(2500);
+      const b1 = new Set(fs.readdirSync(sceneDir));
+      const r1 = await ok('scene.save', { returnName: true, overwrite: true });
+      await sleep(1500);
+      const added1 = fs.readdirSync(sceneDir).filter((f) => !b1.has(f));
+      added1.forEach((f) => made.push(path.join(sceneDir, f)));
+      check('saving an opened autosave makes a new file', r1?.overwritten === false && added1.length === 1 && fs.statSync(auto).size === autoSize, JSON.stringify(r1));
       // a new scene has no file: Ctrl+S makes a new one
       await ok('scene.new');
       await sleep(1000);

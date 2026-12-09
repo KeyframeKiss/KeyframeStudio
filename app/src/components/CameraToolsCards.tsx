@@ -62,6 +62,15 @@ let pending: Record<string, Record<string, unknown>> = {};
 let frame = 0;
 let inflight = 0;
 
+/** The Frame chip for the shape Studio shows; "Render size" stays picked while it is that shape. */
+function pickFor(aspect: number | undefined) {
+  const a = aspect ?? 0;
+  const { aspectPick, renderAspect } = useCamTools.getState();
+  const same = (v: number) => Math.abs(v - a) < 1e-3;
+  if (aspectPick === 'Render size' && a > 0 && same(renderAspect)) return aspectPick;
+  return ASPECTS.find((x) => typeof x.v === 'number' && same(x.v))?.label ?? (a > 0 ? 'Render size' : 'Off');
+}
+
 function loadCamTools() {
   return bridge
     .request<Tools>('camtools.get')
@@ -69,7 +78,7 @@ function loadCamTools() {
       // the colour you picked last time (Studio forgets it when it restarts)
       const saved = savedGuideColor();
       if (saved && saved.some((x, i) => Math.abs(x - (r.guides.color?.[i] ?? 0)) > 1e-3)) r = await bridge.request<Tools>('camtools.set', { guides: { color: saved } });
-      useCamTools.setState({ t: r });
+      useCamTools.setState({ t: r, aspectPick: pickFor(r.guides.aspect) });
     })
     .catch(() => useCamTools.setState({ t: null }))
     .finally(() =>
@@ -84,11 +93,7 @@ function loadCamTools() {
 bridge.on('camtools.changed', () => {
   bridge
     .request<Tools>('camtools.get')
-    .then((r) => {
-      const a = r.guides.aspect ?? 0;
-      const hit = ASPECTS.find((x) => typeof x.v === 'number' && Math.abs(x.v - a) < 1e-3);
-      useCamTools.setState({ t: r, aspectPick: hit ? hit.label : a > 0 ? useCamTools.getState().aspectPick : 'Off' });
-    })
+    .then((r) => useCamTools.setState({ t: r, aspectPick: pickFor(r.guides.aspect) }))
     .catch(() => {});
 });
 
@@ -230,7 +235,7 @@ export function CameraModePanel() {
               ))}
             </select>
           </Field>
-          {mode === 'pov' && (
+          {mode === 'pov' && !(t.pov.theirsInstalled && t.pov.useTheirs) && (
             <>
               <Field label="Field of view">
                 <Slider value={t.pov.fov} min={30} max={110} step={1} onChange={(v) => setCamTools({ pov: { fov: v } })} />
@@ -238,11 +243,6 @@ export function CameraModePanel() {
               <Field label="Hide the head">
                 <Switch on={t.pov.hideHead} onChange={(v) => setCamTools({ pov: { hideHead: v } })} />
               </Field>
-              {t.pov.theirsInstalled && (
-                <Field label="Use RealPOV" help="Off uses Keyframe Studio's own.">
-                  <Switch on={t.pov.useTheirs} onChange={(v) => setCamTools({ pov: { useTheirs: v } })} />
-                </Field>
-              )}
             </>
           )}
           {mode === 'follow' && (
@@ -259,11 +259,6 @@ export function CameraModePanel() {
               {t.follow.provider !== 'LockOnPlugin' && (
                 <Field label="Smoothness" help="Low lags, high sticks tight.">
                   <Slider value={t.follow.speed} min={1} max={30} step={0.5} onChange={(v) => setCamTools({ follow: { speed: v } })} />
-                </Field>
-              )}
-              {t.follow.theirsInstalled && (
-                <Field label="Use LockOnPlugin" help="Off uses Keyframe Studio's own.">
-                  <Switch on={t.follow.useTheirs} onChange={(v) => setCamTools({ follow: { useTheirs: v } })} />
                 </Field>
               )}
             </>

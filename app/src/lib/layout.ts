@@ -66,10 +66,6 @@ export function usePanelSizes(ws: string): PanelSizes {
 export function useDensity() {
   return useSyncExternalStore(subscribe, () => density);
 }
-export function useCompact() {
-  return useSyncExternalStore(subscribe, () => density === 'compact');
-}
-
 export function setPanelSizes(ws: string, patch: Partial<PanelSizes>) {
   const cur = sizes[ws] ?? DEFAULTS.animate;
   const next = { ...cur, ...patch };
@@ -86,7 +82,6 @@ export function setDensity(d: Density) {
   applyDensity();
   emit();
 }
-export const setCompact = (on: boolean) => setDensity(on ? 'compact' : 'comfortable');
 
 /** Side-panel widths as CSS: in a narrow window they give way (at most 22% / 30% of it) so the center keeps room. */
 export const leftCss = (s: PanelSizes) => (s.leftHidden ? '0px' : `min(${s.left}px, 22vw)`);

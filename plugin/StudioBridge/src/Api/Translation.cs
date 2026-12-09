@@ -56,7 +56,6 @@ namespace StudioEX.Bridge.Api
         {
             r.Add("translation.list", a => List(a.GetBool("onlyUntranslated")));
             r.Add("translation.set", a => { SetOverride(a.GetString("text"), a.GetString("value")); return true; });
-            r.Add("translation.request", a => { foreach (var t in a.GetList("texts")) Get(t as string, true); return true; });
             r.Add("translation.setMachine", a => SetMachine(a.GetList("items"), a.GetString("engine")));
             r.Add("translation.clearMachine", a => ClearMachine(a.GetList("texts")));
         }

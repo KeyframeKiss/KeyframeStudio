@@ -52,14 +52,12 @@ const KINDS: { id: DriverKind; label: string }[] = [
   { id: 'eyes', label: 'The eyes opening' },
 ];
 const CLOTHES = ['Top', 'Bottom', 'Bra', 'Underwear', 'Gloves', 'Pantyhose', 'Socks', 'Indoor shoes', 'Outdoor shoes'];
-const STATES = ['On', 'Half off', 'Half off (2)', 'Off'];
+const STATES = ['On', 'Half off', 'Half off 2', 'Off'];
 const OUTFITS = ['School uniform', 'Going home', 'PE', 'Swimsuit', 'Club', 'Casual', 'Sleeping'];
 
 /** How undo works with the brush on: the same words on Sculpt and Wet. */
 export const UNDO_KEYS = 'Undo: Z in Studio’s window, Ctrl+Z here.';
 /** The end of a confirmation for something that can be undone. */
-export const UNDOABLE = 'Ctrl+Z undoes it.';
-
 /**
  * A slider (or colour picker) dragged against the bridge: every step of one drag carries the same drag id (one undo
  * step), the control shows the value as dragged, and only the answer to the drag's last step is applied — an older

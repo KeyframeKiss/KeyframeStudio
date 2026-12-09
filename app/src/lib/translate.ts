@@ -65,6 +65,15 @@ declare global {
       getAlwaysOnTop(): Promise<boolean>;
       setTitleBarColors?(c: { color: string; symbol: string }): Promise<boolean>;
       setZoom?(factor: number): Promise<number>;
+      /** the floating Sculpt / Wet tools, kept on top of CharaStudio (the last three: from the tools' own window) */
+      tools?: {
+        open(on: boolean): Promise<boolean>;
+        isOpen(): Promise<boolean>;
+        onChange(fn: (on: boolean) => void): void;
+        height(h: number): Promise<void>;
+        drag(phase: 'start' | 'move' | 'end'): Promise<void>;
+        showApp(): Promise<void>;
+      };
       getBounds?(): Promise<{ x: number; y: number; width: number; height: number }>;
       setBounds?(b: { x: number; y: number; width: number; height: number }): Promise<boolean>;
       translate?: Bridge;

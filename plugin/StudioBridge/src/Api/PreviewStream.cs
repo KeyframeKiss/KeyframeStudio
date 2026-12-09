@@ -9,14 +9,11 @@ using UnityEngine;
 namespace StudioEX.Bridge.Api
 {
     /// <summary>
-    /// EXPERIMENTAL (a trial): streams Studio's camera view into the Keyframe Studio window.
+    /// Streams Studio's camera view into the app: Shoot › Shots & camera's monitor.
     ///
     /// Each captured frame renders Studio's main camera a second time into a RenderTexture (image effects
     /// included), reads it back to the CPU, encodes JPEG and broadcasts it as a binary WebSocket frame:
-    ///   "SXPV" | int32 frame | float64 captureUnixMs | int32 inputSeq | int16 width | int16 height | JPEG
-    /// Every stage is timed so the go/no-go decision can be made from numbers (preview.stats).
-    /// Dragging in the preview moves Studio's own camera (preview.orbit), so a frame's round trip is the
-    /// same as a real interactive viewport's.
+    ///   "SXPV" | int32 frame | float64 captureUnixMs | 4 bytes unused | int16 width | int16 height | JPEG
     /// </summary>
     internal sealed class PreviewStream : MonoBehaviour
     {
@@ -30,9 +27,7 @@ namespace StudioEX.Bridge.Api
         private Coroutine _loop;
         private float _next;
         private int _frame;
-        private int _inputSeq;
 
-        // Options under test
         private bool _raw;      // send raw RGB24 instead of JPEG (no encode on Studio's main thread)
         private bool _delayed;  // read back one game frame after rendering (GPU has finished: shorter stall)
         private bool _pendingRead;
@@ -42,7 +37,6 @@ namespace StudioEX.Bridge.Api
         private WsClient _target;
         internal static bool ProgramOn => Instance != null && Instance._on && Instance._program;
         private double _captureMs;
-        private int _captureSeq;
 
         // Background sender: keeps only the newest frame, so a slow client never blocks Studio.
         private System.Threading.Thread _sender;
@@ -75,7 +69,6 @@ namespace StudioEX.Bridge.Api
             });
             r.Add("preview.stop", a => { Instance.Stop(); return true; });
             r.Add("preview.stats", a => Instance.Stats());
-            r.Add("preview.orbit", a => Instance.Orbit(a));
         }
 
         private void Awake() => Instance = this;
@@ -187,7 +180,6 @@ namespace StudioEX.Bridge.Api
             var cam = Camera.main;
             if (cam == null || _rt == null) return false;
             _captureMs = (DateTime.UtcNow - Epoch).TotalMilliseconds;
-            _captureSeq = _inputSeq;
 
             // 1) render Studio's camera again into our texture (image effects included)
             _sw.Reset(); _sw.Start();
@@ -248,7 +240,6 @@ namespace StudioEX.Bridge.Api
             msg[0] = (byte)'S'; msg[1] = (byte)'X'; msg[2] = (byte)'P'; msg[3] = (byte)(_raw ? 'R' : 'V');
             Buffer.BlockCopy(BitConverter.GetBytes(++_frame), 0, msg, 4, 4);
             Buffer.BlockCopy(BitConverter.GetBytes(_captureMs), 0, msg, 8, 8);
-            Buffer.BlockCopy(BitConverter.GetBytes(_captureSeq), 0, msg, 16, 4);
             Buffer.BlockCopy(BitConverter.GetBytes((short)_w), 0, msg, 20, 2);
             Buffer.BlockCopy(BitConverter.GetBytes((short)_h), 0, msg, 22, 2);
             Buffer.BlockCopy(body, 0, msg, 24, body.Length);
@@ -281,36 +272,6 @@ namespace StudioEX.Bridge.Api
                 { "gameFps", 1f / Mathf.Max(1e-4f, _gameDt) },
                 { "screen", Screen.width + "x" + Screen.height },
             };
-        }
-
-        /// <summary>Move Studio's own camera: orbit (dx, dy degrees), zoom (factor), pan (px, py in view units).</summary>
-        private object Orbit(Dictionary<string, object> a)
-        {
-            var ctrl = SceneApi.Studio.cameraCtrl;
-            var data = Traverse.Create(ctrl).Field("cameraData");
-            if (!data.FieldExists()) throw new BridgeException("Studio camera data not found");
-            var cd = data.GetValue();
-            var t = Traverse.Create(cd);
-            var rot = t.Field("rotate").GetValue<Vector3>();
-            var pos = t.Field("pos").GetValue<Vector3>();
-            var dist = t.Field("distance").GetValue<Vector3>();
-
-            rot.y += a.GetFloat("dx");
-            rot.x = Mathf.Clamp(rot.x + a.GetFloat("dy"), -89f, 89f);
-            float zoom = a.GetFloat("zoom", 1f);
-            if (zoom > 0f && Math.Abs(zoom - 1f) > 1e-4f) dist.z = Mathf.Clamp(dist.z * zoom, -100f, -0.05f);
-            float px = a.GetFloat("px"), py = a.GetFloat("py");
-            if (px != 0f || py != 0f)
-            {
-                var q = Quaternion.Euler(rot);
-                float scale = Mathf.Abs(dist.z);
-                pos += q * new Vector3(-px * scale, py * scale, 0f);
-            }
-            t.Field("rotate").SetValue(rot);
-            t.Field("pos").SetValue(pos);
-            t.Field("distance").SetValue(dist);
-            if (a.Has("seq")) _inputSeq = a.GetInt("seq");
-            return _inputSeq;
         }
     }
 }

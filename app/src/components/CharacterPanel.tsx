@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DragNumber, RangeNumber, digitsFor } from './DragNumber';
+import { RangeNumber, digitsFor } from './DragNumber';
 import { pressable } from '../lib/pressable';
 import { bridge } from '../bridge/client';
-import { displayName, selectedCharacters, showTab, toast, useStore } from '../state/store';
+import { displayName, selectedCharacters, toast, useStore } from '../state/store';
 import { Icon } from './Icon';
 import { ColorInput } from './LookPanel';
 
@@ -46,19 +46,12 @@ export interface CharaState {
   abmx: boolean;
 }
 
-const CLOTH_STATES = ['On', 'Shift', 'Shift 2', 'Off'];
+const CLOTH_STATES = ['On', 'Half off', 'Half off 2', 'Off'];
 /** Studio's three ways to draw eyebrows or eyes with the bangs (the first: the game's own setting). */
 const OVER_HAIR = ['Game setting', 'Behind hair', 'Over hair'];
 
-export type CharaSection = 'face' | 'outfit' | 'abmx';
-
-/**
- * The selected character's expression, clothes and body sliders. `sections` picks which (Character › Outfit:
- * clothes). Its Studio clip is on Character › Animations, how it's posed (hand shapes too) on Character › Posing. `bare`: the name row is
- * shown by the panel around it.
- */
-export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: { bare?: boolean; sections?: CharaSection[] } = {}) {
-  const has = (x: CharaSection) => sections.includes(x);
+/** The selected character's clothes, skin and display (Character › Outfit). */
+export function CharacterPanel() {
   const selection = useStore((s) => s.studioSelection);
   const nodes = useStore((s) => s.nodes);
   useStore((s) => s.showEnglish);
@@ -66,7 +59,7 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
   const primary = chars[0];
   const [state, setState] = useState<CharaState | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
-    const d = { face: false, outfit: true, display: true, abmx: false };
+    const d = { outfit: true, display: true };
     try {
       return { ...d, ...JSON.parse(localStorage.getItem('kf.charSections') ?? '{}') };
     } catch {
@@ -156,53 +149,6 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
 
   return (
     <div className="panel-body">
-      {!bare && (
-        <div className="section" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className={`type-icon type-Char`}>{state.sex === 0 ? '♂' : '♀'}</span>
-          <b style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName(nodes[primary] ?? { name: state.name })}</b>
-          {chars.length > 1 && <span className="kbd">+{chars.length - 1} more</span>}
-        </div>
-      )}
-
-      {has('face') && (
-      <CollapsibleSection
-        open={!!open.face}
-        onToggle={() => tog('face')}
-        title="Expression"
-        extra={
-          <button className="btn small solid" onClick={() => showTab('pose', 'face')}>
-            Face shape ›
-          </button>
-        }
-      >
-        <div className="kv">
-          <label>Eyebrows</label>
-          <Stepper value={f.eyebrowPtn} count={f.eyebrowCount} onChange={(v) => apply({ eyebrowPtn: v }, (s) => ({ ...s, face: { ...s.face, eyebrowPtn: v } }))} />
-          <label>Eyes</label>
-          <Picker value={f.eyesPtn} options={f.eyesOptions.map((o, i) => displayName(o) || `#${i}`)} onChange={(v) => apply({ eyesPtn: v }, (s) => ({ ...s, face: { ...s.face, eyesPtn: v } }))} />
-          <label>Mouth</label>
-          <Stepper value={f.mouthPtn} count={f.mouthCount} onChange={(v) => apply({ mouthPtn: v }, (s) => ({ ...s, face: { ...s.face, mouthPtn: v } }))} />
-          <label>Eyes open</label>
-          <Slider value={f.eyesOpen} min={0} max={1} step={0.01} onChange={(v) => apply({ eyesOpen: v }, (s) => ({ ...s, face: { ...s.face, eyesOpen: v } }))} />
-          <label>Mouth open</label>
-          <Slider value={f.mouthOpen} min={0} max={1} step={0.01} onChange={(v) => apply({ mouthOpen: v }, (s) => ({ ...s, face: { ...s.face, mouthOpen: v } }))} />
-          <label>Blush</label>
-          <Slider value={f.blush} min={0} max={1} step={0.01} onChange={(v) => apply({ blush: v }, (s) => ({ ...s, face: { ...s.face, blush: v } }))} />
-          <label>Tears</label>
-          <Seg value={f.tears} options={['0', '1', '2', '3']} onChange={(v) => apply({ tears: v }, (s) => ({ ...s, face: { ...s.face, tears: v } }))} />
-          <label>Eyes look</label>
-          <Picker value={f.eyesLook} options={f.eyesLookOptions} onChange={(v) => apply({ eyesLook: v }, (s) => ({ ...s, face: { ...s.face, eyesLook: v } }))} />
-          <label>Neck look</label>
-          <Picker value={f.neckLook} options={f.neckLookOptions} onChange={(v) => apply({ neckLook: v }, (s) => ({ ...s, face: { ...s.face, neckLook: v } }))} />
-        </div>
-        <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-          <Toggle label="Blink" on={f.blink} onChange={(v) => apply({ blink: v }, (s) => ({ ...s, face: { ...s.face, blink: v } }))} />
-          <Toggle label="Lip sync" on={f.lipSync} onChange={(v) => apply({ lipSync: v }, (s) => ({ ...s, face: { ...s.face, lipSync: v } }))} />
-        </div>
-      </CollapsibleSection>
-      )}
-
-      {has('outfit') && (
       <CollapsibleSection open={!!open.outfit} onToggle={() => tog('outfit')}
         title="Clothes"
         extra={
@@ -243,9 +189,7 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
             ))}
         </div>
       </CollapsibleSection>
-      )}
 
-      {has('outfit') && (
       <CollapsibleSection open={!!open.display} onToggle={() => tog('display')} title="Skin & display">
         <div className="kv">
           <label>Skin gloss</label>
@@ -257,18 +201,18 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
           {state.body && (
             <>
               <label>Male part</label>
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                 <Toggle label="Shown" on={state.body.son} onChange={(v) => apply({ son: v }, (s) => ({ ...s, body: s.body && { ...s.body, son: v } }))} />
-                <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ flex: '1 1 170px', minWidth: 0 }}>
                   <Slider value={state.body.sonLength} min={0} max={3} step={0.01} onChange={(v) => apply({ sonLength: v }, (s) => ({ ...s, body: s.body && { ...s.body, sonLength: v } }))} />
                 </span>
               </div>
               {state.sex === 0 && (
                 <>
                   <label title="The whole body in one flat colour">One colour</label>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                     <Toggle label="On" on={state.body.simple} onChange={(v) => apply({ simple: v }, (s) => ({ ...s, body: s.body && { ...s.body, simple: v } }))} />
-                    <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ flex: '1 1 170px', minWidth: 0 }}>
                       <ColorInput value={[...state.body.simpleColor, 1]} onChange={(c) => apply({ simpleColor: c.slice(0, 3) }, (s) => ({ ...s, body: s.body && { ...s.body, simpleColor: [c[0], c[1], c[2]] } }))} />
                     </span>
                   </div>
@@ -278,17 +222,6 @@ export function CharacterPanel({ bare, sections = ['face', 'outfit', 'abmx'] }: 
           )}
         </div>
       </CollapsibleSection>
-      )}
-
-      {has('abmx') && state.abmx && (
-        <div className="cp-link-row">
-          <span>Body sliders</span>
-          <button className="btn small solid" onClick={() => showTab('pose', 'body')}>
-            Body ›
-          </button>
-        </div>
-      )}
-
     </div>
   );
 }
@@ -329,24 +262,6 @@ function Seg({ value, options, onChange, small }: { value: number; options: stri
           {o}
         </button>
       ))}
-    </div>
-  );
-}
-
-function Stepper({ value, count, onChange }: { value: number; count: number; onChange: (v: number) => void }) {
-  const wrap = (v: number) => ((v % count) + count) % count;
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-      <button className="btn solid icon" onClick={() => onChange(wrap(value - 1))}>
-        ‹
-      </button>
-      <DragNumber value={value} step={0.1} digits={0} min={0} max={Math.max(0, count - 1)} width={52} onPreview={(n) => onChange(Math.round(n))} onCommit={(n) => onChange(Math.round(n))} />
-      <button className="btn solid icon" onClick={() => onChange(wrap(value + 1))}>
-        ›
-      </button>
-      <span className="hint" style={{ margin: 0 }}>
-        / {count}
-      </span>
     </div>
   );
 }

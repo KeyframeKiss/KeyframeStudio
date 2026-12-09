@@ -25,13 +25,18 @@ const ALLOWED = [
   { re: /^UserData\/audio\/[^/]+\.wav$/i },
   { re: /^UserData\/studio\/scene\/(?:[^/]+\/)*[^/]+\.png$/i, scene: true },
   { re: /^UserData\/studio\/pose\/(?:[^/]+\/)*[^/]+\.(?:dat|png)$/i },
-  { re: /^UserData\/StudioEX\/(?:[^/]+\/)*[^/]+\.(?:json|xml|jpg|png|txt|dat)$/i },
+  { re: /^UserData\/StudioEX\/(?:[^/]+\/)*[^/]+\.(?:json|xml|jpg|png|txt|dat|cube|kfsculpt)$/i },
   { re: /^BepInEx\/Translation\/en\/Text\/(?:zz_StudioEX_Overrides|zy_StudioEX_Machine)\.txt$/i },
 ];
-// caches the app makes again by itself: not worth carrying in a backup
-const LIBRARY_SKIP = new Set(['item-thumbs', 'pose-thumbs']);
+// caches the app makes again by itself, and this PC's own safety copies (scenes and characters nobody chose to share):
+// never in a package, going out or coming in
+const LIBRARY_SKIP = new Set(['item-thumbs', 'pose-thumbs', 'map-thumbs', 'audio-mix', 'recovery', 'scene-backups', 'outfit-undo', 'swap-undo', 'card-names.json']);
+const skipped = (rel) => {
+  const p = rel.toLowerCase().split('/');
+  return p[0] === 'userdata' && p[1] === 'studioex' && LIBRARY_SKIP.has(p[2]);
+};
 
-const allowed = (rel) => !rel.split('/').some((p) => p === '..' || p === '.' || p === '') && ALLOWED.find((a) => a.re.test(rel));
+const allowed = (rel) => !skipped(rel) && !rel.split('/').some((p) => p === '..' || p === '.' || p === '') && ALLOWED.find((a) => a.re.test(rel));
 const sha = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex');
 const tmpDir = (tag) => fs.mkdtempSync(path.join(os.tmpdir(), `kf-${tag}-`));
 const rmrf = (d) => {
@@ -127,7 +132,13 @@ function inspect(zip) {
     .filter((l) => l && !l.endsWith('/'));
   if (!listed.includes(MANIFEST)) throw new Error('That zip isn’t a Keyframe Studio package or backup');
   const ok = listed.filter((l) => !NOT_UNPACKED.has(l) && allowed(l));
-  const rejected = listed.filter((l) => !NOT_UNPACKED.has(l) && !allowed(l));
+  const rejected = listed.filter((l) => !NOT_UNPACKED.has(l) && !skipped(l) && !allowed(l)); // (older backups carry skipped folders)
+  // unpacked, it has to fit
+  const size = execFileSync(TAR, ['-t', '-v', '-f', zip], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    .split(/\r?\n/)
+    .reduce((n, l) => n + (Number(l.trim().split(/\s+/)[4]) || 0), 0);
+  const disk = fs.statfsSync(os.tmpdir());
+  if (size > disk.bavail * disk.bsize * 0.9) throw new Error('Not enough free space to unpack that zip');
   const stage = tmpDir('import');
   try {
     // everything into the temporary folder (tar refuses ".." and absolute paths on its own, and then exits with an
@@ -217,7 +228,7 @@ function libraryFiles(root) {
   const walk = (dir, top) => {
     if (!fs.existsSync(dir)) return;
     for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (top && d.isDirectory() && LIBRARY_SKIP.has(d.name)) continue;
+      if (top && LIBRARY_SKIP.has(d.name.toLowerCase())) continue;
       const f = path.join(dir, d.name);
       if (d.isDirectory()) walk(f, false);
       else files.push(f);

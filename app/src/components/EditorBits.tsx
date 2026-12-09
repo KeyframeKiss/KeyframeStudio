@@ -72,21 +72,6 @@ export function SwitchCard(props: { on: boolean; label: ReactNode; help?: string
   );
 }
 
-/** One thing in a list (a rig, a light, a clip…): its tile, name and sub-line, then its controls on the right. */
-export function ListRow(props: { icon: string; kind?: string; title: ReactNode; sub?: ReactNode; off?: boolean; children?: ReactNode }) {
-  return (
-    <div className={`ed-row ${props.off ? 'off' : ''}`}>
-      <IconTile name={props.icon} kind={props.kind} />
-      <div className="ed-title">
-        <b>{props.title}</b>
-        {props.sub != null && <span className="sub">{props.sub}</span>}
-      </div>
-      <span className="spacer" />
-      {props.children}
-    </div>
-  );
-}
-
 /** What will appear here and how to start: a title, a short line, and the first action as a button. */
 export function EmptyState(props: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
@@ -106,17 +91,6 @@ export function PageEmpty(props: { title: ReactNode; action?: ReactNode }) {
         <EmptyState title={props.title} action={props.action} />
       </div>
     </div>
-  );
-}
-
-/** Something running or taking something over, always with a way out (Stop, Cancel…). */
-export function StatusChip(props: { icon?: string; children: ReactNode; action?: ReactNode; title?: string }) {
-  return (
-    <span className="ed-chip" title={props.title}>
-      {props.icon && <Icon name={props.icon} size={12} />}
-      {props.children}
-      {props.action}
-    </span>
   );
 }
 

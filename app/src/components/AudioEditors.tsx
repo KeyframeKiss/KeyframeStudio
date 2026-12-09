@@ -20,8 +20,6 @@ import {
   setAudioLive,
   setAudioMix,
   setAudioMixLive,
-  setShowBeats,
-  showTab,
   splitAudio,
   toast,
   useStore,
@@ -384,27 +382,15 @@ export function ClipEditor({ clip: c, index, onRemoved }: { clip: AudioClipInfo;
             </Group>
             <Group title="Beats" help="Beats found in the sound.">
               <div className="fx-row">
-                <label>On the timeline</label>
+                <label>Found</label>
                 <span className="ed-pair">
-                  <Switch on={showBeats} onChange={setShowBeats} label="Show beats" />
                   <span className="hint" style={{ margin: 0 }}>
-                    {!c.readable ? 'can’t be read' : beats ? (beats.beats.length && beats.confidence > 0.35 ? `${Math.round(beats.bpm)} BPM · ${beats.beats.length} beats` : `${beats.onsets.length} hits, no steady beat`) : showBeats ? 'finding…' : 'marks on the Timeline'}
+                    {!c.readable ? 'can’t be read' : beats ? (beats.beats.length && beats.confidence > 0.35 ? `${Math.round(beats.bpm)} BPM · ${beats.beats.length} beats` : `${beats.onsets.length} hits, no steady beat`) : showBeats ? 'finding…' : 'Beats are off'}
                   </span>
                 </span>
                 <span className="fx-tools" />
               </div>
               {c.readable && <DriveValue clip={c} />}
-              {c.group === 'voice' && (
-                <div className="fx-row">
-                  <label>Lip-sync</label>
-                  <span className="ed-pair">
-                    <button className="btn small solid" onClick={() => showTab('animate', 'face')} title="Opens Animate › Face">
-                      Make mouth keys…
-                    </button>
-                  </span>
-                  <span className="fx-tools" />
-                </div>
-              )}
             </Group>
           </div>
         </div>
@@ -1018,7 +1004,6 @@ export function AirEditor() {
           <div className="look-card-body">
             <Group title="All air sounds">
               <SwitchCard on={mix.air} label="Play air sounds" onChange={(air) => setAudioMix({ air })} />
-              <NumRow label="Level" value={Math.round(mix.ambience * 100)} min={0} max={200} step={1} digits={0} unit="%" onChange={(v) => live({ ambience: v / 100 })} />
             </Group>
             <Group title="Each sound">
               {row('Rain', 'rain', 'From the weather in Look › Atmosphere.', now?.rain)}

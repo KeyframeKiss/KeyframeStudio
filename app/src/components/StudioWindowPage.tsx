@@ -42,11 +42,6 @@ export function StudioWindowPage() {
             <Row title="Keep move / rotate handles" help="Gizmos in Studio's viewport.">
               <Switch on={ui.handles} onChange={(v) => setStudioUi({ handles: v })} />
             </Row>
-            {ui.hideAllUi && (
-              <Row title="Use HideAllUI" help="Let HideAllUI do the hiding.">
-                <Switch on={ui.useHideAllUi} onChange={(v) => setStudioUi({ useHideAllUi: v })} />
-              </Row>
-            )}
             <div className="sw-foot">
               Done by <b>{ui.provider}</b>
               {ui.clean && ui.hidden > 0 && <span> · {ui.hidden} hidden</span>}
@@ -63,6 +58,7 @@ export function StudioWindowPage() {
 function StudioCameraOptions() {
   const [o, setO] = useState<StudioOptions | null>(null);
   const timer = useRef(0);
+  const waiting = useRef<Partial<StudioOptions>>({});
   useEffect(() => {
     bridge
       .request<StudioOptions>('studio.options', {})
@@ -72,14 +68,12 @@ function StudioCameraOptions() {
   if (!o) return null;
   const change = (patch: Partial<StudioOptions>) => {
     setO({ ...o, ...patch });
+    Object.assign(waiting.current, patch);
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(
-      () =>
-        bridge
-          .request<StudioOptions>('studio.options', patch)
-          .catch((e) => toast((e as Error).message, 'error')),
-      250,
-    );
+    timer.current = window.setTimeout(() => {
+      bridge.request<StudioOptions>('studio.options', waiting.current).catch((e) => toast((e as Error).message, 'error'));
+      waiting.current = {};
+    }, 250);
   };
   const row = (title: string, help: string, key: keyof StudioOptions, min: number, max: number, step: number) => (
     <Row title={title} help={help}>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Help } from './Help';
 import { ItemSection, type ItemState } from './ItemPanel';
 import { bridge } from '../bridge/client';
-import { displayName, toast, useStore } from '../state/store';
+import { displayName, setNodeVisible, toast, useStore } from '../state/store';
 import { Num, Vec } from './AbmxSection';
 import { Slider } from './CharacterPanel';
 import { ColorInput, Switch } from './LookPanel';
@@ -41,7 +41,7 @@ function mergePatch(base: unknown, patch: unknown): unknown {
 }
 
 /** Transform, name, colors, light… of the selected object. `bare`: the name row is shown by the panel around it. */
-export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
+export function ObjectPanel({ bare, noLight }: { bare?: boolean; noLight?: boolean } = {}) {
   const selection = useStore((s) => s.studioSelection);
   const nodes = useStore((s) => s.nodes);
   const revision = useStore((s) => s.revision);
@@ -52,6 +52,9 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
   const want = useRef(primary);
   want.current = primary;
   const lastEdit = useRef(-1e9); // "long ago" (performance.now() starts at 0 when the page loads)
+  useEffect(() => {
+    lastEdit.current = -1e9; // another object: read it at once
+  }, [primary]);
   const refresh = useCallback(() => {
     if (primary == null) return setSt(null);
     const id = primary;
@@ -89,12 +92,12 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
       if (!p) return;
       bridge
         .request<ObjState>('object.set', { ids, ...p })
-        .then((r) => typeof r === 'object' && !pending.current && performance.now() - lastEdit.current > 150 && setSt(r))
+        .then((r) => typeof r === 'object' && r.id === want.current && !pending.current && performance.now() - lastEdit.current > 150 && setSt(r))
         .catch((e) => toast((e as Error).message, 'error'));
     });
   };
 
-  if (primary == null || !st) {
+  if (primary == null || st?.id !== primary) {
     return (
       <div className="panel-body">
         <div className="empty">
@@ -139,12 +142,12 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
           <div style={{ display: 'flex', gap: 4, marginTop: 8 }}>
             {tr.canPos && (
               <button className="btn solid" style={{ flex: 1, height: 24, fontSize: 11 }} onClick={() => send({ pos: [0, 0, 0] })}>
-                Reset pos
+                Reset position
               </button>
             )}
             {tr.canRot && (
               <button className="btn solid" style={{ flex: 1, height: 24, fontSize: 11 }} onClick={() => send({ rot: [0, 0, 0] })}>
-                Reset rot
+                Reset rotation
               </button>
             )}
             {tr.canScale && (
@@ -180,7 +183,7 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
         </div>
       )}
 
-      {st.light && (
+      {st.light && !noLight && (
         <div className="section">
           <h3>
             Light <span className="spacer" />
@@ -189,7 +192,7 @@ export function ObjectPanel({ bare }: { bare?: boolean } = {}) {
           <div className="kv">
             <label>On</label>
             <div>
-              <Switch on={st.light.enable} onChange={(enable) => send({ light: { enable } })} label="Light on" />
+              <Switch on={st.light.enable && node?.visible !== false} onChange={(v) => (setNodeVisible(st.id, v), v && send({ light: { enable: true } }))} label="Light on" />
             </div>
             <label>Colour</label>
             <ColorInput value={st.light.color} onChange={(c) => send({ light: { color: c } })} />

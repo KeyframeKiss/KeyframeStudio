@@ -115,6 +115,7 @@ namespace StudioEX.Bridge.Api
         {
             { "pov", new Dictionary<string, object> { { "on", _pov }, { "id", _povId }, { "fov", (double)_povFov }, { "hideHead", _hideHead }, { "useTheirs", _povUseTheirs }, { "provider", _pov ? _povProvider : (RealPovInstalled && _povUseTheirs ? "RealPOV" : "Keyframe Studio") }, { "theirsInstalled", RealPovInstalled } } },
             { "follow", new Dictionary<string, object> { { "on", _follow }, { "id", _followId }, { "bone", _followBone }, { "speed", (double)_followSpeed }, { "useTheirs", _followUseTheirs }, { "provider", _follow ? _followProvider : (LockOnInstalled && _followUseTheirs ? "LockOnPlugin" : "Keyframe Studio") }, { "theirsInstalled", LockOnInstalled }, { "bones", Bones.Keys.Cast<object>().ToList() } } },
+            { "fov", Singleton<Studio.Studio>.Instance?.cameraCtrl != null ? (object)(double)Singleton<Studio.Studio>.Instance.cameraCtrl.fieldOfView : null }, // Studio's lens
             // for checks: how far the camera is from the eyes (first person) / the view's centre from the followed part
             { "povDistance", _pov && _povProvider == "Keyframe Studio" && _eyes != null && Camera.main != null ? (double)Vector3.Distance(Camera.main.transform.position, _eyes.position) : -1d },
             { "followDistance", _follow && _target != null && Singleton<Studio.Studio>.Instance?.cameraCtrl != null ? (double)Vector3.Distance(Singleton<Studio.Studio>.Instance.cameraCtrl.targetPos, _target.position) : -1d },

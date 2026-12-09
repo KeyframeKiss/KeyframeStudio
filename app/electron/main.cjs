@@ -88,6 +88,7 @@ function saveState(win) {
     : { bounds: win.getNormalBounds(), maximized: win.isMaximized(), alwaysOnTop: win.isAlwaysOnTop(), miniBounds: prev.miniBounds };
   s.titleBar = prev.titleBar;
   s.zoom = prev.zoom;
+  s.toolsPos = prev.toolsPos;
   try { fs.writeFileSync(stateFile, JSON.stringify(s)); } catch { /* ignore */ }
 }
 
@@ -237,6 +238,16 @@ function createWindow() {
       try { fs.writeFileSync(stateFile, JSON.stringify(st)); } catch { /* ignore */ }
     }
     return zoom;
+  });
+  // the floating Sculpt, Wet and Camera tools over CharaStudio
+  require('./tools.cjs').register(ipcMain, win, {
+    icon: APP_ICON,
+    devUrl,
+    zoom: () => zoom,
+    load: loadState,
+    save: (patch) => {
+      try { fs.writeFileSync(stateFile, JSON.stringify({ ...loadState(), ...patch })); } catch { /* ignore */ }
+    },
   });
   ipcMain.handle('window:getBounds', () => win.getNormalBounds());
   ipcMain.handle('window:setBounds', (_e, b) => {

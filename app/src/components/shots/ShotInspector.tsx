@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { call, displayName, renderShots, saveShots, seekNow, toast, togglePlay, useStore, type Shot, type ShotCamMode } from '../../state/store';
-import { MIN_SHOT, trimShot, moveShot } from '../../lib/shots';
+import { MIN_SHOT, trimShot } from '../../lib/shots';
 import { DragNumber } from '../DragNumber';
 import { Slider } from '../CharacterPanel';
 import { Help } from '../Help';
@@ -46,7 +46,6 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
 
   const setTime = (edge: 'start' | 'end', v: number) => saveShots(trimShot(shots, shot.id, edge, v, duration), 'Trim shot');
   const setLength = (v: number) => saveShots(trimShot(shots, shot.id, 'end', shot.start + Math.max(MIN_SHOT, v), duration), 'Trim shot');
-  const moveTo = (v: number) => saveShots(moveShot(shots, shot.id, v, duration), 'Move shot');
 
   const charas = Object.values(nodes).filter((n) => n.type === 'Char');
   const setMode = async (m: ShotCamMode) => {
@@ -149,10 +148,6 @@ export function ShotInspector({ shot, index }: { shot: Shot; index: number }) {
           <label>
             <span>Length</span>
             <DragNumber value={len} step={1 / fps} digits={2} unit=" s" min={MIN_SHOT} max={duration} onCommit={setLength} />
-          </label>
-          <label>
-            <span>Move to</span>
-            <DragNumber value={shot.start} step={1 / fps} digits={2} unit=" s" min={0} max={duration} onCommit={moveTo} title="Move the whole shot" />
           </label>
           <div className="sq-play">
             {playing ? (

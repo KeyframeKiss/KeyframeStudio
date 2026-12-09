@@ -108,7 +108,7 @@ export function ClipsPanel({ wide }: { wide?: boolean } = {}) {
   return (
     <div className={`panel-body clips ${wide ? 'wide' : ''}`}>
       <div className="section">
-        <h3>Save as a clip</h3>
+        <h3>Save as a motion clip</h3>
         <div className="hint" style={{ marginTop: 0 }}>
           {sel.ok
             ? `${sel.tracks.length} track${sel.tracks.length > 1 ? 's' : ''}, ${sel.t0.toFixed(2)}–${sel.t1.toFixed(2)}s (${(sel.t1 - sel.t0).toFixed(2)}s).`
@@ -124,7 +124,7 @@ export function ClipsPanel({ wide }: { wide?: boolean } = {}) {
 
       <div className="section">
         <h3>
-          Clips
+          Motion clips
           <Help text="Saved bits of animation to reuse. Double-click to apply." />
           <span className="spacer" />
           <small className="hint" style={{ margin: 0, textTransform: 'none', letterSpacing: 0 }}>

@@ -56,7 +56,7 @@ export class BridgeClient {
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => this.setStatus('open');
     ws.onmessage = (ev) => {
-      // Binary frames = live preview images (experimental); everything else is JSON.
+      // Binary frames = the shot monitor's pictures; everything else is JSON.
       if (typeof ev.data === 'string') this.onMessage(ev.data);
       else this.emit('$binary', ev.data);
     };

@@ -55,7 +55,7 @@ namespace StudioEX.Bridge.Api
                         { "path", backup },
                         { "time", (File.GetLastWriteTimeUtc(backup) - new DateTime(1970, 1, 1)).TotalMilliseconds },
                         { "scene", last.GetString("scene") },
-                        { "scenePath", last.GetString("scenePath") },
+                        { "scenePath", SafePaths.IsInside(last.GetString("scenePath"), SceneApi.SceneFolder) ? last.GetString("scenePath") : null },
                     };
             }
             catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Crash recovery: " + e.Message); }
@@ -100,8 +100,7 @@ namespace StudioEX.Bridge.Api
         {
             if (!SafePaths.IsInside(path, Folder) || !path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
                 throw new BridgeException("Not a backup in the recovery folder");
-            string scenes = Path.GetFullPath(Path.Combine(UserData.Path, "studio/scene"));
-            if (!string.IsNullOrEmpty(scenePath) && !(SafePaths.IsInside(scenePath, scenes) && File.Exists(scenePath)))
+            if (!string.IsNullOrEmpty(scenePath) && !(SafePaths.IsInside(scenePath, SceneApi.SceneFolder) && File.Exists(scenePath)))
                 throw new BridgeException("Not a scene in Studio's scene folder");
             StartCoroutine(LoadBackup(path, scenePath));
             return true;

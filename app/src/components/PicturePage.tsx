@@ -6,7 +6,7 @@ import { EffectsPage } from './EffectsPage';
 import { ScopesPanel } from './ScopesPanel';
 import { GradingCard, gradingSummary } from './GradingCard';
 import { bridge } from '../bridge/client';
-import { call, displayName, showTab, toast, useStore } from '../state/store';
+import { call, displayName, toast, useStore } from '../state/store';
 
 /**
  * Look › Picture: everything that shapes the final picture, as a short list (one line per effect: on or off and a
@@ -30,7 +30,7 @@ interface FxState {
 interface Item {
   id: string;
   title: string;
-  group: 'Colour' | 'Lens' | 'Atmosphere' | 'Characters' | 'Mods';
+  group: 'Colour' | 'Lens' | 'Depth' | 'Characters' | 'Mods';
   help: string;
   /** Studio's cards (LookPanel ids) and Keyframe Studio's (EffectsPage ids) shown in the editor */
   studio?: string[];
@@ -40,7 +40,7 @@ interface Item {
 }
 
 const ITEMS: Item[] = [
-  { id: 'lut', title: 'Colour grade', group: 'Colour', help: 'LUTs that tint the whole picture.', studio: ['lut'], ours: ['lut'] },
+  { id: 'lut', title: 'LUT', group: 'Colour', help: 'LUTs that tint the whole picture.', studio: ['lut'], ours: ['lut'] },
   { id: 'grade', title: 'Colour correction', group: 'Colour', help: 'Exposure, white balance, contrast and saturation.', ours: ['grade'], toggle: { fx: 'grade' } },
   { id: 'grading', title: 'Grading', group: 'Colour', help: 'Tone curves, split toning and film looks.', toggle: { fx: 'grading' } },
   { id: 'bloom', title: 'Bloom', group: 'Colour', help: 'Bright areas glow.', ours: ['bloom'], studio: ['bloom'] },
@@ -54,14 +54,9 @@ const ITEMS: Item[] = [
   { id: 'lightFlare', title: 'Flares on lights', group: 'Lens', help: 'A flare at each light.', ours: ['lightFlare'], toggle: { fx: 'lightFlare' } },
   { id: 'dirt', title: 'Lens dirt', group: 'Lens', help: 'Smudges and dust on the lens.', ours: ['dirt'], toggle: { fx: 'dirt' } },
   { id: 'motionBlur', title: 'Motion blur', group: 'Lens', help: 'Moving things smear.', ours: ['motionBlur'], toggle: { fx: 'motionBlur' } },
-  { id: 'fog', title: 'Distance fog', group: 'Atmosphere', help: 'Haze with distance.', ours: ['fog'], studio: ['fog'] },
-  { id: 'sun', title: 'Sun shafts', group: 'Atmosphere', help: 'Light rays from a sun caster set in Studio.', studio: ['sun'], toggle: { studio: 'sunShafts' } },
-  { id: 'mist', title: 'Ground fog', group: 'Atmosphere', help: 'Fog from the floor up.', ours: ['mist'], toggle: { fx: 'mist' } },
-  { id: 'beams', title: 'Light beams', group: 'Atmosphere', help: 'Visible beams in spotlight cones.', ours: ['beams'], toggle: { fx: 'beams' } },
-  { id: 'weather', title: 'Weather', group: 'Atmosphere', help: 'Rain, snow, dust or petals.', ours: ['weather'], toggle: { fx: 'weather' } },
-  { id: 'clouds', title: 'Sky clouds', group: 'Atmosphere', help: 'Clouds over the map.', ours: ['clouds'], toggle: { fx: 'clouds' } },
-  { id: 'underwater', title: 'Underwater', group: 'Atmosphere', help: 'Seen through water.', ours: ['underwater'], toggle: { fx: 'underwater' } },
-  { id: 'ssao', title: 'Ambient occlusion', group: 'Atmosphere', help: 'Soft shade where things meet.', ours: ['ao'], studio: ['ssao'] },
+  { id: 'fog', title: 'Distance fog', group: 'Depth', help: 'Haze with distance.', ours: ['fog'], studio: ['fog'] },
+  { id: 'sun', title: 'Sun shafts', group: 'Depth', help: 'Light rays from a sun caster set in Studio.', studio: ['sun'], toggle: { studio: 'sunShafts' } },
+  { id: 'ssao', title: 'Ambient occlusion', group: 'Depth', help: 'Soft shade where things meet.', ours: ['ao'], studio: ['ssao'] },
   { id: 'toon', title: 'Toon shading', group: 'Characters', help: 'Shadow ramp, colour and outlines.', studio: ['toon'] },
   { id: 'xukmi', title: 'xukmi FX', group: 'Mods', help: 'Effects placed as items by the xukmi FX mod.', ours: ['xukmi'] },
 ];
@@ -222,7 +217,7 @@ export function PicturePage() {
           title="Back to Studio's default look"
           onClick={() => call('look.resetDefault').then((r) => r !== undefined && window.dispatchEvent(new Event('studioex:look-changed')))}
         >
-          Reset Studio settings
+          Reset Studio's look
         </button>
         <button
           className="btn solid"
@@ -236,11 +231,8 @@ export function PicturePage() {
         >
           Studio effects off
         </button>
-        <button className="btn solid" title="Turn off and reset every effect" onClick={() => call('fx.reset').then(() => window.dispatchEvent(new Event('kf:history')))}>
-          Reset effects
-        </button>
-        <button className="btn solid" onClick={() => showTab('look', 'presets')}>
-          Save as a look…
+        <button className="btn solid" onClick={() => call('fx.reset').then(() => window.dispatchEvent(new Event('kf:history')))}>
+          Reset Keyframe Studio effects
         </button>
       </div>
 

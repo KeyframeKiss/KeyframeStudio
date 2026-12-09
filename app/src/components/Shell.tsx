@@ -203,10 +203,10 @@ export function TransportBar() {
 
   const bar = useRef<HTMLDivElement>(null);
   const [barWidth, setBarWidth] = useState(0);
-  const compact = barWidth < 1150; // below this the length chip folds into ··· and View loses its label
+  const compact = barWidth < 1250; // below this the length chip folds into ··· and View loses its label
   const modesInline = barWidth >= 1060; // below this Move / Rotate / Scale leave the bar (they're in the handles' menu too)
   const viewInline = barWidth >= 965; // below this the View group folds into ···
-  const narrow = barWidth < 660;
+  const narrow = barWidth < 720;
   useLayoutEffect(() => {
     const el = bar.current!;
     const update = () => setBarWidth(el.clientWidth);
@@ -342,9 +342,8 @@ export function TransportBar() {
               Auto-key
               <Help text="Key changes at the playhead as you make them." />
             </div>
-            <CheckRow on={autoKey} label={<>On <span className="kbd">R</span></>} onChange={(v) => setAutoKey(v)} />
             <CheckRow on={autoKeyNew} label="Also animate things that aren't animated yet" hint="Creates tracks as needed" onChange={(v) => setAutoKey(autoKey, v)} />
-            <CheckRow on={onTop} label="Key on top of the motion" onChange={(v) => setOnTop(v)} />
+            {narrow && <CheckRow on={onTop} label="Key on top of the motion" onChange={(v) => setOnTop(v)} />}
           </div>
         </Popover>
       </div>
@@ -410,17 +409,14 @@ function SaveItems({ close }: { close: () => void }) {
 }
 
 function TimelineMoreMenu() {
-  const showEnglish = useStore((s) => s.showEnglish);
   const tl = useTlInfo();
   return (
     <div>
-      <CheckRow on={showEnglish} label="English names" hint="Show AutoTranslator translations" onChange={(v) => { useStore.setState({ showEnglish: v }); lsSet('studioex.english', v ? '1' : '0'); }} />
       <CheckRow on={!!tl?.uiVisible} label="Show Timeline's own window" hint="Timeline's UI inside Studio" disabled={!tl.has} onChange={(v) => setTimelineUiVisible(v)} />
     </div>
   );
 }
 
-/** The one header menu: settings, help, window and layout. */
 /** Hide / show CharaStudio's menus (Settings › Studio window has the details). */
 function CleanStudioButton() {
   const ui = useStudioUi((s) => s.ui);
@@ -432,6 +428,7 @@ function CleanStudioButton() {
   );
 }
 
+/** The one header menu: settings, window and layout. */
 function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolean) => void }) {
   const ws = useStore((s) => s.workspace);
   const density = useDensity();
@@ -460,14 +457,11 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
     >
       {(close) => (
         <div className="layout-menu app-menu">
-          <button className="menu-item" onClick={() => (close(), openLibrary('settings'))}>
+          <button className="menu-item" onClick={() => (close(), openLibrary(useStore.getState().settingsPage))}>
             <Icon name="settings" size={13} /> Settings <span className="kbd">Ctrl ,</span>
           </button>
           <button className="menu-item" onClick={() => (close(), openLibrary('appearance'))}>
             <Icon name="sparkle" size={13} /> Appearance
-          </button>
-          <button className="menu-item" onClick={() => (close(), openLibrary('help'))}>
-            <Icon name="book" size={13} /> Help &amp; guide <span className="kbd">F1</span>
           </button>
           <button className="menu-item" onClick={() => (close(), useStore.setState({ helpOpen: true }))}>
             <Icon name="keyboard" size={13} /> Shortcuts <span className="kbd">?</span>
@@ -508,9 +502,6 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
           </div>
           <div className="menu-sep" />
           <div className="layout-menu-h">Window</div>
-          <button className="menu-item" onClick={() => (close(), setMiniMode(true))}>
-            <Icon name="tracks" size={13} /> Mini mode <span className="kbd">Ctrl Shift M</span>
-          </button>
           {window.studioEx?.isElectron && <CheckRow on={pinned} label="Keep on top of Studio" onChange={(v) => void window.studioEx!.setAlwaysOnTop(v).then(setPinned)} />}
           <div className="am-theme">
             <span className="am-label">Size</span>
@@ -531,11 +522,11 @@ function AppMenu({ pinned, setPinned }: { pinned: boolean; setPinned: (v: boolea
           <div className="menu-sep" />
           <div className="layout-menu-h">
             Saved layouts
-            <Help text="Panel sizes, compact mode and window position." />
+            <Help text="Panel sizes, interface size and window position." />
           </div>
           {list.map((l) => (
             <div key={l.name} className="am-layout">
-              <button className="menu-item" onClick={() => applyLayout(l)} title={l.bounds ? 'Panels, compact mode and window' : 'Panels and compact mode'}>
+              <button className="menu-item" onClick={() => applyLayout(l)} title={l.bounds ? 'Panels, interface size and window' : 'Panels and interface size'}>
                 <Icon name="grid" size={13} /> {l.name}
               </button>
               <button

@@ -189,7 +189,7 @@ export function LimbLockSection() {
             onClick={() => chars.length && lockLimb({ id: chars[0], limb, t0, t1, rotation, blend })}
             title={who ?? undefined}
           >
-            {running ? `Locking ${limbLabel(running).toLowerCase()}… ${Math.round(progress * 100)}%` : `Lock${limbLabel(limb).toLowerCase()}, ${t0.toFixed(2)}–${t1.toFixed(2)} s`}
+            {running ? `Locking ${limbLabel(running).toLowerCase()}… ${Math.round(progress * 100)}%` : `Lock ${limbLabel(limb).toLowerCase()}, ${t0.toFixed(2)}–${t1.toFixed(2)} s`}
           </button>
         </div>
       </div>

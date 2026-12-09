@@ -2,8 +2,8 @@ import { tick } from './lib/feel';
 import { useEffect } from 'react';
 import { CommandPalette } from './components/CommandPalette';
 import { DialogHost } from './components/Dialogs';
+import { Icon } from './components/Icon';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { PreviewPanel } from './components/PreviewPanel';
 import { AnimationsOverlay } from './components/AnimationsOverlay';
 import { RecordingBadge } from './components/QuickActions';
 import { MessagesButton, ToastItem } from './components/Messages';
@@ -19,6 +19,7 @@ import { isInteractive } from './lib/pressable';
 import { startAutoTranslate } from './lib/translate';
 import { startUpdateChecks } from './lib/updates';
 import { installStudioHotkeys } from './lib/studioHotkeys';
+import { watchTools } from './lib/floatingTools';
 import {
   applyCurveToSelected,
   copySelected,
@@ -73,12 +74,12 @@ export function App() {
   const poseStale = useStore((s) => s.poseStale);
 
   const translateJob = useStore((s) => s.translateJob);
-  const previewOpen = useStore((s) => s.previewOpen);
 
   useEffect(() => {
     initBridge();
     startAutoTranslate();
     startUpdateChecks();
+    watchTools();
   }, []);
 
   useEffect(() => {
@@ -106,6 +107,8 @@ export function App() {
         return;
       }
       if (st.paletteOpen) return;
+      if (st.helpOpen && (k === 'escape' || k === 'f1')) useStore.setState({ helpOpen: false });
+      if (st.helpOpen && k === 'escape') return e.preventDefault();
       if (ctrl && WS_KEYS[k]) {
         e.preventDefault();
         setWorkspace(WS_KEYS[k]);
@@ -113,7 +116,6 @@ export function App() {
       }
       if (k === 'f1' && !ctrl) {
         e.preventDefault();
-        useStore.setState({ helpOpen: false });
         openLibrary('help');
         return;
       }
@@ -144,7 +146,8 @@ export function App() {
       if (ctrl && k === 'z' && !e.shiftKey) undo();
       else if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) redo();
       else if (ctrl && k === 'o') openLibrary('scenes');
-      else if (ctrl && k === ',') openLibrary('settings');
+      else if (ctrl && k === ',') openLibrary(st.settingsPage);
+      else if (!ctrl && (k === '?' || (k === '/' && e.shiftKey)) && !st.miniMode) useStore.setState({ helpOpen: !st.helpOpen });
       else if ((st.workspace === 'library' || st.workspace === 'settings') && !st.miniMode) handled = false; // timeline keys only where there's a timeline
       else if (k === ' ') togglePlay();
       else if (ctrl && k === 'c') copySelected();
@@ -179,12 +182,11 @@ export function App() {
       else if (k === 'escape') {
         selectKeys([]);
         useLayers.setState({ sel: null });
-        useStore.setState({ selTracks: new Set(), helpOpen: false });
+        useStore.setState({ selTracks: new Set() });
       } else if (k === 'f' && e.shiftKey) window.dispatchEvent(new CustomEvent('studioex:zoom', { detail: 'duration' }));
       else if (k === 'f') window.dispatchEvent(new CustomEvent('studioex:frame'));
       else if (k === '=' || k === '+') window.dispatchEvent(new CustomEvent('studioex:zoom', { detail: 'in' }));
       else if (k === '-' || k === '_') window.dispatchEvent(new CustomEvent('studioex:zoom', { detail: 'out' }));
-      else if (k === '?' || (k === '/' && e.shiftKey)) useStore.setState({ helpOpen: !st.helpOpen });
       else if (/^[1-5]$/.test(k)) {
         const p = PRESETS.find((x) => x.hotkey === k);
         if (p) applyCurveToSelected(toFlat(p.curve));
@@ -239,9 +241,8 @@ export function App() {
             <ErrorBoundary name="The timeline">
               <DopeSheet compact />
             </ErrorBoundary>
-          ) : (
-            <Disconnected />
-          )}
+          ) : null}
+          <Disconnected timeline />
         </main>
         {status === 'open' && <TransportBar />}
         {toastStack}
@@ -254,7 +255,7 @@ export function App() {
   return (
     <div className="shell">
       <Header />
-      <ErrorBoundary key={workspace} name={`The ${workspace[0].toUpperCase() + workspace.slice(1)} workspace`}>
+      <ErrorBoundary key={workspace} name={workspace === 'pose' ? 'Character' : workspace[0].toUpperCase() + workspace.slice(1)}>
         {status !== 'open' && workspace !== 'library' && workspace !== 'settings' ? (
           <main style={{ position: 'relative', flex: 1 }}><Disconnected /></main>
         ) : (
@@ -309,14 +310,18 @@ export function App() {
 
       <CommandPalette />
       <DialogHost />
-      {previewOpen && <PreviewPanel />}
 
       <AnimationsOverlay />
       <SceneLoading />
       {helpOpen && (
         <div className="overlay" onClick={() => useStore.setState({ helpOpen: false })}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
-            <h2>Keyboard &amp; mouse</h2>
+            <div className="dialog-head">
+              <h2>Shortcuts</h2>
+              <button className="btn icon" aria-label="Close" title="Close (Esc)" onClick={() => useStore.setState({ helpOpen: false })}>
+                <Icon name="close" size={13} />
+              </button>
+            </div>
             <ShortcutList autoFocus />
           </div>
         </div>

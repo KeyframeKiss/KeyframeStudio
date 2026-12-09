@@ -38,12 +38,6 @@ namespace StudioEX.Bridge.Api
         public static void Register(CommandRouter r)
         {
             // a short line in Studio's window (what a hotkey did); never drawn into renders
-            // tests: the same as pressing a hotkey's keys in Studio
-            r.Add("hotkeys.fire", a =>
-            {
-                StudioBridgePlugin.Instance.Broadcast("hotkey", new Dictionary<string, object> { { "action", a.GetString("action") } });
-                return true;
-            });
             r.Add("studio.flash", a =>
             {
                 if (a.GetString("text") == null) return Time.unscaledTime < _flashUntil ? _flash : null; // what's showing (tests)

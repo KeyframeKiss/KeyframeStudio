@@ -167,7 +167,7 @@ export function GradingCard() {
             </div>
             <ToneCurve value={(v[curve.id] as string) || IDENTITY} color={curve.color} onChange={(s) => set({ [curve.id]: s, on: true })} />
             <div className="grading-curve-foot">
-              <small>Drag a point · click to add · double-click to remove</small>
+              <Help text="Drag a point to move it, click to add one, double-click to remove it." />
               <button className="btn small solid" disabled={isIdentity(v[curve.id] as string)} onClick={() => set({ [curve.id]: IDENTITY })}>
                 Straighten
               </button>

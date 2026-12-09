@@ -1,21 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { openLibrary, setWorkspace, useStore } from '../state/store';
+import { setWorkspace, useStore } from '../state/store';
 import { GROUPS, ISSUES, TOPICS, goTo, type Topic } from './helpTopics';
 import { Icon } from './Icon';
 
 const LS_KEY = 'kf.help.topic';
-
-/** Opens Help & guide at a topic (by its id), from anywhere. */
-export function openHelpTopic(id: string) {
-  try {
-    localStorage.setItem(LS_KEY, id);
-  } catch {
-    /* ignore */
-  }
-  openLibrary('help');
-  window.dispatchEvent(new CustomEvent('kf:help-topic', { detail: id }));
-}
 
 function stored(): string {
   try {
@@ -90,15 +79,6 @@ export function HelpGuide() {
     }
     body.current?.scrollTo({ top: 0 });
   };
-
-  useEffect(() => {
-    const on = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail;
-      if (TOPICS.some((t) => t.id === id)) open(id);
-    };
-    window.addEventListener('kf:help-topic', on);
-    return () => window.removeEventListener('kf:help-topic', on);
-  }, []);
 
   const q = query.trim().toLowerCase();
   const matches = (t: Topic) => !q || `${t.title} ${t.summary}`.toLowerCase().includes(q) || (index.get(t.id) ?? '').toLowerCase().includes(q);

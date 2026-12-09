@@ -1,6 +1,7 @@
 import { bridge } from '../bridge/client';
 import { echoToastsToStudio, keyAllOfSelectedObjects, keyChanged, keySelected, liveTime, setAutoKey, togglePlay, useStore } from '../state/store';
 import { toggleGuides } from '../components/CameraToolsCards';
+import { useLayers } from './keyLayers';
 import { dropSelected } from './snapping';
 
 /**
@@ -16,7 +17,7 @@ export function installStudioHotkeys() {
     if (st.sceneBusy) return; // a scene is being opened: nothing is keyed into it half loaded
     echoToastsToStudio();
     if (action === 'key') {
-      if (st.selTracks.size || st.selKeys.size) {
+      if (!useLayers.getState().onTop && (st.selTracks.size || st.selKeys.size)) {
         const n = st.selTracks.size || new Set([...st.selKeys].map((k) => k.split('|')[0])).size;
         await keySelected();
         flash(`Keyed ${n} track${n === 1 ? '' : 's'} at ${liveTime().toFixed(2)} s`);
@@ -28,8 +29,8 @@ export function installStudioHotkeys() {
       if (n) flash(`Keyed the whole object (${n} track${n === 1 ? '' : 's'})`);
     } else if (action === 'autoKey') await setAutoKey(!st.autoKey);
     else if (action === 'play') {
+      flash(st.tl?.playing ? 'Paused' : 'Playing');
       togglePlay();
-      flash(useStore.getState().tl?.playing ? 'Playing' : 'Paused');
     } else if (action === 'guides') await toggleGuides();
     else if (action === 'drop') flash(await dropSelected());
   });

@@ -17,7 +17,7 @@ namespace StudioEX.Bridge
     {
         public const string GUID = "studioex.bridge";
         public const string Name = "Keyframe Studio Bridge";
-        public const string Version = "0.4.10";
+        public const string Version = "0.4.11";
         public const int ProtocolVersion = 1;
         internal const string TimelineGuid = "com.joan6694.illusionplugins.timeline";
 
@@ -91,7 +91,7 @@ namespace StudioEX.Bridge
             CardLibrary.Register(_router);
             gameObject.AddComponent<MotionSampler>();
             MotionSampler.Register(_router);
-            gameObject.AddComponent<PreviewStream>(); // experimental live preview (a trial)
+            gameObject.AddComponent<PreviewStream>(); // the shot monitor's pictures
             PreviewStream.Register(_router);
             CoreApi.Register(_router);
             DiagApi.Register(_router);
@@ -129,13 +129,22 @@ namespace StudioEX.Bridge
                 _server.ClientConnected += c => Enqueue("Keyframe Studio app connected (#" + c.Id + ")");
                 _server.ClientDisconnected += c => Enqueue("Keyframe Studio app disconnected (#" + c.Id + ")");
                 _server.Log += Enqueue;
-                _server.Start();
-                Logger.LogInfo("Listening on ws://127.0.0.1:" + _port.Value + " (clients need the token in " + Net.BridgeToken.FilePath.Replace(Environment.UserName, "<user>") + ")");
+                StartCoroutine(Listen());
+                Logger.LogInfo("Bridge on ws://127.0.0.1:" + _port.Value + " (clients need the token in " + Net.BridgeToken.FilePath.Replace(Environment.UserName, "<user>") + ")");
             }
             catch (Exception e)
             {
                 Logger.LogError("Could not start bridge server on port " + _port.Value + ": " + e.Message);
             }
+        }
+
+        /// <summary>The app may connect once Studio itself is up (before that every command fails and lists come back empty).</summary>
+        private System.Collections.IEnumerator Listen()
+        {
+            while (!Singleton<Studio.Studio>.IsInstance()) yield return null;
+            yield return null;
+            try { _server.Start(); Logger.LogInfo("Listening for the app"); }
+            catch (Exception e) { Logger.LogError("Could not start bridge server on port " + _port.Value + ": " + e.Message); }
         }
 
         private void Enqueue(string log) { lock (_logQueue) _logQueue.Enqueue(log); }
@@ -168,6 +177,7 @@ namespace StudioEX.Bridge
             SceneBusy.Tick();
             // the app went away mid-preview: put the characters back in their own poses
             if (PoseApi.Previewing && ClientCount == 0) PoseApi.EndPreview();
+            StudioPointer.Read();
             StudioUiApi.Tick(ClientCount);
             CameraTools.Instance?.Tick(ClientCount);
             FxApi.Tick();

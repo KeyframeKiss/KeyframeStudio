@@ -5,13 +5,15 @@ import { call, displayName, editTimeline, liveTime, toast, useStore } from '../s
 import { ContextMenu } from './ContextMenu';
 import { ask } from './Dialogs';
 import { EmptyState, IconTile, NumRow, SwitchCard } from './EditorBits';
+import { FloatButton } from './FloatButton';
+import { useToolsOpen } from '../lib/floatingTools';
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { PromptDialog, type PromptState } from './PromptDialog';
 import { useLiveDrag } from './SculptLayers';
 import { labels, type PartInfo } from './SculptPage';
 
-type WetBrush = 'wet' | 'dry' | 'soften' | 'drip' | 'pour';
+export type WetBrush = 'wet' | 'dry' | 'soften' | 'drip' | 'pour';
 type Falloff = 'smooth' | 'sphere' | 'linear' | 'sharp' | 'constant';
 
 interface Settings {
@@ -22,8 +24,10 @@ interface Settings {
   wetBrush: WetBrush;
   maskAlpha: number;
   part: string | null;
+  tool?: 'sculpt' | 'wet';
+  on?: boolean;
 }
-interface Liquid {
+export interface Liquid {
   id: number;
   name: string;
   color: string;
@@ -62,7 +66,7 @@ const ALL_BRUSHES: { id: WetBrush; label: string; hint: string }[] = [
   { id: 'drip', label: 'Drip', hint: 'Start a drip (Shift-click: remove)' },
   { id: 'pour', label: 'Pour', hint: 'Pour liquid (trial)' },
 ];
-const BRUSHES = FLUID_TRIAL ? ALL_BRUSHES : ALL_BRUSHES.filter((b) => b.id !== 'pour');
+export const WET_BRUSHES = FLUID_TRIAL ? ALL_BRUSHES : ALL_BRUSHES.filter((b) => b.id !== 'pour');
 const FALLOFFS: { id: Falloff; label: string }[] = [
   { id: 'smooth', label: 'Smooth' },
   { id: 'sphere', label: 'Sphere' },
@@ -84,7 +88,7 @@ interface SavedLook {
   data: Omit<LiquidLook, 'name'>;
 }
 /** Liquids to start from: colour, how opaque, gloss, how much darker clear ones make what's under them. */
-const PRESETS: LiquidLook[] = [
+export const LIQUIDS: LiquidLook[] = [
   { name: 'Water', color: '#ffffff', opacity: 0, gloss: 0.6, darken: 0.35 },
   { name: 'Sweat', color: '#f3e3b8', opacity: 0.06, gloss: 0.7, darken: 0.12 },
   { name: 'Tears', color: '#e8f2ff', opacity: 0.04, gloss: 0.8, darken: 0.1 },
@@ -140,31 +144,30 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
 
   // this character takes the brush as the wet tool, with the others selected beside it; a change of selection keeps it on
   const idsKey = ids.join(',');
+  const floating = useToolsOpen((s) => s.open); // the floating tools choose between sculpting and wetting while they're open
   useEffect(() => {
     if (status !== 'open') return;
-    bridge.request<State>('shape.brush', { id, ids, tool: 'wet' }).then(setSt, (e) => setError(String(e?.message ?? e)));
-  }, [id, status, idsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    bridge.request<State>('shape.brush', { id, ids, ...(floating ? {} : { tool: 'wet' }) }).then(setSt, (e) => setError(String(e?.message ?? e)));
+  }, [id, status, idsKey, floating]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // leaving the page (or Studio closing) puts the brush away and back to sculpting
   useEffect(() => {
     if (status !== 'open') return;
     load();
     const offChanged = bridge.on('shape.changed', (d) => {
       if ((d as { id: number }).id === id) load();
     });
-    const offSettings = bridge.on('shape.settings', (d) => setSt((s) => (s ? { ...s, settings: { ...s.settings, ...(d as Settings) } } : s)));
+    const offSettings = bridge.on('shape.settings', (d) => setSt((s) => (s ? { ...s, on: (d as Settings).on ?? s.on, settings: { ...s.settings, ...(d as Settings) } } : s)));
     const offNotice = bridge.on('shape.notice', (d) => toast(String(d), 'info'));
     return () => {
       offChanged();
       offSettings();
       offNotice();
-      bridge.request('shape.brush', { on: false, tool: 'sculpt' }).catch(() => {});
     };
   }, [id, status, load]);
 
   const set = (patch: Partial<Settings> & { on?: boolean }) => {
     setSt((s) => (s ? { ...s, on: patch.on ?? s.on, settings: { ...s.settings, ...patch } } : s));
-    bridge.request<State>('shape.brush', { id, ...patch }).then(
+    bridge.request<State>('shape.brush', { id, ids, ...patch }).then(
       (s) => setSt((cur) => (cur ? { ...s, parts: s.parts ?? cur.parts } : s)),
       (e) => toast(String(e?.message ?? e), 'error'),
     );
@@ -318,7 +321,8 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
             </span>
           </div>
           <span className="spacer" />
-          <SwitchCard on={st.on} label="Painting" help={KEYS_HELP} onChange={(on) => set({ on })} />
+          {id >= 0 && <FloatButton />}
+          <SwitchCard on={st.on && s.tool !== 'sculpt'} label="Painting" help={KEYS_HELP} onChange={(on) => set({ on, tool: 'wet' })} />
         </header>
 
         <div className="sculpt-cols">
@@ -330,7 +334,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                 Brush
               </h4>
               <div className={`seg sculpt-brushes ${FLUID_TRIAL ? 'five' : 'four'}`} role="group" aria-label="Brush">
-                {BRUSHES.map((b) => (
+                {WET_BRUSHES.map((b) => (
                   <button key={b.id} className={(s.wetBrush ?? 'wet') === b.id ? 'on' : ''} aria-pressed={(s.wetBrush ?? 'wet') === b.id} title={b.hint} onClick={() => set({ wetBrush: b.id })}>
                     {b.label}
                   </button>
@@ -372,7 +376,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                 <b>Liquids</b>
                 <Help text="Liquids, each with its own look. Lower ones lie on top." />
                 <span className="spacer" />
-                <button className="btn small solid" onClick={() => void wet({ op: 'add', name: 'Water', color: PRESETS[0].color, opacity: PRESETS[0].opacity, gloss: PRESETS[0].gloss, darken: PRESETS[0].darken })}>
+                <button className="btn small solid" onClick={() => void wet({ op: 'add', name: 'Water', color: LIQUIDS[0].color, opacity: LIQUIDS[0].opacity, gloss: LIQUIDS[0].gloss, darken: LIQUIDS[0].darken })}>
                   <Icon name="plus" size={11} /> New liquid
                 </button>
               </div>
@@ -424,7 +428,7 @@ export function WetPage({ id, ids = [] }: { id: number; ids?: number[] }) {
                     </button>
                   </div>
                   <div className="wet-looks" role="group" aria-label="Looks">
-                    {[...PRESETS.map((p) => ({ look: p, mine: null as SavedLook | null })), ...saved.map((m) => ({ look: { name: m.name, ...m.data }, mine: m }))].map(({ look, mine }) => {
+                    {[...LIQUIDS.map((p) => ({ look: p, mine: null as SavedLook | null })), ...saved.map((m) => ({ look: { name: m.name, ...m.data }, mine: m }))].map(({ look, mine }) => {
                       const on = cur.color.toLowerCase() === look.color.toLowerCase() && Math.abs(cur.opacity - look.opacity) < 0.005 && Math.abs(cur.gloss - look.gloss) < 0.005 && Math.abs(cur.darken - look.darken) < 0.005;
                       return (
                         <button

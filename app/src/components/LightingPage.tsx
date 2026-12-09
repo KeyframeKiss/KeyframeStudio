@@ -416,7 +416,7 @@ function LightEditor(props: {
   const aimed = props.aim.st?.lights.some((l) => l.id === id);
   if (!node) return null;
   return (
-    <div className={`look-card fx-card atm-card pj-card ${node.visible ? '' : 'off'}`}>
+    <div className={`look-card fx-card atm-card pj-card ${node.visible && st?.enable !== false ? '' : 'off'}`}>
       <div className="look-card-head">
         <div>
           {!repeats && <b>{displayName(node)}</b>}
@@ -425,7 +425,7 @@ function LightEditor(props: {
         <button className="btn icon" title="Select in Studio" onClick={() => studioSelect([id])}>
           <Icon name="target" size={13} />
         </button>
-        <Switch on={node.visible} onChange={(v) => setNodeVisible(id, v)} label="Light on" />
+        <Switch on={node.visible && st?.enable !== false} onChange={(v) => (setNodeVisible(id, v), v && send({ enable: true }))} label="Light on" />
         <button className="btn small solid danger" onClick={remove}>
           <Icon name="trash" size={12} />
           Remove
@@ -523,7 +523,6 @@ function CharaLightsCard({ v, onSet }: { v: Record<string, Value>; onSet: (value
         <div className="look-card-head">
           <div>
             <b>How they're drawn</b>
-            <small>{ours ? 'Any shader' : 'Only shaders that support it'}</small>
           </div>
         </div>
         <div className="look-card-body">
@@ -550,7 +549,6 @@ function CharaLightsCard({ v, onSet }: { v: Record<string, Value>; onSet: (value
           <div className="look-card-head">
             <div>
               <b>{displayName(nodes[target])}’s shaders</b>
-              <small>Az Standard takes scene lights</small>
             </div>
             <button className="btn small solid" onClick={() => swap('az')}>
               Use Az Standard

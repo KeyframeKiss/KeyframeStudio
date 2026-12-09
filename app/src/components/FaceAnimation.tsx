@@ -3,11 +3,11 @@ import { PageEmpty } from './EditorBits';
 import { Help } from './Help';
 import { bridge } from '../bridge/client';
 import type { WireTrack } from '../bridge/types';
-import { showTab, lsSet, call, displayName, editTimeline, liveTime, seekNow, selectedCharacters, toast, useStore } from '../state/store';
+import { call, displayName, editTimeline, liveTime, seekNow, selectedCharacters, toast, useStore } from '../state/store';
 import { AudioPanel } from './AudioPanel';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { ExpressionControls, type ExpressionField } from './ExpressionControls';
-import { Icon } from './Icon';
+import { Icon, TypeIcon } from './Icon';
 
 /**
  * Animate › Face: everything for animating a face in one place — the face close-up, its expression controls
@@ -131,12 +131,8 @@ export function FaceAnimation() {
   return (
     <div className="face-anim">
       <div className="face-anim-bar">
-        <span className="type-icon type-Char">♀</span>
+        <TypeIcon type="Char" sex={nodes[id]?.sex} />
         <b>{displayName(nodes[id])}</b>
-        <button className="btn small solid" onClick={() => {
-          lsSet('studioex.face.feature', 'eyes');
-          showTab('pose', 'face');
-        }}>Edit face shape</button>
         {chars.length > 1 && <span className="kbd">+{chars.length - 1}</span>}
         <span className="sel-bar-sub">at {time.toFixed(2)}s</span>
         <Help text="Face changes are keyed at the playhead." />
@@ -167,7 +163,7 @@ export function FaceAnimation() {
         <div className="face-anim-controls">
           <ExpressionControls ids={chars} onChanged={onChanged} watch={stepTime} badge={(f) => (keyedHere.has(f) ? <span className="key-badge" title="Keyed at the playhead">◆</span> : null)} />
 
-          <AudioPanel parts={['lipsync', 'face']} />
+          <AudioPanel />
         </div>
       </div>
       <FaceLanes id={id} chars={chars} />

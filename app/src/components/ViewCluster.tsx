@@ -1,6 +1,21 @@
 import { SplitMenu } from './MenuBits';
 import { GhostsOptions, GhostsToggle, PathsOptions, PathsToggle } from './ViewportControls';
-import { HandleModes, HandlesOptions, HandlesToggle, OverlaysOptions, OverlaysToggle } from './ViewportOverlays';
+import { HandleModes, HandlesOptions, HandlesToggle, OverlaysOptions, OverlaysToggle, OverlaySync } from './ViewportOverlays';
+
+/** Character › Posing and Body: the skeleton and the handles (paths and ghosts are for animating). */
+export function PoseViewCluster() {
+  return (
+    <div className="view-cluster in-tabs" role="group" aria-label="Shown in Studio's view">
+      <OverlaySync />
+      <SplitMenu toggle={<OverlaysToggle />} title="Overlay options" width={320}>
+        <OverlaysOptions />
+      </SplitMenu>
+      <SplitMenu toggle={<HandlesToggle />} title="Handle options" width={300}>
+        <HandlesOptions />
+      </SplitMenu>
+    </div>
+  );
+}
 
 /**
  * What's drawn in Studio's view, in one compact group: motion paths, ghosts, overlays and handles, each an icon

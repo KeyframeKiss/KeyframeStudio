@@ -3,7 +3,7 @@ import { PageEmpty } from './EditorBits';
 import { RangeNumber } from './DragNumber';
 import { bridge } from '../bridge/client';
 import { ALL_FACE_BONES, FACE_FEATURES, RANGES, isPaired, twinOf, type Channel, type FaceBone } from '../lib/faceBones';
-import { showTab, selectedCharacters, toast, useStore } from '../state/store';
+import { selectedCharacters, toast, useStore } from '../state/store';
 import { FacePresets } from './FacePresets';
 import { ExpressionControls } from './ExpressionControls';
 import { ShapesPanel } from './ShapesPanel';
@@ -417,7 +417,6 @@ export function FaceStudio() {
             >
               Plain background
             </button>
-            <button className="btn solid" onClick={() => showTab('animate', 'face')}>Animate expression</button>
           </div>
         </div>
         <ErrorBoundary key={isExpr ? 'expr' : 'face'} name={isExpr ? 'Saved expressions' : 'Saved faces'}>

@@ -141,7 +141,7 @@ namespace StudioEX.Bridge.Api
             catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Sculpting won't be saved with cards (KKAPI): " + e.Message); }
             if (TimelineApi.Available)
             {
-                try { RegisterTracks(); }
+                try { Tracks.Register(); }
                 catch (Exception e) { StudioBridgePlugin.Logger.LogWarning("Sculpt layers can't be animated (Timeline): " + e.Message); }
             }
         }
@@ -238,12 +238,13 @@ namespace StudioEX.Bridge.Api
                 if (!on) { EndStroke(true); _hover = null; }
                 _on = on;
             }
+            if (a.Keys.Any(k => !BrushArgs.Contains(k))) SendSettings(); // the app's other window shows it too
             return State(a);
         }
 
         private static Dictionary<string, object> SettingsOut() => new Dictionary<string, object>
         {
-            { "brush", Set.Brush }, { "radius", (double)Set.Radius }, { "strength", (double)Set.Strength },
+            { "on", Instance != null && Instance._on }, { "brush", Set.Brush }, { "radius", (double)Set.Radius }, { "strength", (double)Set.Strength },
             { "mirror", Set.Mirror }, { "follow", Set.Follow }, { "wire", Set.Wire }, { "wireAlpha", (double)Set.WireAlpha }, { "maskTint", Set.MaskTint }, { "tool", Set.Tool }, { "wetBrush", Set.WetBrush }, { "maskAlpha", (double)Set.MaskAlpha }, { "keepOnReplace", Set.KeepOnReplace }, { "mode", Set.Mode }, { "pick", Set.Pick }, { "falloff", Set.Falloff }, { "soft", (double)Set.Soft }, { "pen", Set.Pen }, { "pressure", (double)PenPressure() }, { "part", Set.Part },
         };
 
@@ -735,59 +736,63 @@ namespace StudioEX.Bridge.Api
 
         // ------------------------------------------------------------------ Timeline: a layer's weight as a track
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void RegisterTracks()
+        /// <summary>On its own: without Timeline a class holding these delegates can't load, and would take ShapeApi with it.</summary>
+        private static class Tracks
         {
-            Layer LayerFor(ObjectCtrlInfo oci, object p)
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            internal static void Register()
             {
-                var cs = oci is OCIChar c ? ShapeOf(c.charInfo, false) : null;
-                return cs != null && int.TryParse(p as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) ? cs.LayerOf(id) : null;
+                Layer LayerFor(ObjectCtrlInfo oci, object p)
+                {
+                    var cs = oci is OCIChar c ? ShapeOf(c.charInfo, false) : null;
+                    return cs != null && int.TryParse(p as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) ? cs.LayerOf(id) : null;
+                }
+                TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.weight", "Sculpt layer weight",
+                    (oci, p, l, r, f) => { var x = LayerFor(oci, p); if (x != null) x.Weight = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
+                    null,
+                    oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.Layers.Count > 0,
+                    (oci, p) => LayerFor(oci, p)?.Weight ?? 0f,
+                    (p, node) => float.Parse(node.Attributes["value"].Value, CultureInfo.InvariantCulture),
+                    (p, w, o) => w.WriteAttributeString("value", ((float)o).ToString("R", CultureInfo.InvariantCulture)),
+                    oci => (oci is OCIChar c ? ShapeOf(c.charInfo, false)?.Active ?? -1 : -1).ToString(CultureInfo.InvariantCulture),
+                    (oci, node) => node.Attributes["parameter"]?.Value,
+                    (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
+                    null, true,
+                    (name, oci, p) => "Sculpt: " + (LayerFor(oci, p)?.Name ?? "layer " + p)));
+                // Character › Wet: how much of the painted wetness shows
+                // a liquid by its id (older tracks said "amount": the first liquid)
+                WetLayer WetFor(ObjectCtrlInfo oci, object p)
+                {
+                    var cs = oci is OCIChar c ? ShapeOf(c.charInfo, false) : null;
+                    if (cs == null) return null;
+                    return int.TryParse(p as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) ? cs.WetLayers.FirstOrDefault(l => l.Id == id) : cs.WetLayers.FirstOrDefault();
+                }
+                TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.wet", "Liquid amount",
+                    (oci, p, l, r, f) => { var x = WetFor(oci, p); if (x != null) x.Amount = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
+                    null,
+                    oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.WetLayers.Count > 0,
+                    (oci, p) => WetFor(oci, p)?.Amount ?? 0f,
+                    (p, node) => float.Parse(node.Attributes["value"].Value, CultureInfo.InvariantCulture),
+                    (p, w, o) => w.WriteAttributeString("value", ((float)o).ToString("R", CultureInfo.InvariantCulture)),
+                    oci => (oci is OCIChar c ? ShapeOf(c.charInfo, false)?.WetActive ?? -1 : -1).ToString(CultureInfo.InvariantCulture),
+                    (oci, node) => node.Attributes["parameter"]?.Value ?? "amount",
+                    (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
+                    null, true,
+                    (name, oci, p) => "Liquid: " + (WetFor(oci, p)?.Name ?? "liquid")));
+                // … and how far the drips have run
+                TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.drips", "Drips run",
+                    (oci, p, l, r, f) => { var x = oci is OCIChar c ? ShapeOf(c.charInfo, false) : null; if (x != null) x.DripRun = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
+                    null,
+                    oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.Drips.Count > 0,
+                    (oci, p) => (oci is OCIChar c ? ShapeOf(c.charInfo, false)?.DripRun : null) ?? 1f,
+                    (p, node) => float.Parse(node.Attributes["value"].Value, CultureInfo.InvariantCulture),
+                    (p, w, o) => w.WriteAttributeString("value", ((float)o).ToString("R", CultureInfo.InvariantCulture)),
+                    oci => "run",
+                    (oci, node) => node.Attributes["parameter"]?.Value ?? "run",
+                    (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
+                    null, true,
+                    (name, oci, p) => "Drips run"));
             }
-            TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.weight", "Sculpt layer weight",
-                (oci, p, l, r, f) => { var x = LayerFor(oci, p); if (x != null) x.Weight = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
-                null,
-                oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.Layers.Count > 0,
-                (oci, p) => LayerFor(oci, p)?.Weight ?? 0f,
-                (p, node) => float.Parse(node.Attributes["value"].Value, CultureInfo.InvariantCulture),
-                (p, w, o) => w.WriteAttributeString("value", ((float)o).ToString("R", CultureInfo.InvariantCulture)),
-                oci => (oci is OCIChar c ? ShapeOf(c.charInfo, false)?.Active ?? -1 : -1).ToString(CultureInfo.InvariantCulture),
-                (oci, node) => node.Attributes["parameter"]?.Value,
-                (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
-                null, true,
-                (name, oci, p) => "Sculpt: " + (LayerFor(oci, p)?.Name ?? "layer " + p)));
-            // Character › Wet: how much of the painted wetness shows
-            // a liquid by its id (older tracks said "amount": the first liquid)
-            WetLayer WetFor(ObjectCtrlInfo oci, object p)
-            {
-                var cs = oci is OCIChar c ? ShapeOf(c.charInfo, false) : null;
-                if (cs == null) return null;
-                return int.TryParse(p as string, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id) ? cs.WetLayers.FirstOrDefault(l => l.Id == id) : cs.WetLayers.FirstOrDefault();
-            }
-            TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.wet", "Liquid amount",
-                (oci, p, l, r, f) => { var x = WetFor(oci, p); if (x != null) x.Amount = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
-                null,
-                oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.WetLayers.Count > 0,
-                (oci, p) => WetFor(oci, p)?.Amount ?? 0f,
-                (p, node) => float.Parse(node.Attributes["value"].Value, CultureInfo.InvariantCulture),
-                (p, w, o) => w.WriteAttributeString("value", ((float)o).ToString("R", CultureInfo.InvariantCulture)),
-                oci => (oci is OCIChar c ? ShapeOf(c.charInfo, false)?.WetActive ?? -1 : -1).ToString(CultureInfo.InvariantCulture),
-                (oci, node) => node.Attributes["parameter"]?.Value ?? "amount",
-                (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
-                null, true,
-                (name, oci, p) => "Liquid: " + (WetFor(oci, p)?.Name ?? "liquid")));
-            // … and how far the drips have run
-            TL.AddInterpolableModel(new InterpolableModel("Keyframe Studio", "shape.drips", "Drips run",
-                (oci, p, l, r, f) => { var x = oci is OCIChar c ? ShapeOf(c.charInfo, false) : null; if (x != null) x.DripRun = Mathf.Clamp01(Mathf.LerpUnclamped((float)l, (float)r, f)); },
-                null,
-                oci => oci is OCIChar c && ShapeOf(c.charInfo, false)?.Drips.Count > 0,
-                (oci, p) => (oci is OCIChar c ? ShapeOf(c.charInfo, false)?.DripRun : null) ?? 1f,
-                (p, node) => float.Parse(node.Attributes["value"].Value, CultureInfo.InvariantCulture),
-                (p, w, o) => w.WriteAttributeString("value", ((float)o).ToString("R", CultureInfo.InvariantCulture)),
-                oci => "run",
-                (oci, node) => node.Attributes["parameter"]?.Value ?? "run",
-                (oci, w, p) => w.WriteAttributeString("parameter", (string)p),
-                null, true,
-                (name, oci, p) => "Drips run"));
         }
     }
 }

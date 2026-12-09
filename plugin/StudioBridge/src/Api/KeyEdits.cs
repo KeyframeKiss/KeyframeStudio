@@ -58,6 +58,8 @@ namespace StudioEX.Bridge.Api
         {
             public List<BaseKey> Base;
             public SortedList<float, object> Written;
+            /// <summary>The easings written that aren't straight (null: not known, an older scene).</summary>
+            public Dictionary<float, AnimationCurve> Eased;
         }
 
         // both replaced as a whole on every change, so undo keeps the old ones
@@ -70,7 +72,6 @@ namespace StudioEX.Bridge.Api
             r.Add("timeline.edits", a => EditsList());
             // {on?}: keying (K on changes, auto-key) goes on top instead of into the keys
             r.Add("timeline.editMode", a => { if (a.Has("on")) EditsOnTop = a.GetBool("on"); return new Dictionary<string, object> { { "on", EditsOnTop } }; });
-            r.Add("timeline.editKey", a => KeyOnTop(a.Has("t") ? a.GetFloat("t") : TL.playbackTime, true, false));
             r.Add("timeline.editSet", EditSet);
             r.Add("timeline.editDelete", a => { var ids = EditIds(a); return ChangeEdits("Delete edit", list => list.RemoveAll(e => ids.Contains(e.Id))); });
             r.Add("timeline.editMerge", EditsMerge);
@@ -174,10 +175,19 @@ namespace StudioEX.Bridge.Api
             foreach (var k in ip.keyframes)
             {
                 bool ours = h.Written.TryGetValue(k.Key, out var v) && Same(v, k.Value.value);
-                if (ours && under.TryGetValue(k.Key, out var b)) now.Add(b);
+                if (ours && under.TryGetValue(k.Key, out var b)) now.Add(SameEase(h, k.Key, k.Value.curve) ? b : new BaseKey { T = b.T, V = b.V, Curve = new AnimationCurve(k.Value.curve.keys) });
                 else if (!ours) now.Add(new BaseKey { T = k.Key, V = Under(k.Value.value, key, k.Key, edits), Curve = new AnimationCurve(k.Value.curve.keys) });
             }
             return now.Count > 0 ? now : LiveBase(ip);
+        }
+
+        /// <summary>The key's easing is still the one written (not changed by hand since).</summary>
+        private static bool SameEase(Held h, float t, AnimationCurve now)
+        {
+            if (h.Eased == null) return true;
+            if (!h.Eased.TryGetValue(t, out var was)) return Straight(now);
+            Keyframe[] a = was.keys, b = now.keys;
+            return a.Length == b.Length && !a.Where((k, i) => Mathf.Abs(k.time - b[i].time) + Mathf.Abs(k.value - b[i].value) + Mathf.Abs(k.inTangent - b[i].inTangent) + Mathf.Abs(k.outTangent - b[i].outTangent) > 1e-3f).Any();
         }
 
         private static void WriteBase(Interpolable ip, List<BaseKey> keys)
@@ -220,6 +230,7 @@ namespace StudioEX.Bridge.Api
             }
             var curves = under.ToDictionary(k => k.T, k => k.Curve);
             var written = new SortedList<float, object>();
+            var bent = new Dictionary<float, AnimationCurve>();
             ip.keyframes.Clear();
             for (int i = 0; i < times.Count; i++)
             {
@@ -228,8 +239,9 @@ namespace StudioEX.Bridge.Api
                 var v = OnTop(EvalBase(under, t), key, t, mine);
                 ip.keyframes[t] = new TLKeyframe(v, ip, whole ? new AnimationCurve(curves[t].keys) : AnimationCurve.Linear(0f, 0f, 1f, 1f));
                 written[t] = v;
+                if (whole && !Straight(curves[t])) bent[t] = curves[t];
             }
-            return new Held { Base = under, Written = written };
+            return new Held { Base = under, Written = written, Eased = bent };
         }
 
         private sealed class EditsUndo : IUndoEntry
@@ -255,7 +267,7 @@ namespace StudioEX.Bridge.Api
         /// One undo step: the edits become <paramref name="next"/>, the keys underneath go through <paramref name="map"/>
         /// (null: as they are), and every track involved is written again.
         /// </summary>
-        private static void Rewrite(string label, List<Edit> next, Func<string, List<BaseKey>, List<BaseKey>> map = null, bool reapply = true, IEnumerable<Interpolable> also = null, Action more = null)
+        private static void Rewrite(string label, List<Edit> next, Func<string, List<BaseKey>, List<BaseKey>> map = null, bool reapply = true, IEnumerable<Interpolable> also = null, Action more = null, IUndoEntry made = null)
         {
             var tracks = EditTracks();
             var keys = new HashSet<string>(_held.Keys.Concat(next.SelectMany(e => e.Parts.Keys)).Where(tracks.ContainsKey));
@@ -264,6 +276,7 @@ namespace StudioEX.Bridge.Api
             UndoStack.BeginGroup();
             try
             {
+                UndoStack.Push(made); // tracks made for this: undone last, after their keys
                 UndoStack.Push(new EditsUndo());
                 History.Record(bases.Keys.Select(k => tracks[k]).Concat(also ?? new Interpolable[0]));
                 more?.Invoke();
@@ -412,9 +425,8 @@ namespace StudioEX.Bridge.Api
             }
             Rewrite("Edit on top", next, null, false, plain, () =>
             {
-                if (created.Count > 0) UndoStack.Push(new TimelineUndo(created, "Edit on top"));
                 foreach (var ip in plain) AddOrUpdateKey(ip, t);
-            });
+            }, created.Count > 0 ? new TimelineUndo(created, "Edit on top") : null);
             if (settledOnly) RebaseKeyed(changes);
             else Rebase();
             if (PoseStale && Changes(includeNew, settledOnly).Count == 0) { Reapply(); Rebase(); }
@@ -476,17 +488,23 @@ namespace StudioEX.Bridge.Api
 
         // ---- clips: all keys of some tracks as one piece
 
-        private static void MakeRoom(float end) { if (end > TL.duration + 1e-4f) F_duration.SetValue(Ready, end); }
+        /// <summary>The timeline made longer when needed (inside the undo step of what needs it).</summary>
+        private static void MakeRoom(float end)
+        {
+            if (end <= TL.duration + 1e-4f) return;
+            UndoStack.Push(new DurationUndo(TL.duration));
+            F_duration.SetValue(Ready, end);
+        }
 
         /// <summary>The same change to every key of the tracks, edited ones underneath their edits; those edits go along.</summary>
-        private static void MapClip(List<Interpolable> tracks, string label, Func<string, List<BaseKey>, List<BaseKey>> edited, Action<Interpolable> plain, Action<Edit> along)
+        private static void MapClip(List<Interpolable> tracks, string label, Func<string, List<BaseKey>, List<BaseKey>> edited, Action<Interpolable> plain, Action<Edit> along, float end = 0f)
         {
             DropDead();
             var mine = new HashSet<string>(tracks.Where(Editable).Select(EditKey));
             var direct = tracks.Where(ip => !Editable(ip) || !_held.ContainsKey(EditKey(ip))).ToList();
             var next = _edits.Select(e => e.Copy()).ToList();
             if (along != null) foreach (var e in next.Where(e => e.Parts.Keys.All(mine.Contains))) along(e);
-            Rewrite(label, next, (key, under) => mine.Contains(key) ? edited(key, under) : under, true, direct, () => { foreach (var ip in direct) plain(ip); });
+            Rewrite(label, next, (key, under) => mine.Contains(key) ? edited(key, under) : under, true, direct, () => { MakeRoom(end); foreach (var ip in direct) plain(ip); });
         }
 
         private static List<Interpolable> ClipTracks(Dictionary<string, object> a)
@@ -506,7 +524,7 @@ namespace StudioEX.Bridge.Api
             float first = pivot + (lo - pivot) * scale + dt;
             if (first < 0f) dt -= first; // it stops at the start
             Func<float, float> map = t => Mathf.Max(0f, pivot + (t - pivot) * scale + dt);
-            MakeRoom(map(tracks.Max(ip => ip.keyframes.Keys[ip.keyframes.Count - 1])));
+            float end = map(tracks.Max(ip => ip.keyframes.Keys[ip.keyframes.Count - 1]));
             MapClip(tracks, Mathf.Approximately(scale, 1f) ? "Move clip" : "Stretch clip",
                 (key, under) => under.Select(k => new BaseKey { T = map(k.T), V = k.V, Curve = k.Curve }).ToList(),
                 ip =>
@@ -515,7 +533,7 @@ namespace StudioEX.Bridge.Api
                     ip.keyframes.Clear();
                     foreach (var k in all) ip.keyframes[map(k.Key)] = k.Value;
                 },
-                e => { e.Start = map(e.Start); e.End = map(e.End); e.In *= scale; e.Out *= scale; });
+                e => { e.Start = map(e.Start); e.End = map(e.End); e.In *= scale; e.Out *= scale; }, end);
             return (double)dt;
         }
 
@@ -539,7 +557,13 @@ namespace StudioEX.Bridge.Api
                 var before = ip.keyframes.LastOrDefault(k => k.Key < from - 1e-4f);
                 foreach (var t in ip.keyframes.Keys.Where(t => t < from - 1e-4f || t > to + 1e-4f).ToList()) if (ip.keyframes.Count > 1) ip.keyframes.Remove(t);
                 if (before.Value != null && !FindKey(ip, from, out _)) ip.keyframes[from] = before.Value;
-            }, null);
+            }, e =>
+            {
+                // an edit only over what's cut off goes; one reaching into it ends there
+                if (e.End <= from + 0.02f || e.Start >= to - 0.02f) { e.Parts.Clear(); return; }
+                if (e.Start < from) { e.In = Mathf.Max(0f, e.In - (from - e.Start)); e.Start = from; }
+                if (e.End > to) { e.Out = Mathf.Max(0f, e.Out - (e.End - to)); e.End = to; }
+            });
             return true;
         }
 
@@ -550,7 +574,6 @@ namespace StudioEX.Bridge.Api
             int times = Mathf.Clamp(a.GetInt("times", 1), 1, 50);
             float lo = tracks.Min(ip => ip.keyframes.Keys[0]), hi = tracks.Max(ip => ip.keyframes.Keys[ip.keyframes.Count - 1]), len = hi - lo;
             if (len < 0.02f) throw new BridgeException("There's nothing to repeat");
-            MakeRoom(hi + len * times);
             MapClip(tracks, "Repeat clip", (key, under) =>
             {
                 var l = under.ToList();
@@ -572,7 +595,7 @@ namespace StudioEX.Bridge.Api
                         if (FindKey(ip, t, out var same)) ip.keyframes.Remove(same);
                         ip.keyframes[t] = new TLKeyframe(k.Value.value, ip, new AnimationCurve(k.Value.curve.keys));
                     }
-            }, null);
+            }, null, hi + len * times);
             return true;
         }
 
@@ -619,10 +642,19 @@ namespace StudioEX.Bridge.Api
                 {
                     { "base", h.Value.Base.Select(k => (object)new List<object> { (double)k.T, Flat(k.V).Select(f => (object)(double)f).ToList(), CurveToList(k.Curve) }).ToList() },
                     { "written", h.Value.Written.Select(k => (object)new List<object> { (double)k.Key, Flat(k.Value).Select(f => (object)(double)f).ToList() }).ToList() },
+                    { "eased", h.Value.Eased?.Select(k => (object)new List<object> { (double)k.Key, CurveToList(k.Value) }).ToList() },
                 }) },
         };
 
-        private static float[] Floats(object l) => ((List<object>)l).Select(Convert.ToSingle).ToArray();
+        private static float[] Floats(object l)
+        {
+            var f = ((List<object>)l).Select(Convert.ToSingle).ToArray();
+            if (f.Length != 3 && f.Length != 4 || f.Any(x => !Finite(x))) throw new FormatException("not an offset");
+            return f;
+        }
+
+        private static bool Finite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
+        private static float Within(float f, float max) => Finite(f) ? Mathf.Clamp(f, 0f, max) : 0f;
 
         private static void LoadEdits(Dictionary<string, object> d, Func<int, int?> idNow)
         {
@@ -642,6 +674,12 @@ namespace StudioEX.Bridge.Api
                     Id = edits.Any(o => o.Id == x.GetString("id")) ? Guid.NewGuid().ToString("N").Substring(0, 8) : x.GetString("id"), Name = x.GetString("name") ?? "", Oci = oci.Value, Owner = SceneApi.FindOci(oci.Value), Start = x.GetFloat("start"), End = x.GetFloat("end"),
                     In = x.GetFloat("in"), Out = x.GetFloat("out"), Strength = x.GetFloat("strength", 1f), On = x.GetBool("on", true),
                 };
+                // a scene can be someone else's: the same limits as EditSet (no timeline is longer than a few hours)
+                e.Start = Within(e.Start, 36000f);
+                e.End = Mathf.Max(e.Start + 0.02f, Within(e.End, 36001f));
+                e.In = Within(e.In, e.End - e.Start);
+                e.Out = Within(e.Out, e.End - e.Start - e.In);
+                e.Strength = Within(e.Strength, 2f);
                 foreach (var p in x.GetObject("parts")) { var k = rekey(p.Key); if (k != null) e.Parts[k] = Floats(p.Value); }
                 edits.Add(e);
             }
@@ -654,11 +692,12 @@ namespace StudioEX.Bridge.Api
                 foreach (List<object> k in v.GetList("written")) written[Convert.ToSingle(k[0])] = Unflat(Floats(k[1]));
                 held[key] = new Held
                 {
-                    Base = v.GetList("base").Cast<List<object>>().Select(k => new BaseKey
+                    Base = v.GetList("base").Cast<List<object>>().GroupBy(k => Convert.ToSingle(k[0])).Select(g => g.First()).Select(k => new BaseKey
                     {
                         T = Convert.ToSingle(k[0]), V = Unflat(Floats(k[1])), Curve = k[2] is List<object> c ? ListToCurve(c) : AnimationCurve.Linear(0f, 0f, 1f, 1f),
                     }).ToList(),
                     Written = written,
+                    Eased = v.TryGetValue("eased", out var el) && el is List<object> bent ? bent.OfType<List<object>>().GroupBy(k => Convert.ToSingle(k[0])).ToDictionary(g => g.Key, g => ListToCurve((List<object>)g.First()[1])) : null,
                 };
             }
             _edits = edits;

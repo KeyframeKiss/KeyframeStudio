@@ -20,13 +20,15 @@ namespace StudioEX.Bridge.Api
     /// a duration with an easing, turning gradually to face the way it goes — as ordinary position and rotation keys
     /// in a "Path:" folder, so scrubbing, playing and renders always agree. A character can walk it instead: the
     /// Motion builder's walk, feet planted, carried along the path rather than straight ahead.
-    /// Saved with the scene; every change is one undo step (a walk's rebuild is its own).
+    /// Saved with the scene; every change is one undo step.
     /// </summary>
     internal static partial class TimelineImpl
     {
         internal sealed class Rider
         {
             public int Obj;
+            public ObjectCtrlInfo Owner; // a deleted object's number can go to another one
+            public ObjectCtrlInfo Oci { get { var o = SceneApi.FindOci(Obj); return Owner == null || Owner == o ? o : null; } }
             /// <summary>"glide": along it by the timeline; "walk": a character's Motion builder walk carries it.</summary>
             public string Mode = "glide";
             public float Start, Duration = 4f;
@@ -112,7 +114,7 @@ namespace StudioEX.Bridge.Api
                     { "length", Math.Round(curve.Length, 3) },
                     // the curve as drawn, for the map
                     { "curve", curve.P.Where((_, i) => i % 2 == 0 || i == curve.P.Length - 1).Select(V).ToList() },
-                    { "riders", Riders.Select(r => { var w = r.Wire(); var o = SceneApi.FindOci(r.Obj); w["name"] = o != null ? SceneApi.DisplayName(o) : "(gone)"; w["type"] = SceneApi.TypeName(o); return (object)w; }).ToList() },
+                    { "riders", Riders.Select(r => { var w = r.Wire(); var o = r.Oci; w["name"] = o != null ? SceneApi.DisplayName(o) : "(gone)"; w["type"] = SceneApi.TypeName(o); return (object)w; }).ToList() },
                 };
             }
 
@@ -292,17 +294,24 @@ namespace StudioEX.Bridge.Api
             return AllPaths.FirstOrDefault(p => p.Id == id) ?? throw new BridgeException("That path is gone");
         }
 
-        private static object PathList() => new Dictionary<string, object> { { "paths", AllPaths.Select(p => (object)p.Wire()).ToList() } };
+        private static object PathList() { DropGone(); return new Dictionary<string, object> { { "paths", AllPaths.Select(p => (object)p.Wire()).ToList() } }; }
+
+        /// <summary>Riders deleted since go.</summary>
+        private static void DropGone() { foreach (var p in AllPaths) p.Riders.RemoveAll(r => r.Oci == null); }
+
+        private static PathsUndo _pathStep; // the change being made (its walks are undone with it)
+        private static PathData _dragFrom;  // a drag going on: the path as it was before
 
         /// <summary>A change to the paths as one undo step (the paths as they were, and the keys rebaked from them).</summary>
         private static object PathEdit(string label, Func<PathData> edit)
         {
             var _ = Ready;
             object result;
+            DropGone();
             UndoStack.BeginGroup();
             try
             {
-                UndoStack.Push(new PathsUndo(label));
+                UndoStack.Push(_pathStep = new PathsUndo(label));
                 var p = edit();
                 result = p != null ? (object)p.Wire() : PathList();
             }
@@ -321,6 +330,7 @@ namespace StudioEX.Bridge.Api
         internal static void PathsReset()
         {
             AllPaths.Clear();
+            _dragFrom = null;
             PathsChanged();
         }
 
@@ -361,12 +371,18 @@ namespace StudioEX.Bridge.Api
             if (a.GetBool("preview"))
             {
                 // the line follows the drag; nothing is rebaked or put on undo until it's let go
+                if (_dragFrom?.Id != p.Id) _dragFrom = p.Copy();
                 p.Read(a);
                 return p.Wire();
             }
+            // undo goes back to where the drag began
+            var dragged = _dragFrom?.Id == p.Id ? p.Copy() : null;
+            if (dragged != null) { p.Points = _dragFrom.Points; p.Closed = _dragFrom.Closed; p.Color = _dragFrom.Color; }
+            _dragFrom = null;
             bool geometry = a.ContainsKey("points") || a.ContainsKey("closed");
             return PathEdit(geometry ? "Move a path" : "Path", () =>
             {
+                if (dragged != null) { p.Points = dragged.Points; p.Closed = dragged.Closed; p.Color = dragged.Color; }
                 p.Read(a);
                 if (geometry) Rebake(p);
                 return p;
@@ -390,13 +406,15 @@ namespace StudioEX.Bridge.Api
             bool isNew = rd == null;
             if (isNew)
             {
-                rd = new Rider { Obj = obj, Start = Mathf.Max(0f, TimelineApi.PlaybackTime()) };
+                rd = new Rider { Obj = obj, Owner = oci, Start = Mathf.Max(0f, TimelineApi.PlaybackTime()) };
                 // a walking pace to start from
                 rd.Duration = Mathf.Max(1f, Sample(p).Length / 1.3f);
                 p.Riders.Add(rd);
             }
             rd.Read(a);
             if (rd.Mode == "walk" && !(oci is OCIChar)) throw new BridgeException("Only a character can walk a path");
+            if (rd.Mode == "walk" && !HasSeq((OCIChar)oci))
+                throw new BridgeException("Give " + SceneApi.DisplayName(oci) + " a walk in the Motion builder first (Animate › Motion builder), then they can walk the path");
             Bake(p, rd);
             return p;
         });
@@ -416,7 +434,7 @@ namespace StudioEX.Bridge.Api
         private static void Unride(PathData p, Rider rd)
         {
             p.Riders.Remove(rd);
-            var o = SceneApi.FindOci(rd.Obj);
+            var o = rd.Oci;
             if (o == null) return;
             if (rd.Mode == "walk" && o is OCIChar c) { RebuildWalk(c); return; }
             var s = Ready;
@@ -434,7 +452,7 @@ namespace StudioEX.Bridge.Api
         /// <summary>A rider's keys made from the path: a glide's position (and heading) keys, or its character's walk rebuilt.</summary>
         private static void Bake(PathData p, Rider rd)
         {
-            var o = SceneApi.FindOci(rd.Obj);
+            var o = rd.Oci;
             if (o == null) { p.Riders.Remove(rd); return; }
             if (rd.Mode == "walk")
             {
@@ -497,7 +515,7 @@ namespace StudioEX.Bridge.Api
             var made = new[] { TrackOf(o, "guideObjectPos"), rd.Face ? TrackOf(o, "guideObjectRot") : null }.Where(ip => ip != null).ToList();
             foreach (var ip in made) ip.enabled = true;
             FileInFolder(o, PathFolderName(o), made);
-            if (rd.Start + rd.Duration > TL.duration + 1e-4f) F_duration.SetValue(Ready, rd.Start + rd.Duration);
+            MakeRoom(rd.Start + rd.Duration);
             RefreshView();
         }
 
@@ -518,17 +536,18 @@ namespace StudioEX.Bridge.Api
         {
             foreach (var p in AllPaths)
                 foreach (var rd in p.Riders)
-                    if (rd.Obj == charId && rd.Mode == "walk") return new KeyValuePair<PathData, Rider>(p, rd);
+                    if (rd.Obj == charId && rd.Mode == "walk" && rd.Oci != null) return new KeyValuePair<PathData, Rider>(p, rd);
             return null;
         }
+
+        private static bool HasSeq(OCIChar c) => Seqs.TryGetValue(c.objectInfo.dicKey, out var seq) && seq.GetList("blocks").Count > 0;
 
         /// <summary>The character's Motion builder walk built again (now along its path, or straight again).</summary>
         private static void RebuildWalk(OCIChar c)
         {
             int id = c.objectInfo.dicKey;
-            if (!Seqs.TryGetValue(id, out var seq) || seq.GetList("blocks").Count == 0)
-                throw new BridgeException("Give " + SceneApi.DisplayName(c) + " a walk in the Motion builder first (Animate › Motion builder), then they can walk the path");
-            BuildQueue[id] = new Job { Seq = seq, Label = "Walk a path" };
+            if (!HasSeq(c)) return; // its motion was cleared: nothing to carry
+            BuildQueue[id] = new Job { Seq = Seqs[id], Label = "Walk a path", Joins = _pathStep };
             if (!_building) StudioBridgePlugin.Instance.StartCoroutine(BuildLoop());
         }
 
@@ -627,6 +646,7 @@ namespace StudioEX.Bridge.Api
                                         // an object from the saved scene has a new id once loaded
                                         if (!loadedItems.TryGetValue(ro.GetInt("obj", int.MinValue), out var oci) || oci == null) continue;
                                         rd.Obj = oci.objectInfo.dicKey;
+                                        rd.Owner = oci;
                                         p.Riders.Add(rd);
                                     }
                                     AllPaths.Add(p);
@@ -650,7 +670,7 @@ namespace StudioEX.Bridge.Api
             private void OnRenderObject()
             {
                 var cam = Camera.current;
-                if (AllPaths.Count == 0 || cam == null || cam != Camera.main || cam.targetTexture != null || Atmos.Rendering) return;
+                if (AllPaths.Count == 0 || cam == null || cam != Camera.main || cam.targetTexture != null || Atmos.Rendering) return; // (a render's or still's frame)
                 if (_mat == null)
                 {
                     var sh = Shader.Find("Hidden/Internal-Colored");

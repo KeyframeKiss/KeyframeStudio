@@ -222,9 +222,6 @@ export interface AppState {
   unreadMessages: number;
 
   centerView: 'dope' | 'graph';
-  leftTab: 'scene' | 'tracks' | 'poses' | 'camera';
-  rightTab: 'inspector' | 'object' | 'character' | 'look' | 'translate';
-  sceneBrowser: boolean;
   translateQuery: string;
   /** Bumped on every timeline/scene refresh so panels can re-fetch derived data. */
   revision: number;
@@ -274,7 +271,6 @@ export interface AppState {
   /** Key edits were made but Studio held them back to protect the unkeyed changes (the pose doesn't show them yet). */
   poseStale: boolean;
   groupMode: 'objects' | 'folders';
-  settingsOpen: boolean;
 
   workspace: Workspace;
   /** the workspace before Settings was opened (the gear button goes back to it) */
@@ -289,8 +285,6 @@ export interface AppState {
   helpOpen: boolean;
   /** the characters the animation browser window is open for (null = closed) */
   animBrowserFor: number[] | null;
-  /** Experimental live preview window (a trial). */
-  previewOpen: boolean;
   /** Material tweaks queued to be saved with the next look preset. */
   lookRules: { shader: string; prop: string; type: 'float' | 'color'; value: number | number[]; parts?: string[] }[];
   /** Running batch translation (Settings › Translations), shown as progress in the status bar. */
@@ -306,6 +300,7 @@ const WORKSPACES: Workspace[] = ['animate', 'pose', 'look', 'shoot', 'library', 
 
 export function setWorkspace(w: Workspace) {
   const cur = get().workspace;
+  if (get().miniMode) void setMiniMode(false); // mini mode has no pages
   set({ workspace: w, ...(w === 'animate' ? {} : { loopShot: false }), ...(w === 'settings' && cur !== 'settings' ? { lastWorkspace: cur } : {}) });
   if (w !== 'settings') lsSet('studioex.workspace', w);
 }
@@ -352,9 +347,6 @@ export const useStore = create<AppState>(() => ({
   messages: [],
   unreadMessages: 0,
   centerView: (lsGet('studioex.view') as 'dope' | 'graph') || 'dope',
-  leftTab: 'scene',
-  rightTab: 'inspector',
-  sceneBrowser: false,
   translateQuery: '',
   translateJob: null,
   revision: 0,
@@ -379,11 +371,10 @@ export const useStore = create<AppState>(() => ({
   miniMode: false,
   shots: [], selShotId: null, liveCuts: false, studioEdit: false, angles: [], keyedShots: [], workingShotId: null, frameFullTimeline: false, loopShot: false, renderShotIds: null, sceneName: null, sceneBusy: null, sceneFilter: 'all',
   groupMode: (lsGet('studioex.groupMode') as 'objects' | 'folders') || 'objects',
-  settingsOpen: false,
   workspace: WORKSPACES.includes(lsGet('studioex.workspace') as Workspace) && lsGet('studioex.workspace') !== 'settings' ? (lsGet('studioex.workspace') as Workspace) : 'animate',
   lastWorkspace: 'animate',
   libraryPage: 'scenes',
-  settingsPage: 'settings',
+  settingsPage: 'appearance',
   clipShelf: (() => {
     try {
       return localStorage.getItem('kf.clipShelf') === '1';
@@ -401,7 +392,6 @@ export const useStore = create<AppState>(() => ({
   paletteOpen: false,
   helpOpen: false,
   animBrowserFor: null,
-  previewOpen: false,
   lookRules: [],
 }));
 
@@ -671,7 +661,7 @@ export function loadBeats(): Promise<void> {
 /** Mini mode on/off: the window becomes a small timeline strip kept on top of other windows, or goes back. */
 export async function setMiniMode(on: boolean) {
   const r = await window.studioEx?.setMini?.(on).catch(() => on);
-  set({ miniMode: r ?? on });
+  set({ miniMode: r ?? on, helpOpen: false });
 }
 
 /** Play the audio this much early while the timeline plays (headphones heard late); this PC only, not in renders. */
@@ -805,7 +795,6 @@ export function editTranslation(text: string) {
   openLibrary('translate');
 }
 
-/** Switch workspace and bring one of its center sub-tabs forward (e.g. Animate › Face). */
 /** The Motion builder's motion clip shelf, open or shut (remembered). */
 export function setClipShelf(open: boolean) {
   set({ clipShelf: open });
@@ -828,6 +817,7 @@ const MOVED: Record<string, { ws: Workspace; tab?: string; library?: LibraryPage
   'look:effects': { ws: 'look', tab: 'picture' },
 };
 
+/** Switch workspace and bring one of its center sub-tabs forward (e.g. Animate › Face). */
 export function showTab(workspace: Workspace, tab: string) {
   const moved = MOVED[`${workspace}:${tab}`];
   if (moved) {
@@ -849,17 +839,6 @@ export function showTab(workspace: Workspace, tab: string) {
   const selectTab = () => window.dispatchEvent(new CustomEvent('kf:center-tab', { detail: { ws: workspace, tab } }));
   if (alreadyMounted) selectTab();
   else if (!stored) requestAnimationFrame(selectTab);
-}
-
-/** Switch workspace and open (and scroll to) one of its side-panel groups. */
-export function showPanel(workspace: Workspace, group: string) {
-  try {
-    localStorage.setItem(`kf.group.${workspace}.${group}`, '1');
-  } catch {
-    /* ignore */
-  }
-  setWorkspace(workspace);
-  requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('kf:reveal-group', { detail: { ws: workspace, id: group } })));
 }
 
 const set = useStore.setState;
@@ -1153,6 +1132,7 @@ export function initBridge() {
     if (undo) return;
     toast(`Now ${name.trim()}${lost.length ? `. Didn't fit: ${swapLost(lost)}` : ''}`, 'done');
   });
+  bridge.on('history', () => window.dispatchEvent(new Event('kf:history'))); // undo or redo, here or in the floating tools
   bridge.on('scene.busy', (d) => applySceneBusy(d as SceneBusyState));
   bridge.on('scene.file', (name) => set({ sceneName: typeof name === 'string' ? name : null }));
   bridge.on('scene.reset', () => {
@@ -1424,6 +1404,7 @@ export function copySelected() {
   const refs = selectedKeyRefs();
   if (!refs.length) return;
   set({ clipboard: { refs, base: Math.min(...refs.map((r) => r.t)) } });
+  void call('timeline.rememberKeys', { keys: refs }); // pasted as they are now, even deleted since
   toast(`Copied ${refs.length} key${refs.length > 1 ? 's' : ''}`);
 }
 
@@ -1433,10 +1414,12 @@ export async function pasteAtPlayhead() {
   if (!clip || !tl) return;
   const at = get().snap ? snapToFrame(liveTime(), tl.fps) : liveTime();
   const dt = at - clip.base;
-  await edit('timeline.copyKeys', { keys: clip.refs, dt }, clip.refs.map((r) => ({ track: r.track, t: r.t + dt })));
+  const n = await edit<number>('timeline.pasteKeys', { dt }, clip.refs.map((r) => ({ track: r.track, t: r.t + dt })));
+  if (n === 0) toast("Those keys can't go here");
 }
 
 export async function duplicateSelectedToPlayhead() {
+  if (!selectedKeyRefs().length) return;
   copySelected();
   await pasteAtPlayhead();
 }
@@ -1447,7 +1430,6 @@ export async function undo() {
   tick('undo', r === false ? 'no' : 'undo');
   if (r === false) toast('Nothing to undo');
   else if (r) toast(`Undid: ${r}`);
-  window.dispatchEvent(new Event('kf:history'));
   await Promise.all([refreshTimeline(), refreshScene()]);
 }
 export async function redo() {
@@ -1455,7 +1437,6 @@ export async function redo() {
   tick('redo', r === false ? 'no' : 'redo');
   if (r === false) toast('Nothing to redo');
   else if (r) toast(`Redid: ${r}`);
-  window.dispatchEvent(new Event('kf:history'));
   await Promise.all([refreshTimeline(), refreshScene()]);
 }
 

@@ -48,6 +48,14 @@ function tickStep(pps: number) {
   return 300;
 }
 
+/** The blocks without one; with ripple, blocks right after it close the gap. */
+function without(blocks: Block[], gone: Block, ripple: boolean): Block[] {
+  const end = blockEnd(gone);
+  const rest = blocks.filter((x) => x.id !== gone.id);
+  if (!ripple || !rest.some((x) => Math.abs(x.start - end) < 1e-3)) return rest;
+  return rest.map((x) => (x.start >= end - 1e-3 ? { ...x, start: Math.max(0, x.start - gone.len) } : x));
+}
+
 /**
  * Animate › Motion: each character's motion as blocks on a lane — Studio clips and poses, one after another, each
  * blending in from the one before. Every change is built into keys (a "Motion" folder on the timeline).
@@ -121,8 +129,8 @@ export function MotionPage() {
   };
   const removeAll = () => {
     if (chara == null || !seq || picked.length === 0) return;
-    const ids = new Set(picked.map((b) => b.id));
-    void save(chara, seq.blocks.filter((b) => !ids.has(b.id)), picked.length > 1 ? `Remove ${picked.length} blocks` : 'Remove block');
+    const left = [...picked].sort((a, b) => b.start - a.start).reduce((all, b) => without(all, b, ripple), seq.blocks);
+    void save(chara, left, picked.length > 1 ? `Remove ${picked.length} blocks` : 'Remove block');
     pick(chara, null);
   };
   const blocksOf = (c: number) => (draft?.chara === c ? draft.blocks : (seqs[c]?.blocks ?? []));
@@ -296,13 +304,7 @@ export function MotionPage() {
     const cur = seqs[c];
     const gone = cur?.blocks.find((x) => x.id === id);
     if (!cur || !gone) return;
-    // ripple: blocks right after it close the gap
-    const end = blockEnd(gone);
-    const closes = ripple && cur.blocks.some((x) => x.id !== id && Math.abs(x.start - end) < 1e-3);
-    const blocks = cur.blocks
-      .filter((x) => x.id !== id)
-      .map((x) => (closes && x.start >= end - 1e-3 ? { ...x, start: Math.max(0, x.start - gone.len) } : x));
-    void save(c, blocks, 'Remove block');
+    void save(c, without(cur.blocks, gone, ripple), 'Remove block');
     pick(c, null);
   };
   const duplicate = (c: number, b: Block) => {
@@ -387,7 +389,7 @@ export function MotionPage() {
       <div className="mo-toolbar">
         <b className="mo-who" title={who}>{who}</b>
         <button className="btn solid" disabled={chara == null} onClick={() => setPicker({ kind: 'clip' })}>
-          <Icon name="animate" size={13} /> Add a clip
+          <Icon name="animate" size={13} /> Add an animation
         </button>
         <button className="btn solid" disabled={chara == null} onClick={() => setPicker({ kind: 'pose' })}>
           <Icon name="pose" size={13} /> Add a pose
@@ -411,7 +413,7 @@ export function MotionPage() {
         <span className="spacer" />
         {chara != null && <MotionOffChip only={[chara]} compact />}
         <button className={`btn solid ${clipShelf ? 'on' : ''}`} aria-pressed={clipShelf} onClick={() => setClipShelf(!clipShelf)} title="Your motion clips">
-          <Icon name="scissors" size={13} /> Clips
+          <Icon name="scissors" size={13} /> Motion clips
         </button>
         <span className="mo-status">
           {busy ? (building[chara!] > 0 ? `Building… ${Math.round(building[chara!] * 100)}%` : 'Building…') : seq?.blocks.length ? `${seq.blocks.length} block${seq.blocks.length > 1 ? 's' : ''} · ${seqEnd(seq).toFixed(2)} s · built` : 'No motion yet'}

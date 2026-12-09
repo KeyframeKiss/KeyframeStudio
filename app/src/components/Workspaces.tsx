@@ -13,6 +13,7 @@ import { ShotsPage } from './shots/ShotsPage';
 import { TemplatesPanel } from './TemplatesPanel';
 import { CharacterLibrary } from './CharacterLibrary';
 import { QuickActionsPage } from './QuickActions';
+import { putBrushAway } from '../lib/floatingTools';
 import { columns, leftCss, rightCss, setPanelSizes, usePanelSizes } from '../lib/layout';
 import { CleanupPanel } from './CleanupPanel';
 import { PathsPage } from './PathsPage';
@@ -50,15 +51,18 @@ import { TransportBar } from './Shell';
 import { TranslatePanel } from './TranslatePanel';
 import { FaceStudio } from './FaceStudio';
 import { ErrorBoundary } from './ErrorBoundary';
+import { FloatButton } from './FloatButton';
 import { ShortcutList } from './ShortcutList';
+import { PoseViewCluster } from './ViewCluster';
 import { DiagnosticsPage } from './DiagnosticsPage';
 import { HelpGuide } from './HelpGuide';
 import { AppearancePage } from './AppearancePage';
 
-export function Disconnected() {
+/** CharaStudio isn't connected, or (`timeline`: a page that can't do without it) its Timeline plugin is missing. */
+export function Disconnected({ timeline }: { timeline?: boolean }) {
   const status = useStore((s) => s.status);
   const hello = useStore((s) => s.hello);
-  if (status === 'open' && (!hello || hello.timeline)) return null;
+  if (status === 'open' && (!timeline || !hello || hello.timeline)) return null;
   return (
     <div className="disconnected">
       <div className="card">
@@ -75,12 +79,9 @@ export function Disconnected() {
           </>
         )}
         <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
-          {status !== 'open' && window.studioEx?.setup && (
-            <button className="btn primary" onClick={() => openLibrary('about')}>
-              Set up the bridge
-            </button>
-          )}
-          <button className="btn solid" onClick={() => openLibrary('about')}>Open diagnostics</button>
+          <button className={`btn ${status === 'open' ? 'solid' : 'primary'}`} onClick={() => openLibrary('about')}>
+            {status === 'open' ? 'Open diagnostics' : 'Set up the bridge'}
+          </button>
         </div>
       </div>
     </div>
@@ -169,7 +170,7 @@ function SubPage({ max = 760, children }: { max?: number; children: React.ReactN
 // ---------------------------------------------------------------------------
 // Animate: scene | Timeline / Motion builder (+ clip shelf) / Face / Cleanup + transport | keys, selected object
 // ---------------------------------------------------------------------------
-const ANIMATE_TABS: SubTab[] = [
+export const ANIMATE_TABS: SubTab[] = [
   { id: 'timeline', label: 'Timeline', icon: 'tracks', hint: 'Dope sheet and graph editor (Tab)' },
   { id: 'motion', label: 'Motion builder', icon: 'animate', hint: 'Blend clips and poses into keys' },
   { id: 'face', label: 'Face', icon: 'target', hint: 'Expressions, lip-sync, blinks' },
@@ -191,9 +192,9 @@ export function AnimateWorkspace() {
         <CenterTabBar tabs={ANIMATE_TABS} tab={tab} pick={pick} />
         {shot && <div className="working-shot">
           <b title={shot.name}>{shot.name}</b><span>{shot.start.toFixed(2)}–{shot.end.toFixed(2)} s</span>
-          <button className={`btn small ${loop ? 'on' : ''}`} aria-pressed={loop} onClick={() => useStore.setState({ loopShot: !loop })}>Loop shot</button>
-          {canRender && <button className="btn small" onClick={() => renderShots([shot.id])}>Render this shot</button>}
-          <button className="btn small" onClick={() => {
+          <button className={`btn small solid ${loop ? 'on' : ''}`} aria-pressed={loop} onClick={() => useStore.setState({ loopShot: !loop })}>Loop shot</button>
+          {canRender && <button className="btn small solid" onClick={() => renderShots([shot.id])}>Render this shot</button>}
+          <button className="btn small solid" onClick={() => {
             useStore.setState({ workingShotId: null, frameFullTimeline: true, loopShot: false });
             showTab('animate', 'timeline');
           }}>Show full timeline</button>
@@ -214,7 +215,7 @@ export function AnimateWorkspace() {
               </SubPage>
             )}
           </ErrorBoundary>
-          <Disconnected />
+          <Disconnected timeline />
         </div>
         <TransportBar />
       </main>
@@ -278,7 +279,7 @@ function AnimateInspector() {
 // ---------------------------------------------------------------------------
 // Character (internally 'pose'): scene | Poses / Animations / Face shape / Outfit / Body | the selected character's state
 // ---------------------------------------------------------------------------
-const POSE_TABS: SubTab[] = [
+export const POSE_TABS: SubTab[] = [
   { id: 'poses', label: 'Poses', icon: 'pose', hint: 'Pose library' },
   { id: 'posing', label: 'Posing', icon: 'target', hint: 'Pose editor' },
   { id: 'anims', label: 'Animations', icon: 'animate', hint: "Studio's animations" },
@@ -297,7 +298,7 @@ export function PoseWorkspace() {
       <Splitters ws="pose" />
       <ScenePanel />
       <main className="ws-center">
-        <CenterTabBar tabs={POSE_TABS} tab={tab} pick={pick} />
+        <CenterTabBar tabs={POSE_TABS} tab={tab} pick={pick} extra={(tab === 'posing' || tab === 'body') && <PoseViewCluster />} />
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
           <ErrorBoundary key={tab} name={POSE_TABS.find((t) => t.id === tab)?.label ?? tab}>
             {tab === 'poses' && <PosePanel wide />}
@@ -353,6 +354,12 @@ function BodyPage() {
   );
 }
 
+/** Leaving Sculpt or Wet (or nothing selected any more) puts the brush away; choosing another character keeps it. */
+function useBrushAway(id: number | null) {
+  const using = useStore((s) => s.status === 'open') && id != null;
+  useEffect(() => (using ? putBrushAway : undefined), [using]);
+}
+
 /** Character › Sculpt for the selected character. */
 function SculptTab() {
   // the selected characters and items (the first is the one the page shows; the brush works on all of them)
@@ -364,6 +371,7 @@ function SculptTab() {
     if (selKey) setMap(false);
   }, [selKey]);
   const id = ids.length ? ids[0] : map ? -2 : null;
+  useBrushAway(id);
   if (id == null)
     return (
       <div className="pg">
@@ -396,6 +404,7 @@ function WetTab() {
     if (selKey) setMap(false);
   }, [selKey]);
   const id = ids.length ? ids[0] : map ? -2 : null;
+  useBrushAway(id);
   if (id == null)
     return (
       <div className="pg">
@@ -447,7 +456,7 @@ function OutfitPage() {
       <Columns>
         <Col>
           <div className="outfit-col">
-            <CharacterPanel bare sections={['outfit']} />
+            <CharacterPanel />
           </div>
         </Col>
         <Col>
@@ -463,7 +472,7 @@ function OutfitPage() {
 // ---------------------------------------------------------------------------
 // Look: scene (for material targets) | Presets / Settings / Lighting (no side panel: everything is wide)
 // ---------------------------------------------------------------------------
-const LOOK_TABS: SubTab[] = [
+export const LOOK_TABS: SubTab[] = [
   { id: 'presets', label: 'Presets', icon: 'look', hint: 'Saved looks' },
   { id: 'picture', label: 'Picture', icon: 'sparkle', hint: 'Colour, lens and shading' },
   { id: 'lighting', label: 'Lighting', icon: 'bolt', hint: 'Lights, rigs and projectors' },
@@ -551,7 +560,7 @@ export function LookWorkspace() {
           <Disconnected />
         </div>
       </main>
-      <ObjectInspector ws="look" />
+      <ObjectInspector ws="look" noLight={tab === 'lighting'} />
     </div>
   );
 }
@@ -574,7 +583,7 @@ function ShootInspector() {
       >
         <FrameGuidesPanel bare />
       </Group>
-      <Group ws="shoot" id="camera" icon="camera" title="Camera">
+      <Group ws="shoot" id="camera" icon="camera" title="Camera" extra={<FloatButton tab="camera" small />}>
         <CameraMenu />
       </Group>
       {node && (
@@ -598,7 +607,7 @@ function ShootInspector() {
 }
 
 /** The right column in Look: the selected object (a light, a camera, an item…), always at hand. */
-function ObjectInspector({ ws }: { ws: string }) {
+function ObjectInspector({ ws, noLight }: { ws: string; noLight?: boolean }) {
   const first = useStore((s) => s.studioSelection[0]);
   const node = useStore((s) => (first != null ? s.nodes[first] : undefined));
   useStore((s) => s.showEnglish);
@@ -615,7 +624,7 @@ function ObjectInspector({ ws }: { ws: string }) {
             </>
           }
         >
-          <ObjectPanel bare />
+          <ObjectPanel bare noLight={noLight} />
         </Group>
       ) : (
         <EmptyState title="Nothing selected">Select a light, camera or item</EmptyState>
@@ -652,7 +661,7 @@ const setShootTop = (v: number) => {
   shootSubs.forEach((l) => l());
 };
 
-const SHOOT_TABS: SubTab[] = [
+export const SHOOT_TABS: SubTab[] = [
   { id: 'shots', label: 'Shots & camera', icon: 'camera', hint: 'Shots and camera moves' },
   { id: 'audio', label: 'Audio', icon: 'pulse', hint: 'Clips, mix and sound effects' },
   { id: 'output', label: 'Output', icon: 'record', hint: 'Videos and pictures' },
@@ -672,7 +681,7 @@ export function ShootWorkspace() {
           {tab === 'audio' && <AudioPage />}
           {tab === 'output' && <OutputPage />}
         </ErrorBoundary>
-        <Disconnected />
+        <Disconnected timeline={tab === 'shots'} />
       </main>
       <ShootInspector />
     </div>
@@ -757,7 +766,7 @@ interface PageDef {
   icon: string;
   hint: string;
 }
-const LIBRARY_PAGES: PageDef[] = [
+export const LIBRARY_PAGES: PageDef[] = [
   { id: 'scenes', label: 'Scenes', icon: 'scenes', hint: 'Load, import, save scenes' },
   { id: 'health', label: 'Scene check', icon: 'health', hint: 'Missing mods and what slows the scene' },
   { id: 'characters', label: 'Characters', icon: 'pose', hint: 'Cards: add or swap characters' },
@@ -765,8 +774,9 @@ const LIBRARY_PAGES: PageDef[] = [
   { id: 'maps', label: 'Maps', icon: 'map', hint: 'Maps and mod maps' },
   { id: 'backgrounds', label: 'Backgrounds', icon: 'image', hint: 'Backgrounds and frames' },
   { id: 'templates', label: 'Templates', icon: 'library', hint: 'Reusable staging' },
+  { id: 'macros', label: 'Quick actions', icon: 'bolt', hint: 'Recorded steps to replay' },
 ];
-const SETTINGS_PAGES: PageDef[] = [
+export const SETTINGS_PAGES: PageDef[] = [
   { id: 'help', label: 'Help & guide', icon: 'book', hint: 'Guide and fixes' },
   { id: 'appearance', label: 'Appearance', icon: 'look', hint: 'Dark or light theme, accent colour' },
   { id: 'settings', label: 'Mod settings', icon: 'settings', hint: 'Every plugin option' },

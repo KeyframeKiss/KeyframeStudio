@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ask } from './Dialogs';
-import { call, refreshScene, refreshTimeline, toast, useStore } from '../state/store';
+import { call, lsSet, refreshScene, refreshTimeline, toast, useStore } from '../state/store';
 import {
   cancelTranslation,
   ENGINE_LABEL,
@@ -45,6 +45,7 @@ export function TranslatePanel() {
   const revision = useStore((s) => s.revision);
   const status = useStore((s) => s.status);
   const job = useStore((s) => s.translateJob);
+  const english = useStore((s) => s.showEnglish);
   const [entries, setEntries] = useState<Entry[]>([]);
   // null: decided once the list is in: Needs review when there's something to review, else All
   const [filterPick, setFilter] = useState<Filter | null>(null);
@@ -149,6 +150,18 @@ export function TranslatePanel() {
             ))}
           </div>
           <span className="spacer" style={{ flex: 1 }} />
+          <label className="tr-auto">
+            <button
+              className={`switch ${english ? 'on' : ''}`}
+              onClick={() => {
+                useStore.setState({ showEnglish: !english });
+                lsSet('studioex.english', english ? '0' : '1');
+              }}
+            >
+              <span />
+            </button>
+            English names
+          </label>
           <label className="tr-auto" title="Every 15 s, with the selected engine">
             <button className={`switch ${settings.auto ? 'on' : ''}`} onClick={() => update({ auto: !settings.auto })}>
               <span />

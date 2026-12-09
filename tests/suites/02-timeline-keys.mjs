@@ -40,6 +40,14 @@ export default async function (t) {
   await ok('redo');
   check('redo copy → 3 keys', (await keysOf(tid)).length === 3);
 
+  // copied keys paste as they were, deleted since or not
+  await ok('timeline.rememberKeys', { keys: [{ track: tid, t: 5 }] });
+  await ok('timeline.deleteKeys', { keys: [{ track: tid, t: 5 }] });
+  check('copy, delete, paste', (await ok('timeline.pasteKeys', { dt: 1 })) === 1 && (await keysOf(tid)).some((k) => near(k[0], 6, 1e-4)), JSON.stringify(await keysOf(tid)));
+  check('not past the end', (await ok('timeline.pasteKeys', { dt: 9999 })) === 0);
+  await ok('undo');
+  await ok('undo');
+
   await ok('timeline.setTrack', { track: tid, alias: 'My FOV', enabled: false });
   const tr = (await ok('timeline.get')).tracks.find((x) => x.id === tid);
   check('setTrack alias/enabled', tr.alias === 'My FOV' && tr.enabled === false);

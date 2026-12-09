@@ -1766,7 +1766,7 @@ export function DopeSheet({ compact = false }: { compact?: boolean } = {}) {
     const items: MenuItem[] = [];
     if (hasSel) {
       items.push({ label: `${st.selKeys.size} key${st.selKeys.size > 1 ? 's' : ''} selected`, header: true });
-      items.push({ label: 'Interpolation', header: true });
+      items.push({ label: 'Easing', header: true });
       for (const p of PRESETS.slice(0, 5)) items.push({ label: p.label, kbd: p.hotkey, action: () => applyCurveToSelected(toFlat(p.curve)) });
       items.push({ sep: true });
       items.push({ label: 'Copy', kbd: 'Ctrl+C', action: copySelected });
@@ -2388,7 +2388,7 @@ function EmptySheet({ hasTracks }: { hasTracks: boolean }) {
       {hasTracks ? (
         <>
           <strong>No tracks for this selection</strong>
-          {filter === 'selected' ? 'Select an animated object' : 'Nothing matches the search'}
+          {filter === 'selected' ? 'Select an animated object' : 'Nothing matches'}
         </>
       ) : (
         <>
@@ -2466,7 +2466,7 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
       </Popover>
       <div className="seg" title="Tab switches views">
         <button className={centerView === 'dope' ? 'on' : ''} onClick={() => setView('dope')}>
-          Dope Sheet
+          Dope sheet
         </button>
         <button className={centerView === 'graph' ? 'on' : ''} onClick={() => setView('graph')}>
           Graph
@@ -2521,7 +2521,7 @@ function SheetToolbar({ shown, total, viewExtra }: { shown: number; total: numbe
         placement="down"
         width={250}
         trigger={(open, toggle) => (
-          <button className={`btn solid ${open ? 'on' : ''}`} onClick={toggle} title="Which tracks, grouping, row height">
+          <button className={`btn solid ${open ? 'on' : ''}`} onClick={toggle} title="Which tracks, row height">
             <Icon name="sliders" size={13} /> View
           </button>
         )}

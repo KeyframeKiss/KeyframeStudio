@@ -29,7 +29,6 @@ const paths: Record<string, string> = {
   help: 'M6 6a2 2 0 113 1.7c-.6.4-1 .8-1 1.6V10M8 12.2v.3',
   pulse: 'M1.5 8.5h3l1.5-4 3 7.5 1.5-3.5h4',
   fit: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4',
-  legacy: 'M2.5 3.5h11v9h-11zM2.5 6h11M5 8.5h6M5 10.5h4',
   check: 'M3.5 8.5l3 3 6-7',
   close: 'M4 4l8 8M12 4l-8 8',
   bell: 'M4 11.5V7.5a4 4 0 018 0v4l1.2 1.2H2.8zM6.5 13.8a1.6 1.6 0 003 0',
@@ -61,8 +60,6 @@ const paths: Record<string, string> = {
   funnel: 'M2.5 3h11L9.5 8v4.5l-3 1.5V8z',
   target: 'M8 13A5 5 0 108 3a5 5 0 000 10zM8 1v3M8 12v3M1 8h3M12 8h3',
   follow: 'M3 8h8M8 5l3 3-3 3M13 3v10',
-  attach: 'M8 2v5M8 7l-4 4M8 7l4 4M4 11v2M12 11v2',
-  command: 'M5.5 2.5a2 2 0 100 4h5a2 2 0 100-4 2 2 0 00-2 2v7a2 2 0 102-2h-5a2 2 0 100 4 2 2 0 002-2v-7a2 2 0 00-2-2z',
   settings: 'M8 10a2 2 0 100-4 2 2 0 000 4zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   sliders: 'M2 4h7M12 4h2M2 12h3M8 12h6M10.5 2.5v3M6.5 10.5v3',
@@ -107,6 +104,6 @@ export function Icon({ name, size = 16 }: { name: keyof typeof paths | string; s
 }
 
 export function TypeIcon({ type, sex }: { type: string; sex?: number }) {
-  const label: Record<string, string> = { Char: sex === 0 ? '♂' : '♀', Item: '◆', Light: '☀', Folder: '▤', Camera: '◉', Route: '↝', RoutePoint: '•' };
+  const label: Record<string, string> = { Char: sex === 0 ? '♂' : sex === 1 ? '♀' : '☺', Item: '◆', Light: '☀', Folder: '▤', Camera: '◉', Route: '↝', RoutePoint: '•' };
   return <span className={`type-icon type-${type}`}>{label[type] ?? '·'}</span>;
 }

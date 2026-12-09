@@ -43,7 +43,6 @@ namespace StudioEX.Bridge.Api
             });
             r.Add("still.batch", StartBatch);
             // tests: which triangle winding ray-traced shade treats as the front (+1 / -1)
-            r.Add("still.rtFront", a => { if (a.Has("sign")) RtShade.FrontSign = a.GetFloat("sign") < 0 ? -1f : 1f; return (double)RtShade.FrontSign; });
             r.Add("still.set", a => { if (a.Has("useScreencap")) _useScreencap = a.GetBool("useScreencap", true); return Status(); });
         }
 

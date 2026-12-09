@@ -112,7 +112,7 @@ export function FramingCard({ versions, setVersions, running, native }: { versio
                     <Slider value={f.zoom} min={0.5} max={2.5} step={0.01} onChange={(zoom) => update(i, { ...f, zoom })} />
                   </div>
                   {(f.x !== 0 || f.y !== 0 || f.zoom !== 1) && (
-                    <button className="btn small" onClick={() => update(i, { mode: 'adjust', x: 0, y: 0, zoom: 1 })}>
+                    <button className="btn small solid" onClick={() => update(i, { mode: 'adjust', x: 0, y: 0, zoom: 1 })}>
                       Reset
                     </button>
                   )}

@@ -35,7 +35,7 @@ namespace StudioEX.Bridge.Api
             {
                 if (string.IsNullOrEmpty(abs) || !seen.Add(abs)) return;
                 string rel = Rel(abs);
-                if (!File.Exists(abs) || rel == null) { missing.Add(new Dictionary<string, object> { { "path", abs }, { "what", what } }); return; }
+                if (rel == null || !File.Exists(abs)) { missing.Add(new Dictionary<string, object> { { "path", abs }, { "what", what } }); return; }
                 files.Add(new Dictionary<string, object> { { "path", abs }, { "rel", rel }, { "what", what }, { "size", new FileInfo(abs).Length } });
             }
             foreach (var f in AudioTrack.UsedFiles()) Add(f, "audio");

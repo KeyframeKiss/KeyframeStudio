@@ -220,14 +220,14 @@ export function SceneBrowser() {
           </button>
           <button
             className="btn primary"
-            title="Save as a new file (Ctrl+Shift+S)"
+            title="Ctrl+Shift+S"
             onClick={async () => {
               if ((await saveSceneFile('new')) !== undefined) {
                 window.setTimeout(load, 1500);
               }
             }}
           >
-            Save current
+            Save as new
           </button>
           </div>
         </div>

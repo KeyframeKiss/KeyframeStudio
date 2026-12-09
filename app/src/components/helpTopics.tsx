@@ -106,7 +106,7 @@ export const TOPICS: Topic[] = [
           <li><b>Search actions…</b> (<K>Ctrl K</K>)</li>
           <li><b>The eye</b>: hide Studio's menus</li>
           <li><b>The status dot</b>: Studio, Connecting or Offline</li>
-          <li><b>The gear menu</b>: settings, mini mode, compact, saved layouts</li>
+          <li><b>The gear menu</b>: settings, theme, size, saved layouts</li>
         </ul>
         <h4>Bottom bar (Animate and Shoot)</h4>
         <ul>
@@ -174,7 +174,7 @@ export const TOPICS: Topic[] = [
         </ul>
         <h4>The graph editor</h4>
         <p>
-          <K>Tab</K> shows the curves. Drag a key up or down to change its value (<K>Shift</K>: finer). <K>Alt</K>+click a channel to show it
+          <K>Tab</K> shows the curves. Drag a key up or down to change its value (<K>Shift</K>: steps of 0.1). <K>Alt</K>+click a channel to show it
           alone.
         </p>
         <p>Audio clips show as lanes at the top. Right-click one to split, duplicate or crossfade it.</p>
@@ -215,7 +215,7 @@ export const TOPICS: Topic[] = [
     body: (
       <>
         <ol>
-          <li>Pick a lane, then <b>Add a clip</b>, <b>Add a pose</b> or <b>Add a motion clip</b>.</li>
+          <li>Pick a lane, then <b>Add an animation</b>, <b>Add a pose</b> or <b>Add a motion clip</b>.</li>
           <li>Drag a block to move it, its edges to change its length (<K>Shift</K>: no snapping).</li>
           <li>Click a block for its settings.</li>
           <li><K>Ctrl</K>+click or <K>Shift</K>+click to pick several, <K>Ctrl A</K> for all.</li>
@@ -356,7 +356,7 @@ export const TOPICS: Topic[] = [
           <li>With several objects selected, <b>Arrange</b> (in the Object panel) lines them up with the first one, or spaces them out</li>
           <li><b>Copy</b> and <b>Paste</b> under Transform put one object's position, rotation or scale on others</li>
         </ul>
-        <h4>The view group in the bottom bar</h4>
+        <h4>The view group in the bottom bar (Animate and Shoot)</h4>
         <ul>
           <li><b>Motion paths</b>: where things travel</li>
           <li><b>Ghosts</b>: the poses before and after</li>
@@ -428,6 +428,7 @@ export const TOPICS: Topic[] = [
     body: (
       <>
         <p>Turn on <b>Sculpting</b>, then brush in Studio's window. There, <K>Z</K> and <K>Y</K> undo and redo.</p>
+        <p><b>Over Studio</b> keeps the tools in a small window on top of CharaStudio.</p>
         <h4>Brush</h4>
         <ul>
           <li>Inflate, Deflate, Grab, Smooth, Relax, Flatten, Pinch, Crease, Mask</li>
@@ -462,6 +463,7 @@ export const TOPICS: Topic[] = [
     body: (
       <>
         <p>Turn on <b>Painting</b> and brush over the character in Studio's window.</p>
+        <p><b>Over Studio</b> keeps the tools in a small window on top of CharaStudio.</p>
         <h4>Liquids</h4>
         <ul>
           <li>Each has its colour, opacity, gloss and darken</li>
@@ -516,8 +518,8 @@ export const TOPICS: Topic[] = [
   {
     id: 'picture',
     group: 'Look',
-    title: 'The picture: colour, lens, atmosphere',
-    summary: 'Grading, bloom, depth of field, fog, toon shading, LUTs and scopes.',
+    title: 'The picture: colour, lens, depth',
+    summary: 'Grading, bloom, depth of field, distance fog, toon shading, LUTs and scopes.',
     where: { label: 'Look › Picture', ws: 'look', tab: 'picture' },
     body: (
       <>
@@ -614,6 +616,7 @@ export const TOPICS: Topic[] = [
           <li><b>Camera moves</b>: orbit, dolly, zoom, pan, crane, truck</li>
           <li><b>Scene cameras</b>: <b>+ Camera here</b>, click one to look through it</li>
           <li><b>Frame guides</b> (<K>G</K>)</li>
+          <li><b>Over Studio</b>: the camera tools in a small window on top of CharaStudio</li>
           <li><b>Storyboard</b>: the shots as pictures</li>
           <li>Keys: <K>S</K> split, <K>D</K> duplicate, <K>Del</K> delete, <K>Alt ←</K> <K>Alt →</K> swap, <K>Enter</K> look through</li>
         </ul>

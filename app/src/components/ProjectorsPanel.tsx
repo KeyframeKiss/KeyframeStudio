@@ -4,7 +4,7 @@ import { call, displayName, liveTime, refreshTimeline, setNodeVisible, toast, us
 import { Help } from './Help';
 import { Icon } from './Icon';
 import { ColorInput, Switch } from './LookPanel';
-import { Chips, Group, NumRow, SwitchCard } from './EditorBits';
+import { Chips, Group, NumRow } from './EditorBits';
 
 // Look › Lighting parts: projectors (light / shadow shapes on characters and the set) and lights that aim at a character.
 
@@ -499,8 +499,6 @@ interface AimLight {
 interface AimState {
   lights: AimLight[];
   bones: string[];
-  lightManager: boolean;
-  useLightManager: boolean;
 }
 const BONE_LABEL: Record<string, string> = { body: 'Body', head: 'Head', chest: 'Chest', hips: 'Hips' };
 
@@ -567,14 +565,6 @@ export function AimRows({ lightId, aim }: { lightId: number; aim: ReturnType<typ
           </div>
           <NumRow label="Turn speed" help="How quickly the light follows."value={l.speed} min={0.5} max={20} step={0.5} digits={1} onChange={(speed) => set({ id: l.id, speed })} />
         </>
-      )}
-      {st.lightManager && (
-        <SwitchCard
-          on={st.useLightManager}
-          label="Use LightManager"
-          help="Let LightManager aim spot lights."
-          onChange={(v) => set({ useLightManager: v })}
-        />
       )}
     </>
   );

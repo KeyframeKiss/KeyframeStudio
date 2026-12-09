@@ -21,7 +21,7 @@ namespace StudioEX.Bridge.Api
         public int Triangles { get; private set; }
         public int Rays = 4;
         /// <summary>Which winding is a triangle's front (Unity: clockwise as seen from the front).</summary>
-        public static float FrontSign = -1f; // checked on the sample scene: +1 shaded boxed-in insides black
+        private const float FrontSign = -1f; // checked on the sample scene: +1 shaded boxed-in insides black
         private int _seed;
 
         private RtShade(ComputeShader cs)
